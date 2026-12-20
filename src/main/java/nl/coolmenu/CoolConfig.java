@@ -14,6 +14,8 @@ public class CoolConfig {
 	public boolean enabled = true;
 	public boolean packProofButtons = false;
 	public boolean buttonsInWorld = true;
+	public boolean themeIconButtons = true;
+	public boolean themeInputs = true;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
 	public boolean themePauseMenu = true;

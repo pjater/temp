@@ -9,7 +9,8 @@
     "SliderWidgetMixin",
     "HandledScreenAccessor",
     "HandledScreenMixin",
-    "ContainerBackgroundMixin"
+    "ContainerBackgroundMixin",
+    "DrawContextMixin"
   ],
   "injectors": { "defaultRequire": 0 }
 }

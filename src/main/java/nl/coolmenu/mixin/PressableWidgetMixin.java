@@ -39,4 +39,31 @@ public abstract class PressableWidgetMixin {
 		CoolRender.drawButton(context, widget);
 		ci.cancel();
 	}
+
+	/**
+	 * Icon-only buttons (language, accessibility, ...) draw their frame through
+	 * PressableWidget.drawButton and their icon separately. We replace only the frame.
+	 */
+	@Inject(
+		method = "drawButton(Lnet/minecraft/client/gui/DrawContext;)V",
+		at = @At("HEAD"),
+		cancellable = true,
+		require = 0
+	)
+	private void coolmenu$drawIconFrame(DrawContext context, CallbackInfo ci) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled || !cfg.themeIconButtons) {
+			return;
+		}
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.world != null && !cfg.buttonsInWorld) {
+			return;
+		}
+		ClickableWidget widget = (ClickableWidget) (Object) this;
+		if (!CoolRender.isIconButton(widget)) {
+			return; // text buttons are handled elsewhere
+		}
+		CoolRender.drawButtonFrame(context, widget);
+		ci.cancel();
+	}
 }

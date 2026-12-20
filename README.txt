@@ -1,4 +1,4 @@
-CoolMenu v5
+CoolMenu v6
 ===========
 1. Upload the folders "src" and "tools" to your GitHub repository (Add file > Upload files).
 2. Open .github/workflows/build.yml, replace everything with the build.yml from this zip, commit.

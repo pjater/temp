@@ -50,6 +50,8 @@ public class CoolSettingsScreen extends Screen {
 		toggle("CoolMenu", () -> c.enabled, v -> c.enabled = v);
 		toggle("Pack-proof buttons", () -> c.packProofButtons, v -> c.packProofButtons = v);
 		toggle("Pack-proof in-game", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
+		toggle("Icon buttons", () -> c.themeIconButtons, v -> c.themeIconButtons = v);
+		toggle("Fields & checkboxes", () -> c.themeInputs, v -> c.themeInputs = v);
 		toggle("Background", () -> c.overlay, v -> c.overlay = v);
 		toggle("Glow animation", () -> c.glowAnimation, v -> c.glowAnimation = v);
 		toggle("Pause menu theme", () -> c.themePauseMenu, v -> c.themePauseMenu = v);
