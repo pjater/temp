@@ -28,7 +28,7 @@ public class CoolSettingsScreen extends Screen {
 	}
 
 	private int slotY() {
-		return 60 + (index / 2) * 24;
+		return 52 + (index / 2) * 22;
 	}
 
 	private void toggle(String name, BooleanSupplier get, Consumer<Boolean> set) {
@@ -55,7 +55,9 @@ public class CoolSettingsScreen extends Screen {
 		toggle("Background", () -> c.overlay, v -> c.overlay = v);
 		toggle("Glow animation", () -> c.glowAnimation, v -> c.glowAnimation = v);
 		toggle("Pause menu theme", () -> c.themePauseMenu, v -> c.themePauseMenu = v);
-		toggle("Chest/hopper panels", () -> c.themedGuis, v -> c.themedGuis = v);
+		toggle("Inventory panels", () -> c.themedGuis, v -> c.themedGuis = v);
+		toggle("Animations", () -> c.animations, v -> c.animations = v);
+		toggle("Particles", () -> c.particles, v -> c.particles = v);
 
 		int ax = slotX();
 		int ay = slotY();

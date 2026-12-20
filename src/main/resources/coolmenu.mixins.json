@@ -10,7 +10,12 @@
     "HandledScreenAccessor",
     "HandledScreenMixin",
     "ContainerBackgroundMixin",
-    "DrawContextMixin"
+    "DrawContextMixin",
+    "LevelLoadingScreenMixin",
+    "GameMenuScreenMixin",
+    "MinecraftClientMixin",
+    "ClickableWidgetMixin",
+    "CreativeScreenMixin"
   ],
   "injectors": { "defaultRequire": 0 }
 }

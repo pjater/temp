@@ -16,10 +16,13 @@ public class CoolConfig {
 	public boolean buttonsInWorld = true;
 	public boolean themeIconButtons = true;
 	public boolean themeInputs = true;
+	public int configVersion = 0;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
 	public boolean themePauseMenu = true;
 	public boolean themedGuis = true;
+	public boolean animations = true;
+	public boolean particles = true;
 	public int accent = 0;
 	public int dim = 2;
 
@@ -54,6 +57,12 @@ public class CoolConfig {
 		}
 		if (instance == null) {
 			instance = new CoolConfig();
+		}
+		if (instance.configVersion < 2) {
+			// v9+: code-drawn widgets are the default so the accent colour applies everywhere
+			instance.packProofButtons = true;
+			instance.configVersion = 2;
+			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);
 		instance.dim = Math.floorMod(instance.dim, DIM_ALPHA.length);
