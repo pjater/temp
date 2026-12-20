@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import nl.coolmenu.CoolRender;
 import nl.coolmenu.CoolConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,7 +25,11 @@ public abstract class ScreenMixin {
 	)
 	private void coolmenu$overlay(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		CoolConfig cfg = CoolConfig.get();
+		boolean title = (Object) this instanceof TitleScreen;
 		if (!cfg.enabled || !cfg.overlay) {
+			if (title) {
+				CoolRender.drawTitleLogo(context, this.width);
+			}
 			return;
 		}
 		MinecraftClient client = MinecraftClient.getInstance();
@@ -52,5 +58,9 @@ public abstract class ScreenMixin {
 		context.fillGradient(0, this.height * 2 / 3, this.width, this.height, accent, (glow << 24) | accent);
 
 		context.fill(0, 0, this.width, 1, 0xFF000000 | accent);
+
+		if (title) {
+			CoolRender.drawTitleLogo(context, this.width);
+		}
 	}
 }

@@ -32,7 +32,11 @@ public abstract class PressableWidgetMixin {
 		if (client.world != null && !cfg.buttonsInWorld) {
 			return;
 		}
-		CoolRender.drawButton(context, (ClickableWidget) (Object) this);
+		ClickableWidget widget = (ClickableWidget) (Object) this;
+		if (!CoolRender.shouldTheme(widget)) {
+			return; // icoonknoppen en overige knoppen blijven zoals ze zijn
+		}
+		CoolRender.drawButton(context, widget);
 		ci.cancel();
 	}
 }

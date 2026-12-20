@@ -1,6 +1,3 @@
-CoolMenu v2 - update
-====================
-Upload de map "src" opnieuw naar je GitHub repository (Add file > Upload files).
-Bestanden met dezelfde naam worden overschreven, nieuwe worden toegevoegd.
-Wacht daarna op de groene build onder Actions en download de nieuwe jar.
-Vervang de oude jar in je mods-map (niet allebei laten staan).
+CoolMenu v4
+Upload de map "src" opnieuw naar GitHub (Add file > Upload files), commit, wacht op de groene build en vervang de jar.
+Het lettertype (Roboto, Apache 2.0) zit in de mod en vervangt het pixel-lettertype overal in het spel.
