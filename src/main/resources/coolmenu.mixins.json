@@ -2,6 +2,14 @@
   "required": true,
   "package": "nl.coolmenu.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ScreenMixin"],
+  "client": [
+    "ScreenMixin",
+    "PressableWidgetMixin",
+    "TitleScreenMixin",
+    "SliderWidgetMixin",
+    "HandledScreenAccessor",
+    "HandledScreenMixin",
+    "ContainerBackgroundMixin"
+  ],
   "injectors": { "defaultRequire": 0 }
 }

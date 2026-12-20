@@ -2,18 +2,15 @@ package nl.coolmenu.mixin;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
+import nl.coolmenu.CoolConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Tekent een donkere overlay met blauwe gloed over de achtergrond van alle
- * menu's buiten een wereld (hoofdmenu, singleplayer, multiplayer, opties...).
- * De knoppen en widgets van andere mods blijven gewoon werken.
- */
 @Mixin(Screen.class)
 public abstract class ScreenMixin {
 	@Shadow public int width;
@@ -25,21 +22,35 @@ public abstract class ScreenMixin {
 		require = 0
 	)
 	private void coolmenu$overlay(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled || !cfg.overlay) {
+			return;
+		}
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client == null || client.world != null) {
-			return; // in een wereld laten we het pauzemenu met rust
+		if (client == null) {
+			return;
+		}
+		boolean inWorld = client.world != null;
+		if (inWorld && !(cfg.themePauseMenu && (Object) this instanceof GameMenuScreen)) {
+			return;
 		}
 
-		// Donkere laag over de panorama
-		context.fillGradient(0, 0, this.width, this.height, 0xA0080A18, 0xD0050612);
+		int accent = cfg.accentColor();
 
-		// Zacht pulserende blauwe gloed onderaan
-		double t = (System.currentTimeMillis() % 6000L) / 6000.0;
-		int glow = (int) (45 + 30 * Math.sin(t * Math.PI * 2));
-		int glowColor = (glow << 24) | 0x3B66FF;
-		context.fillGradient(0, this.height * 2 / 3, this.width, this.height, 0x003B66FF, glowColor);
+		int topAlpha = cfg.dimAlpha();
+		if (topAlpha > 0) {
+			int bottomAlpha = Math.min(255, topAlpha + 0x30);
+			context.fillGradient(0, 0, this.width, this.height,
+				(topAlpha << 24) | 0x080A18, (bottomAlpha << 24) | 0x050612);
+		}
 
-		// Dunne accentlijn bovenaan
-		context.fill(0, 0, this.width, 1, 0xFF3B66FF);
+		int glow = 50;
+		if (cfg.glowAnimation) {
+			double t = (System.currentTimeMillis() % 6000L) / 6000.0;
+			glow = (int) (45 + 30 * Math.sin(t * Math.PI * 2));
+		}
+		context.fillGradient(0, this.height * 2 / 3, this.width, this.height, accent, (glow << 24) | accent);
+
+		context.fill(0, 0, this.width, 1, 0xFF000000 | accent);
 	}
 }
