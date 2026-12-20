@@ -9,9 +9,12 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.client.gui.widget.PlayerSkinWidget;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.ServerList;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.player.SkinTextures;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
@@ -39,6 +42,8 @@ public class CoolTitleScreen extends Screen {
 	/** Layout is designed for at least this many units; below that everything is scaled down. */
 	private static final float MIN_W = 600f;
 	private static final float MIN_H = 300f;
+	/** Top of the 3D player in layout units (leaves room for the nametag under the top bar). */
+	private static final float MODEL_TOP = 76f;
 
 	private record Hit(float x, float y, float w, float h, Runnable left, Runnable right) {
 	}
@@ -70,6 +75,9 @@ public class CoolTitleScreen extends Screen {
 
 	// ---- smoothed values
 	private float segPos = Float.NaN;
+	private float parX = Float.NaN;
+	private float parY = Float.NaN;
+	private PlayerSkinWidget model;
 	private float ulX = Float.NaN;
 	private float ulW = Float.NaN;
 
@@ -77,13 +85,33 @@ public class CoolTitleScreen extends Screen {
 		super(Text.literal("CoolMenu"));
 	}
 
+	/** Computes the uniform HUD scale and the virtual screen size from the real GUI size. */
+	private void layout() {
+		k = Math.max(0.4f, Math.min(1f, Math.min(this.width / MIN_W, this.height / MIN_H)));
+		vw = this.width / k;
+		vh = this.height / k;
+	}
+
 	@Override
 	protected void init() {
+		layout();
 		this.username = this.client.getSession().getUsername();
 		try {
 			this.skin = this.client.getSkinProvider().supplySkinTextures(this.client.getGameProfile(), false);
 		} catch (Throwable t) {
 			this.skin = null;
+		}
+		// 3D player: vanilla's PlayerSkinWidget renders a skin without a world and handles drag-rotation itself
+		this.model = null;
+		if (this.skin != null) {
+			try {
+				int h = Math.max(60, Math.round((vh - MODEL_TOP - 12f) * k));
+				int w = Math.round(h * 0.9f);
+				this.model = new PlayerSkinWidget(w, h, this.client.getLoadedEntityModels(), this.skin);
+				this.addDrawableChild(this.model);
+			} catch (Throwable t) {
+				this.model = null;
+			}
 		}
 		try {
 			ServerList list = new ServerList(this.client);
@@ -111,9 +139,7 @@ public class CoolTitleScreen extends Screen {
 			musicPos = (musicPos + dt) % MUSIC_LENGTH;
 		}
 
-		k = Math.max(0.4f, Math.min(1f, Math.min(this.width / MIN_W, this.height / MIN_H)));
-		vw = this.width / k;
-		vh = this.height / k;
+		layout();
 		mx = mouseX / k;
 		my = mouseY / k;
 		CoolUi.px = (float) this.client.getWindow().getScaleFactor() * k;
@@ -129,11 +155,15 @@ public class CoolTitleScreen extends Screen {
 
 		CoolRender.drawParticles(c, this.width, this.height);
 
+		// the 3D player is drawn in plain GUI units (not the scaled HUD matrix) so its drag area matches the mouse
+		drawModel(c, mouseX, mouseY, delta);
+
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
 		if (tab != 0) {
 			placeholder(c, tr);
 		}
+		nameTag(c, tr);
 		topBar(c, tr);
 		leftStack(c, tr);
 		if (tab == 0) {
@@ -160,12 +190,51 @@ public class CoolTitleScreen extends Screen {
 
 	private void placeholder(DrawContext c, TextRenderer tr) {
 		CoolUi.alpha = CoolAnim.openProgress(0f, 300f);
-		String t = TABS[tab];
-		float tw = CoolUi.width(tr, t, 2.4f, true);
-		CoolUi.text(c, tr, t, (vw - tw) / 2f, vh / 2f - 24f, CoolUi.TEXT, 2.4f, true, true);
-		String sub = "Coming soon";
-		float sw = CoolUi.width(tr, sub, 1f, false);
-		CoolUi.text(c, tr, sub, (vw - sw) / 2f, vh / 2f + 2f, CoolUi.TEXT_DIM, 1f, false, true);
+		String t = TABS[tab] + " - coming soon";
+		float tw = CoolUi.width(tr, t, 1f, false);
+		float w = tw + 26f;
+		float x = (vw - w) / 2f;
+		CoolUi.glass(c, x, 46f, w, 18f, 9f);
+		CoolUi.text(c, tr, t, x + 13f, 46f + 9f - 4.5f, CoolUi.TEXT_DIM, 1f, false, false);
+	}
+
+	/** Positions the 3D player with a smooth cursor parallax and draws it. Drag-rotation comes from the widget. */
+	private void drawModel(DrawContext c, int mouseX, int mouseY, float delta) {
+		float tx = (mouseX / (float) Math.max(1, this.width) - 0.5f) * 2f;
+		float ty = (mouseY / (float) Math.max(1, this.height) - 0.5f) * 2f;
+		parX = ease(parX, tx, 4f);
+		parY = ease(parY, ty, 4f);
+		if (model == null) {
+			return;
+		}
+		float bob = CoolAnim.enabled() ? (float) Math.sin(System.currentTimeMillis() / 1400.0) * 1.2f : 0f;
+		model.setX(Math.round((this.width - model.getWidth()) / 2f - parX * 9f * k));
+		model.setY(Math.round((MODEL_TOP - parY * 5f + bob) * k));
+		model.render(c, mouseX, mouseY, delta);
+	}
+
+	/** Dark pill above the player's head: [Username] [You]. Sways a little more than the model for depth. */
+	private void nameTag(DrawContext c, TextRenderer tr) {
+		if (tab != 0 || model == null) {
+			return;
+		}
+		int accent = CoolUi.accent();
+		float p = CoolAnim.openProgress(220f, 420f);
+		CoolUi.alpha = p;
+		String name = fit(tr, username, 130f, 1f);
+		float nameW = CoolUi.width(tr, name, 1f, true);
+		float youW = CoolUi.width(tr, "You", 0.8f, false);
+		float h = 17f;
+		float w = 9f + nameW + 6f + youW + 10f + 4f;
+		float bob = CoolAnim.enabled() ? (float) Math.sin(System.currentTimeMillis() / 1400.0) * 1.2f : 0f;
+		float x = vw / 2f - w / 2f - parX * 9f * 1.25f;
+		float y = MODEL_TOP - 24f - parY * 5f * 1.25f + bob + (1f - p) * 8f;
+		CoolUi.glass(c, x, y, w, h, 8.5f, 0xD00F1117, 0x2EFFFFFF);
+		CoolUi.text(c, tr, name, x + 9f, y + h / 2f - 4.5f, CoolUi.TEXT, 1f, true, false);
+		float px0 = x + 9f + nameW + 6f;
+		CoolUi.rrect(c, px0, y + 3.5f, youW + 10f, h - 7f, 5f, CoolUi.fade(accent, 0.30f));
+		CoolUi.rrectBorder(c, px0, y + 3.5f, youW + 10f, h - 7f, 5f, 1f, CoolUi.fade(accent, 0.85f));
+		CoolUi.text(c, tr, "You", px0 + 5f, y + h / 2f - 3.6f, CoolRender.lerp(accent, 0xFFFFFFFF, 0.6f), 0.8f, false, false);
 	}
 
 	// ================================================================== input
@@ -179,6 +248,7 @@ public class CoolTitleScreen extends Screen {
 			if (cx >= h.x() && cx < h.x() + h.w() && cy >= h.y() && cy < h.y() + h.h()) {
 				Runnable r = button == 0 ? h.left() : (button == 1 ? h.right() : null);
 				if (r != null) {
+					this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0f));
 					r.run();
 					return true;
 				}

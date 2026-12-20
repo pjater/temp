@@ -5,6 +5,8 @@ CoolMenu v11
 3. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
 
 New in v11
+- Step 2: your own skin as a 3D player in the middle of the menu. Drag with the mouse to rotate 360 degrees,
+  the player and the nametag sway gently with the cursor.
 - Custom main menu (step 1 of 3): glass HUD with top navigation, music / FPS / social / user widgets and a play card.
   Toggle: "Custom main menu" in the CoolMenu settings (right-click the gear in the menu, or the CoolMenu button in the pause menu).
   The toggle applies the next time the title screen opens.
