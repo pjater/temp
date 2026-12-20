@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "nl.coolmenu.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ScreenMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

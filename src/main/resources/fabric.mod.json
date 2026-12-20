@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "coolmenu",
+  "version": "${version}",
+  "name": "CoolMenu",
+  "description": "Moderne, donkere menu-look voor Minecraft. Werkt samen met mods die knoppen toevoegen.",
+  "authors": ["jij"],
+  "license": "MIT",
+  "environment": "client",
+  "mixins": ["coolmenu.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11"
+  }
+}
