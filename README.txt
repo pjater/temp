@@ -1,8 +1,13 @@
-CoolMenu v10
+CoolMenu v11
 ============
 1. Upload the folders "src" and "tools" to your GitHub repository (Add file > Upload files).
 2. Open .github/workflows/build.yml, replace everything with the build.yml from this zip, commit.
 3. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in v11
+- Custom main menu (step 1 of 3): glass HUD with top navigation, music / FPS / social / user widgets and a play card.
+  Toggle: "Custom main menu" in the CoolMenu settings (right-click the gear in the menu, or the CoolMenu button in the pause menu).
+  The toggle applies the next time the title screen opens.
 
 New in v10
 - Animations everywhere (toggle: "Animations"): buttons/sliders slide in staggered when a screen opens,

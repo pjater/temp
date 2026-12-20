@@ -23,6 +23,7 @@ public class CoolConfig {
 	public boolean themedGuis = true;
 	public boolean animations = true;
 	public boolean particles = true;
+	public boolean customTitle = true;
 	public int accent = 0;
 	public int dim = 2;
 

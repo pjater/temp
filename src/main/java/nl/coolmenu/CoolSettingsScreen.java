@@ -48,6 +48,7 @@ public class CoolSettingsScreen extends Screen {
 		CoolConfig c = CoolConfig.get();
 
 		toggle("CoolMenu", () -> c.enabled, v -> c.enabled = v);
+		toggle("Custom main menu", () -> c.customTitle, v -> c.customTitle = v);
 		toggle("Pack-proof buttons", () -> c.packProofButtons, v -> c.packProofButtons = v);
 		toggle("Pack-proof in-game", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
 		toggle("Icon buttons", () -> c.themeIconButtons, v -> c.themeIconButtons = v);
