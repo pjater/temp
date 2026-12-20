@@ -13,6 +13,7 @@ import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.CyclingButtonWidget;
 import net.minecraft.client.gui.widget.TexturedButtonWidget;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.screen.slot.Slot;
 import nl.coolmenu.mixin.HandledScreenAccessor;
 
@@ -26,7 +27,22 @@ public final class CoolRender {
 	/** Wordt true zodra een eigen kist-paneel is getekend; dan krijgen labels een lichte kleur. */
 	public static boolean panelDrawn = false;
 
+	private static Boolean recolored;
+
 	private CoolRender() {
+	}
+
+	/** True when the build recolored the vanilla GUI textures (marker file in the mod). */
+	public static boolean isRecolored() {
+		if (recolored == null) {
+			try {
+				recolored = MinecraftClient.getInstance().getResourceManager()
+					.getResource(Identifier.of("coolmenu", "recolored.txt")).isPresent();
+			} catch (Exception e) {
+				recolored = false;
+			}
+		}
+		return recolored;
 	}
 
 	private static int scaleAlpha(int color, double f) {
@@ -201,7 +217,7 @@ public final class CoolRender {
 		panelDrawn = true;
 	}
 
-	/** Eigen, gladde titel in plaats van het pixel-logo (dat is via resources onzichtbaar gemaakt). */
+	/** Own smooth title instead of the pixel logo (hidden through resources). */
 	public static void drawTitleLogo(DrawContext c, int screenWidth) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		TextRenderer tr = mc.textRenderer;

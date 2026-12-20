@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** Maakt de labels ("Kist", "Inventaris") licht, zodat ze leesbaar zijn op het donkere paneel. */
+/** Makes the default dark labels light so they stay readable on the dark panels. */
 @Mixin(HandledScreen.class)
 public abstract class HandledScreenMixin {
 	@ModifyArg(
@@ -19,7 +19,10 @@ public abstract class HandledScreenMixin {
 		require = 0
 	)
 	private int coolmenu$labelColor(int color) {
-		if (CoolRender.panelDrawn && CoolRender.isThemedContainer((Object) this)) {
+		if ((color & 0xFFFFFF) != 0x404040) {
+			return color; // only the default dark-grey labels
+		}
+		if (CoolRender.isRecolored() || (CoolRender.panelDrawn && CoolRender.isThemedContainer((Object) this))) {
 			return 0xFFE6EAFF;
 		}
 		return color;

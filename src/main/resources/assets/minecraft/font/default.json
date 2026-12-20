@@ -2,9 +2,9 @@
   "providers": [
     {
       "type": "ttf",
-      "file": "coolmenu:roboto-medium.ttf",
+      "file": "coolmenu:poppins-medium.ttf",
       "shift": [0.0, 0.0],
-      "size": 10.0,
+      "size": 9.5,
       "oversample": 8.0
     }
   ]

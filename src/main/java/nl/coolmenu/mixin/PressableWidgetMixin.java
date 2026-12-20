@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Tekent alle gewone knoppen (ook die van andere mods) zelf, zonder texturen.
- * Knoppen met een eigen icoon (TexturedButtonWidget) blijven zoals ze zijn.
+ * Optional pack-proof mode: draws plain text buttons in code (no textures).
+ * Icon buttons are left untouched.
  */
 @Mixin(PressableWidget.class)
 public abstract class PressableWidgetMixin {
@@ -25,7 +25,7 @@ public abstract class PressableWidgetMixin {
 	)
 	private void coolmenu$drawButton(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		CoolConfig cfg = CoolConfig.get();
-		if (!cfg.enabled || !cfg.themedButtons) {
+		if (!cfg.enabled || !cfg.packProofButtons) {
 			return;
 		}
 		MinecraftClient client = MinecraftClient.getInstance();
@@ -34,7 +34,7 @@ public abstract class PressableWidgetMixin {
 		}
 		ClickableWidget widget = (ClickableWidget) (Object) this;
 		if (!CoolRender.shouldTheme(widget)) {
-			return; // icoonknoppen en overige knoppen blijven zoals ze zijn
+			return; // icon buttons stay as they are
 		}
 		CoolRender.drawButton(context, widget);
 		ci.cancel();

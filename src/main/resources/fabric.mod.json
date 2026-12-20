@@ -3,7 +3,7 @@
   "id": "coolmenu",
   "version": "${version}",
   "name": "CoolMenu",
-  "description": "Moderne, donkere menu-look voor Minecraft. Werkt samen met mods die knoppen toevoegen.",
+  "description": "Modern dark menu theme with smooth rounded widgets, a clean font and themed inventories.",
   "authors": ["jij"],
   "license": "MIT",
   "environment": "client",

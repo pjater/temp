@@ -14,13 +14,13 @@ public class CoolSettingsScreen extends Screen {
 	private int index = 0;
 
 	public CoolSettingsScreen(Screen parent) {
-		super(Text.literal("CoolMenu instellingen"));
+		super(Text.literal("CoolMenu Settings"));
 		this.parent = parent;
 	}
 
 	private static Text label(String name, boolean on) {
 		return Text.literal(name + ": ")
-			.append(Text.literal(on ? "AAN" : "UIT").formatted(on ? Formatting.GREEN : Formatting.RED));
+			.append(Text.literal(on ? "ON" : "OFF").formatted(on ? Formatting.GREEN : Formatting.RED));
 	}
 
 	private int slotX() {
@@ -48,32 +48,32 @@ public class CoolSettingsScreen extends Screen {
 		CoolConfig c = CoolConfig.get();
 
 		toggle("CoolMenu", () -> c.enabled, v -> c.enabled = v);
-		toggle("Knoppen + sliders", () -> c.themedButtons, v -> c.themedButtons = v);
-		toggle("Knoppen in wereld", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
-		toggle("Achtergrond", () -> c.overlay, v -> c.overlay = v);
-		toggle("Gloed animatie", () -> c.glowAnimation, v -> c.glowAnimation = v);
-		toggle("Pauzemenu themen", () -> c.themePauseMenu, v -> c.themePauseMenu = v);
-		toggle("Kisten/GUI themen", () -> c.themedGuis, v -> c.themedGuis = v);
+		toggle("Pack-proof buttons", () -> c.packProofButtons, v -> c.packProofButtons = v);
+		toggle("Pack-proof in-game", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
+		toggle("Background", () -> c.overlay, v -> c.overlay = v);
+		toggle("Glow animation", () -> c.glowAnimation, v -> c.glowAnimation = v);
+		toggle("Pause menu theme", () -> c.themePauseMenu, v -> c.themePauseMenu = v);
+		toggle("Chest/hopper panels", () -> c.themedGuis, v -> c.themedGuis = v);
 
 		int ax = slotX();
 		int ay = slotY();
 		index++;
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Accentkleur: " + CoolConfig.ACCENT_NAMES[c.accent]), b -> {
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Accent: " + CoolConfig.ACCENT_NAMES[c.accent]), b -> {
 			c.accent = (c.accent + 1) % CoolConfig.ACCENTS.length;
-			b.setMessage(Text.literal("Accentkleur: " + CoolConfig.ACCENT_NAMES[c.accent]));
+			b.setMessage(Text.literal("Accent: " + CoolConfig.ACCENT_NAMES[c.accent]));
 			CoolConfig.save();
 		}).dimensions(ax, ay, 150, 20).build());
 
 		int dx = slotX();
 		int dy = slotY();
 		index++;
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Donkerte: " + CoolConfig.DIM_NAMES[c.dim]), b -> {
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Dim: " + CoolConfig.DIM_NAMES[c.dim]), b -> {
 			c.dim = (c.dim + 1) % CoolConfig.DIM_NAMES.length;
-			b.setMessage(Text.literal("Donkerte: " + CoolConfig.DIM_NAMES[c.dim]));
+			b.setMessage(Text.literal("Dim: " + CoolConfig.DIM_NAMES[c.dim]));
 			CoolConfig.save();
 		}).dimensions(dx, dy, 150, 20).build());
 
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Klaar"), b -> this.close())
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> this.close())
 			.dimensions(this.width / 2 - 100, this.height - 30, 200, 20).build());
 	}
 
@@ -82,7 +82,7 @@ public class CoolSettingsScreen extends Screen {
 		super.render(context, mouseX, mouseY, delta);
 		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 24, 0xFFFFFFFF);
 		context.drawCenteredTextWithShadow(this.textRenderer,
-			Text.literal("Wijzigingen worden direct opgeslagen"), this.width / 2, 38, 0xFF8890B0);
+			Text.literal("Changes are saved instantly"), this.width / 2, 38, 0xFF8890B0);
 	}
 
 	@Override

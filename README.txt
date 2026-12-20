@@ -1,3 +1,9 @@
-CoolMenu v4
-Upload de map "src" opnieuw naar GitHub (Add file > Upload files), commit, wacht op de groene build en vervang de jar.
-Het lettertype (Roboto, Apache 2.0) zit in de mod en vervangt het pixel-lettertype overal in het spel.
+CoolMenu v5
+===========
+1. Upload the folders "src" and "tools" to your GitHub repository (Add file > Upload files).
+2. Open .github/workflows/build.yml, replace everything with the build.yml from this zip, commit.
+3. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+Fonts: Poppins (SIL Open Font License, see assets/coolmenu/font/OFL-Poppins.txt).
+The build downloads the official Minecraft client jar to recolor the grey GUI textures
+(inventory, crafting, furnace...). Keep the resulting jar private; do not publish it.

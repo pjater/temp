@@ -9,10 +9,10 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Instellingen van CoolMenu, opgeslagen in config/coolmenu.json */
+/** CoolMenu settings, stored in config/coolmenu.json */
 public class CoolConfig {
 	public boolean enabled = true;
-	public boolean themedButtons = true;
+	public boolean packProofButtons = false;
 	public boolean buttonsInWorld = true;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
@@ -22,8 +22,8 @@ public class CoolConfig {
 	public int dim = 2;
 
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
-	public static final String[] ACCENT_NAMES = {"Blauw", "Paars", "Groen", "Rood", "Oranje"};
-	public static final String[] DIM_NAMES = {"Uit", "Licht", "Normaal", "Donker"};
+	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};
+	public static final String[] DIM_NAMES = {"Off", "Light", "Normal", "Dark"};
 	private static final int[] DIM_ALPHA = {0, 0x50, 0xA0, 0xD0};
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Vervangt de texture van kisten, shulkers, hoppers en dispensers door een eigen paneel. */
+/** Replaces the texture of chests, shulkers, hoppers and dispensers with a custom panel. */
 @Mixin({GenericContainerScreen.class, ShulkerBoxScreen.class, HopperScreen.class, Generic3x3ContainerScreen.class})
 public abstract class ContainerBackgroundMixin {
 	@Inject(
