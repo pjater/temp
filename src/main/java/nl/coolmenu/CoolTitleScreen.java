@@ -11,9 +11,7 @@ import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.ServerList;
-import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.player.SkinTextures;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
@@ -181,7 +179,6 @@ public class CoolTitleScreen extends Screen {
 			if (cx >= h.x() && cx < h.x() + h.w() && cy >= h.y() && cy < h.y() + h.h()) {
 				Runnable r = button == 0 ? h.left() : (button == 1 ? h.right() : null);
 				if (r != null) {
-					this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK.value(), 1.0f));
 					r.run();
 					return true;
 				}
