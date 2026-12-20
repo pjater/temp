@@ -181,7 +181,7 @@ public class CoolTitleScreen extends Screen {
 			if (cx >= h.x() && cx < h.x() + h.w() && cy >= h.y() && cy < h.y() + h.h()) {
 				Runnable r = button == 0 ? h.left() : (button == 1 ? h.right() : null);
 				if (r != null) {
-					this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+					this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK.value(), 1.0f));
 					r.run();
 					return true;
 				}
