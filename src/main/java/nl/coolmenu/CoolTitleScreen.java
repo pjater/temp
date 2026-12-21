@@ -173,19 +173,9 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.alpha = 1f;
 	}
 
-	/** Temporary backdrop (replaced by the 3D scene in step 3): deep gradient with an accent glow at the bottom. */
+	/** Step 3 backdrop: real-block miniature village at dusk (see CoolScene). */
 	private void background(DrawContext c) {
-		CoolConfig cfg = CoolConfig.get();
-		int accent = cfg.accentColor();
-		int w = (int) Math.ceil(vw);
-		int h = (int) Math.ceil(vh);
-		c.fillGradient(0, 0, w, h, CoolRender.pal(0xFF0B0F20), CoolRender.pal(0xFF151B34));
-		int glow = 60;
-		if (cfg.glowAnimation && cfg.animations) {
-			double t = (System.currentTimeMillis() % 6000L) / 6000.0;
-			glow = (int) (60 + 26 * Math.sin(t * Math.PI * 2));
-		}
-		c.fillGradient(0, (int) (vh * 0.5f), w, h, accent & 0xFFFFFF, (glow << 24) | accent);
+		CoolScene.draw(c, vw, vh, parX, parY);
 	}
 
 	private void placeholder(DrawContext c, TextRenderer tr) {
