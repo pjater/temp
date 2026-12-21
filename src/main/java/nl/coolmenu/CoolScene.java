@@ -198,7 +198,7 @@ public final class CoolScene {
 	}
 
 	private static boolean occluder(int x, int y, int z) {
-		if (x < 0 || z < 0 || x >= W || y < 0 || y >= H) {
+		if (x < 0 || z < 0 || x >= W || z >= W || y < 0 || y >= H) {
 			return false;
 		}
 		BlockState s = grid[x][y][z];
