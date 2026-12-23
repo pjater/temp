@@ -185,11 +185,64 @@ function Report {
     [Console]::Out.WriteLine($fields -join "`t")
 }
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace CoolMenu -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int command);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+'@
+
+function Show-Window($handle) {
+    if ([CoolMenu.Win]::IsIconic($handle)) { $null = [CoolMenu.Win]::ShowWindowAsync($handle, 9) }
+    # Windows only lets a background process switch windows right after a key press
+    [CoolMenu.Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+    [CoolMenu.Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    $null = [CoolMenu.Win]::SetForegroundWindow($handle)
+}
+
+# Selects the browser tab whose name holds the media title; otherwise just shows the program.
+function Focus-Media($session) {
+    $media = Await ($session.TryGetMediaPropertiesAsync()) $propertiesType
+    $title = [string]$media.Title
+    $app = ([string]$session.SourceAppUserModelId).ToLowerInvariant()
+    if ($app -match '^[0-9a-f]{8,}$') { $app = 'firefox' }
+    $processes = @(Get-Process | Where-Object { $_.ProcessName.Length -ge 3 -and $app.Contains($_.ProcessName.ToLowerInvariant()) })
+    if ($processes.Count -eq 0) { return }
+    $ids = $processes | ForEach-Object { $_.Id }
+    $isTab = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+    foreach ($attempt in 1, 2) {
+        $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($window in $windows) {
+            if ($ids -notcontains $window.Current.ProcessId) { continue }
+            foreach ($tab in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isTab)) {
+                if ($title -ne '' -and $tab.Current.Name.IndexOf($title, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    Show-Window ([IntPtr]$window.Current.NativeWindowHandle)
+                    $pattern = $null
+                    if ($tab.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                        $pattern.Select()
+                    } elseif ($tab.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                        $pattern.Invoke()
+                    }
+                    return
+                }
+            }
+        }
+        # browsers only build their accessibility tree after the first request
+        Start-Sleep -Milliseconds 400
+    }
+    $main = $processes | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if ($null -ne $main) { Show-Window $main.MainWindowHandle }
+}
+
 function Run($line) {
     $parts = $line.Trim() -split ' '
     $session = $manager.GetCurrentSession()
     if ($null -eq $session) { return }
     switch ($parts[0]) {
+        'focus'  { Focus-Media $session }
         'toggle' { $null = $session.TryTogglePlayPauseAsync() }
         'next'   { $null = $session.TrySkipNextAsync() }
         'prev'   { $null = $session.TrySkipPreviousAsync() }

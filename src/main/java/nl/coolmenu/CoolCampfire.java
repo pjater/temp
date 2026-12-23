@@ -79,6 +79,8 @@ final class CoolCampfire {
 		}
 		long now = CoolAnim.enabled() ? System.currentTimeMillis() % 3_600_000L : 0L;
 
+		shadow(c, x, y, size);
+
 		// painted back to front: ash and lower logs, far upper log, the flames, near upper log
 		// ash
 		face(c, log, x, y, size, 10, 15, 6, 1, 1, SOUTH, 5, 1, 16, 11, 1, 16, 5, 0, 16);
@@ -104,6 +106,20 @@ final class CoolCampfire {
 		ember(c, now, x, y, size, 0, 0, 16, 4, FULL, 0, 7, 15, 16, 7, 15, 0, 3, 15);
 
 		smoke(c, now, x, y, size);
+	}
+
+	/** Ties the fire to the ground: a wide soft shadow, a dark contact shadow and the light it throws. */
+	private static void shadow(DrawContext c, float x, float y, float size) {
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.translate(x, y);
+		m.scale(1f, 0.55f);
+		CoolScene.soft(c, size * 0.22f, size * 0.12f, size * 1.25f, 0x99000000);
+		CoolScene.soft(c, size * 0.08f, size * 0.04f, size * 0.85f, 0xCC000000);
+		float f = CoolAnim.enabled() ? (float) Math.sin(System.currentTimeMillis() % 100_000L / 95.0) : 0f;
+		CoolScene.soft(c, 0f, 0f, size * (1.9f + 0.08f * f), 0x30FF9A3C);
+		CoolScene.soft(c, 0f, 0f, size * 0.55f, 0x66000000);
+		m.popMatrix();
 	}
 
 	/** The two crossed fire planes, split in halves so they overlap correctly. 8 frames of 2 ticks. */

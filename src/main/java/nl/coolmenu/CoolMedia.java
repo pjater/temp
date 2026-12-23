@@ -72,6 +72,13 @@ public final class CoolMedia {
 		send("toggle", "play-pause");
 	}
 
+	/** Brings the program (and browser tab) that is playing to the front. Windows only. */
+	public static void focus() {
+		if (!linux) {
+			send("focus");
+		}
+	}
+
 	public static void next() {
 		send("next", "next");
 	}

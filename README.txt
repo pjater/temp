@@ -1,8 +1,12 @@
-CoolMenu v1.7.0
+CoolMenu v1.8.0
 ============
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.8.0
+- Wardrobe (launcher skins and CoolMenu skins, Essential import), news, client mods tab.
+- Mod buttons: working Essential buttons, smooth scrolling. Sharper screenshots.
 
 New in 1.7.0
 - New CoolMenu settings screen: categories, switches, accent colours and a live preview.

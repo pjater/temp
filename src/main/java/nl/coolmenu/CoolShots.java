@@ -13,18 +13,20 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Screenshot thumbnails for the Screenshots tab, loaded one by one in the background. */
+/**
+ * Screenshot thumbnails with rounded corners, made at exactly the number of screen pixels they are
+ * shown at (so they stay sharp) and loaded one by one in the background.
+ */
 final class CoolShots {
-	private static final int W = 192;
-	private static final int H = 108;
-	/** Key: file path and time. Value: null while loading. */
-	private static final Map<String, Identifier> THUMBS = new HashMap<>();
+	private static final int MAX = 96;
+	/** Value: null while loading. Oldest used thumbnails are thrown away. */
+	private static final LinkedHashMap<String, Identifier> THUMBS = new LinkedHashMap<>(64, 0.75f, true);
 	private static final ExecutorService LOADER = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "CoolMenu screenshots");
 		t.setDaemon(true);
@@ -49,48 +51,70 @@ final class CoolShots {
 		return Arrays.asList(files);
 	}
 
-	static void draw(DrawContext c, File file, float x, float y, float w, float h) {
-		String key = file.getPath() + ":" + file.lastModified();
+	static void draw(DrawContext c, File file, float x, float y, float w, float h, float radius) {
+		int pw = Math.max(8, Math.round(w * CoolUi.px));
+		int ph = Math.max(8, Math.round(h * CoolUi.px));
+		int corner = Math.round(radius * CoolUi.px);
+		String key = file.getPath() + ":" + file.lastModified() + ":" + pw + "x" + ph;
 		if (!THUMBS.containsKey(key)) {
 			THUMBS.put(key, null);
-			LOADER.execute(() -> load(file, key));
+			LOADER.execute(() -> load(file, key, pw, ph, corner));
 		}
 		Identifier id = THUMBS.get(key);
 		if (id == null) {
-			CoolUi.rrect(c, x, y, w, h, 4f, 0xFF2A3044);
+			CoolUi.rrect(c, x, y, w, h, radius, 0xFF2A3044);
 			return;
 		}
 		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(x, y);
-		c.getMatrices().scale(w / W, h / H);
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0f, 0f, W, H, W, H, CoolUi.a(0xFFFFFFFF));
+		c.getMatrices().scale(1f / CoolUi.px, 1f / CoolUi.px);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, id, Math.round(x * CoolUi.px), Math.round(y * CoolUi.px), 0f, 0f,
+			pw, ph, pw, ph, CoolUi.a(0xFFFFFFFF));
 		c.getMatrices().popMatrix();
 	}
 
-	private static void load(File file, String key) {
+	private static void load(File file, String key, int w, int h, int corner) {
 		try {
 			BufferedImage in = ImageIO.read(file);
 			if (in == null) {
 				return;
 			}
-			BufferedImage out = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+			// fill the card without stretching: cut the sides or the top and bottom off
+			double scale = Math.max((double) w / in.getWidth(), (double) h / in.getHeight());
+			int sw = Math.max(1, (int) Math.round(w / scale));
+			int sh = Math.max(1, (int) Math.round(h / scale));
+			BufferedImage cut = in.getSubimage((in.getWidth() - sw) / 2, (in.getHeight() - sh) / 2,
+				Math.min(sw, in.getWidth()), Math.min(sh, in.getHeight()));
+			BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 			java.awt.Graphics2D g = out.createGraphics();
-			g.drawImage(in.getScaledInstance(W, H, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
+			g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			g.fill(new java.awt.geom.RoundRectangle2D.Float(0, 0, w, h, 2f * corner, 2f * corner));
+			g.setComposite(java.awt.AlphaComposite.SrcIn);
+			g.drawImage(cut.getScaledInstance(w, h, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
 			g.dispose();
 			MinecraftClient mc = MinecraftClient.getInstance();
-			mc.execute(() -> {
-				NativeImage img = new NativeImage(W, H, true);
-				for (int y = 0; y < H; y++) {
-					for (int x = 0; x < W; x++) {
-						img.setColorArgb(x, y, out.getRGB(x, y));
-					}
-				}
-				Identifier id = Identifier.of("coolmenu", "shot/" + next++);
-				mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, img));
-				THUMBS.put(key, id);
-			});
+			mc.execute(() -> upload(mc, key, out));
 		} catch (Exception e) {
 			System.err.println("[CoolMenu] Could not load a screenshot: " + e);
+		}
+	}
+
+	private static void upload(MinecraftClient mc, String key, BufferedImage out) {
+		NativeImage img = new NativeImage(out.getWidth(), out.getHeight(), true);
+		for (int y = 0; y < out.getHeight(); y++) {
+			for (int x = 0; x < out.getWidth(); x++) {
+				img.setColorArgb(x, y, out.getRGB(x, y));
+			}
+		}
+		Identifier id = Identifier.of("coolmenu", "shot/" + next++);
+		mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, img));
+		THUMBS.put(key, id);
+		Iterator<Identifier> oldest = THUMBS.values().iterator();
+		while (THUMBS.size() > MAX && oldest.hasNext()) {
+			Identifier old = oldest.next();
+			if (old != null) {
+				mc.getTextureManager().destroyTexture(old);
+				oldest.remove();
+			}
 		}
 	}
 }
