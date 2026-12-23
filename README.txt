@@ -1,8 +1,13 @@
-CoolMenu v1.6.0
+CoolMenu v1.7.0
 ============
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.7.0
+- New CoolMenu settings screen: categories, switches, accent colours and a live preview.
+- Buttons other mods put on the main menu are behind the grid icon in the top bar.
+- Marketplace, Social and Stats are gone; new Screenshots and Mods tabs.
 
 New in 1.6.0
 - Rounded album cover and player faces; saved accounts show their skin face instead of a letter.

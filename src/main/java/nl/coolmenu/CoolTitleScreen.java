@@ -1,5 +1,6 @@
 package nl.coolmenu;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.Click;
@@ -22,6 +23,7 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 
+import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,8 +38,9 @@ import java.util.function.Supplier;
  * whole HUD is scaled down uniformly on small windows / high GUI scales ({@link #k}).
  */
 public class CoolTitleScreen extends Screen {
-	private static final String[] TABS = {"Play", "Wardrobe", "Marketplace", "Social", "Stats", "News"};
-	private static final int TAB_SOCIAL = 3;
+	private static final String[] TABS = {"Play", "Wardrobe", "Screenshots", "Mods", "News"};
+	private static final int TAB_SHOTS = 2;
+	private static final int TAB_MODS = 3;
 	/** Put your invite link here; the Discord button does nothing while this is empty. */
 	private static final String DISCORD_URL = "";
 
@@ -80,6 +83,14 @@ public class CoolTitleScreen extends Screen {
 	private int navPressed;
 	private float navDrag;
 	private boolean mouseDown;
+
+	// mod buttons popup, screenshots and mods tabs
+	private boolean modsOpen;
+	private int modsScroll;
+	private List<CoolModButtons.Entry> modButtons = List.of();
+	private List<File> shots = List.of();
+	private List<String[]> mods = List.of();
+	private int listScroll;
 
 	// account dropdown + "add account" popup
 	private boolean menuOpen;
@@ -142,6 +153,14 @@ public class CoolTitleScreen extends Screen {
 		this.username = this.client.getSession().getUsername();
 		CoolMedia.start();
 		CoolMusic.init();
+		this.modButtons = CoolModButtons.collect(this.client);
+		this.shots = CoolShots.list();
+		this.mods = FabricLoader.getInstance().getAllMods().stream()
+			.map(m -> m.getMetadata())
+			.filter(m -> !m.getId().startsWith("fabric-") && !m.getId().equals("java"))
+			.map(m -> new String[] {m.getName(), m.getVersion().getFriendlyString()})
+			.sorted((a, b) -> a[0].compareToIgnoreCase(b[0]))
+			.toList();
 		try {
 			this.skin = this.client.getSkinProvider().supplySkinTextures(this.client.getGameProfile(), false);
 		} catch (Throwable t) {
@@ -203,7 +222,9 @@ public class CoolTitleScreen extends Screen {
 		feetX = village ? CoolScene.playerX : vw / 2f;
 		feetY = village ? CoolScene.playerY : vh * 0.66f;
 		block = village ? CoolScene.block : Math.max(vw / 42f, vh / 24f);
-		figure(c);
+		if (tab != TAB_SHOTS && tab != TAB_MODS) {
+			figure(c);
+		}
 		if (village) {
 			CoolScene.snow(c, vw, vh);
 		}
@@ -214,7 +235,7 @@ public class CoolTitleScreen extends Screen {
 		// while the popup or dropdown is open nothing underneath may react to the mouse
 		float realX = mx;
 		float realY = my;
-		if (popup || menuOpen) {
+		if (popup || menuOpen || modsOpen) {
 			mx = -1000f;
 			my = -1000f;
 		}
@@ -225,10 +246,15 @@ public class CoolTitleScreen extends Screen {
 		leftStack(c, tr);
 		if (tab == 0) {
 			playCard(c, tr);
+		} else if (tab == TAB_SHOTS) {
+			shotsPanel(c, tr);
+		} else if (tab == TAB_MODS) {
+			modsPanel(c, tr);
 		}
 		mx = realX;
 		my = realY;
 		accountMenu(c, tr);
+		modsPopup(c, tr);
 		accountPopup(c, tr);
 		toast(c, tr);
 		tooltip(c, tr);
@@ -242,10 +268,11 @@ public class CoolTitleScreen extends Screen {
 	}
 
 	private void placeholder(DrawContext c, TextRenderer tr) {
-		if (tab != 0) {
+		boolean soon = tab != 0 && tab != TAB_SHOTS && tab != TAB_MODS;
+		if (soon) {
 			placeholderTab = tab;
 		}
-		float open = fadeTo("cm.soon", tab != 0);
+		float open = fadeTo("cm.soon", soon);
 		if (open < 0.02f) {
 			return;
 		}
@@ -269,7 +296,7 @@ public class CoolTitleScreen extends Screen {
 		float px = feetX;
 		float py = feetY;
 		float headY = py - 28f * unit * 0.85f;
-		if (!popup && !menuOpen) {
+		if (!popup && !menuOpen && !modsOpen) {
 			area("cm.figure", px - 9f * unit, py - 32f * unit, 18f * unit, 34f * unit, () -> {
 				drag = Drag.PLAYER;
 				pressX = mx;
@@ -396,8 +423,17 @@ public class CoolTitleScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+		int step = (int) Math.signum(vertical);
 		if (menuOpen) {
-			menuScroll = Math.max(0, menuScroll - (int) Math.signum(vertical));
+			menuScroll = Math.max(0, menuScroll - step);
+			return true;
+		}
+		if (modsOpen) {
+			modsScroll = Math.max(0, modsScroll - step);
+			return true;
+		}
+		if (tab == TAB_SHOTS || tab == TAB_MODS) {
+			listScroll = Math.max(0, listScroll - step);
 			return true;
 		}
 		return super.mouseScrolled(x, y, horizontal, vertical);
@@ -407,6 +443,10 @@ public class CoolTitleScreen extends Screen {
 	public boolean keyPressed(KeyInput input) {
 		if (input.isEscape() && popup) {
 			closePopup();
+			return true;
+		}
+		if (input.isEscape() && modsOpen) {
+			modsOpen = false;
 			return true;
 		}
 		if (input.isEscape() && menuOpen) {
@@ -675,7 +715,7 @@ public class CoolTitleScreen extends Screen {
 		return switch (id) {
 			case "cm.discord" -> "Discord";
 			case "cm.bell" -> "Notifications";
-			case "cm.friends" -> "Friends";
+			case "cm.mods" -> "Mod buttons";
 			case "cm.settings" -> "Options (right-click: CoolMenu)";
 			case "cm.full" -> this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
 			case "cm.quit" -> "Quit game";
@@ -775,6 +815,7 @@ public class CoolTitleScreen extends Screen {
 			float hv = area("cm.tab." + i, tx, by + 2f, cellW, bh - 4f, () -> {
 				if (tab != index) {
 					tab = index; // a click only selects; only the selected item can be picked up
+					listScroll = 0;
 					return;
 				}
 				drag = Drag.NAV;
@@ -819,7 +860,18 @@ public class CoolTitleScreen extends Screen {
 		iconButton(c, "cm.discord", ix0, iy, 18f, this::openDiscord, null, CoolUi::iconChat, CoolUi.TEXT);
 		iconButton(c, "cm.bell", ix0 + 21f, iy, 18f, () -> { }, null, CoolUi::iconBell, CoolUi.TEXT);
 		CoolUi.disc(c, ix0 + 21f + 13.5f, iy + 4.5f, 2.2f, accent);
-		iconButton(c, "cm.friends", ix0 + 42f, iy, 18f, () -> tab = TAB_SOCIAL, null, CoolUi::iconFriends, CoolUi.TEXT);
+		iconButton(c, "cm.mods", ix0 + 42f, iy, 18f, () -> {
+			modsOpen = true;
+			menuOpen = false;
+			modsScroll = 0;
+		}, null, (d, midX, midY, col) -> {
+			float s = 4.6f * CoolUi.iconScale;
+			for (int gx = -1; gx <= 0; gx++) {
+				for (int gy = -1; gy <= 0; gy++) {
+					CoolUi.rrect(d, midX + gx * (s + 1.4f) + 0.7f, midY + gy * (s + 1.4f) + 0.7f, s, s, 1.3f, col);
+				}
+			}
+		}, CoolUi.TEXT);
 		iconButton(c, "cm.settings", ix0 + 63f, iy, 18f, this::openOptions, this::openCoolSettings, CoolUi::iconGear, CoolUi.TEXT);
 
 		// profile pill
@@ -882,6 +934,106 @@ public class CoolTitleScreen extends Screen {
 		MinecraftClient mc = this.client;
 		mc.getWindow().toggleFullscreen();
 		mc.options.getFullscreen().setValue(mc.getWindow().isFullscreen());
+	}
+
+	// ================================================================== mod buttons popup
+	private void modsPopup(DrawContext c, TextRenderer tr) {
+		float open = fadeTo("cm.mods.popup", modsOpen);
+		if (open < 0.02f) {
+			return;
+		}
+		int visible = Math.max(1, Math.min(6, modButtons.size()));
+		modsScroll = Math.max(0, Math.min(modsScroll, modButtons.size() - visible));
+		float w = 220f;
+		float h = 40f + visible * 24f;
+		float x = (vw - w) / 2f;
+		float y = (vh - h) / 2f + (1f - open) * 14f;
+		if (modsOpen) {
+			hits.add(new Hit(0, 0, vw, vh, () -> modsOpen = false, null));
+			hits.add(new Hit(x, y, w, h, () -> { }, null));
+		}
+		inert = !modsOpen;
+		CoolUi.alpha = open;
+		CoolUi.rrect(c, 0, 0, vw, vh, 0f, 0x88000000);
+		CoolUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
+		centered(c, tr, "Mod buttons", x + w / 2f, y + 12f, CoolUi.TEXT, 1.15f, true);
+		float ry = y + 32f;
+		if (modButtons.isEmpty()) {
+			centered(c, tr, "No other mod added a button here", x + w / 2f, ry + 7f, CoolUi.TEXT_DIM, 0.85f, false);
+		}
+		for (int i = modsScroll; i < Math.min(modButtons.size(), modsScroll + visible); i++) {
+			CoolModButtons.Entry entry = modButtons.get(i);
+			popupButton(c, tr, "cm.mods." + i, fit(tr, entry.label(), w - 40f, 0.95f), x + 12f, ry, w - 24f, false, () -> {
+				modsOpen = false;
+				entry.press();
+			});
+			ry += 24f;
+		}
+		CoolUi.alpha = 1f;
+		inert = false;
+	}
+
+	// ================================================================== screenshots and mods tabs
+	/** The panel right of the music card; returns {x, y, w, h}. */
+	private float[] panel(DrawContext c, TextRenderer tr, String title) {
+		float[] r = {178f, 46f, vw - 188f, vh - 56f};
+		CoolUi.alpha = CoolAnim.openProgress(0f, 260f);
+		CoolUi.glass(c, r[0], r[1], r[2], r[3], 10f);
+		CoolUi.text(c, tr, title, r[0] + 12f, r[1] + 11f, CoolUi.TEXT, 1.15f, true, false);
+		return r;
+	}
+
+	private void shotsPanel(DrawContext c, TextRenderer tr) {
+		float[] r = panel(c, tr, "Screenshots (" + shots.size() + ")");
+		popupButton(c, tr, "cm.shots.folder", "Open folder", r[0] + r[2] - 86f, r[1] + 6f, 76f, false,
+			() -> Util.getOperatingSystem().open(CoolShots.folder()));
+		if (shots.isEmpty()) {
+			centered(c, tr, "Press F2 in a world to take your first screenshot", r[0] + r[2] / 2f, r[1] + r[3] / 2f,
+				CoolUi.TEXT_DIM, 0.9f, false);
+		} else {
+			int cols = Math.max(2, (int) ((r[2] - 14f) / 100f));
+			float cellW = (r[2] - 20f - (cols - 1) * 6f) / cols;
+			float cellH = cellW * 9f / 16f;
+			int rows = Math.max(1, (int) ((r[3] - 38f + 6f) / (cellH + 6f)));
+			int maxScroll = Math.max(0, (shots.size() + cols - 1) / cols - rows);
+			listScroll = Math.min(listScroll, maxScroll);
+			for (int n = 0; n < rows * cols; n++) {
+				int i = listScroll * cols + n;
+				if (i >= shots.size()) {
+					break;
+				}
+				File file = shots.get(i);
+				float x = r[0] + 10f + (n % cols) * (cellW + 6f);
+				float y = r[1] + 32f + (n / cols) * (cellH + 6f);
+				float hv = area("cm.shot." + n, x, y, cellW, cellH, () -> Util.getOperatingSystem().open(file), null);
+				CoolShots.draw(c, file, x, y, cellW, cellH);
+				CoolUi.rrectBorder(c, x, y, cellW, cellH, 2f, 1f, CoolUi.fade(0xFFFFFFFF, 0.1f + 0.8f * hv));
+			}
+		}
+		CoolUi.alpha = 1f;
+	}
+
+	private void modsPanel(DrawContext c, TextRenderer tr) {
+		float[] r = panel(c, tr, "Installed mods (" + mods.size() + ")");
+		int cols = r[2] >= 360f ? 2 : 1;
+		float cellW = (r[2] - 20f - (cols - 1) * 6f) / cols;
+		int rows = Math.max(1, (int) ((r[3] - 36f) / 24f));
+		int maxScroll = Math.max(0, (mods.size() + cols - 1) / cols - rows);
+		listScroll = Math.min(listScroll, maxScroll);
+		for (int n = 0; n < rows * cols; n++) {
+			int i = listScroll * cols + n;
+			if (i >= mods.size()) {
+				break;
+			}
+			float x = r[0] + 10f + (n % cols) * (cellW + 6f);
+			float y = r[1] + 30f + (n / cols) * 24f;
+			CoolUi.rrect(c, x, y, cellW, 21f, 6f, CoolUi.FIELD);
+			String version = fit(tr, mods.get(i)[1], cellW * 0.35f, 0.75f);
+			float versionW = CoolUi.width(tr, version, 0.75f, false);
+			CoolUi.text(c, tr, fit(tr, mods.get(i)[0], cellW - versionW - 24f, 0.9f), x + 8f, y + 6.5f, CoolUi.TEXT, 0.9f, false, false);
+			CoolUi.text(c, tr, version, x + cellW - 8f - versionW, y + 7.5f, CoolUi.TEXT_DIM, 0.75f, false, false);
+		}
+		CoolUi.alpha = 1f;
 	}
 
 	// ================================================================== bottom-left stack
