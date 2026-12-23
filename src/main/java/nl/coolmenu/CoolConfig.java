@@ -30,6 +30,8 @@ public class CoolConfig {
 	public int accent = 0;
 	/** Screenshots per row, 3 to 6. */
 	public int shotColumns = 4;
+	/** True: the skin preview in the wardrobe turns by itself. */
+	public boolean previewSpin = false;
 
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};

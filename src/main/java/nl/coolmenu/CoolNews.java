@@ -8,6 +8,12 @@ final class CoolNews {
 	}
 
 	static final List<Item> ITEMS = List.of(
+		new Item("1.9.0", "Screenshot editor and 3D wardrobe", List.of(
+			"View screenshots in game, also from the pause menu.",
+			"Edit them: draw, arrows, blur, text, crop and colours.",
+			"3D skins with a large preview you can turn.",
+			"Launcher skins show up again.",
+			"Icons next to the mod buttons.")),
 		new Item("1.8.0", "Wardrobe and news", List.of(
 			"New wardrobe: your launcher skins and your own CoolMenu skins.",
 			"Copy your saved Essential skins over with one click.",

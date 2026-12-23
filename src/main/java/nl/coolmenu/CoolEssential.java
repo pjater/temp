@@ -35,23 +35,29 @@ final class CoolEssential {
 		list.add(new CoolModButtons.Entry("Invite / Host", () -> run(error, () -> {
 			Class<?> bar = Class.forName("gg.essential.gui.menu.RightSideBarNew");
 			call(bar.getField("Companion").get(null), "hostOrInviteButtonPressed");
-		})));
-		list.add(screen("Social", "gg.essential.gui.friends.SocialMenu", error));
-		list.add(screen("Wardrobe", "gg.essential.gui.wardrobe.Wardrobe", error));
-		list.add(screen("Pictures", "gg.essential.gui.screenshot.components.ScreenshotBrowser", error));
+		}), "plus"));
+		list.add(screen("Social", "friends", "gg.essential.gui.friends.SocialMenu", error));
+		list.add(screen("Wardrobe", "shirt", "gg.essential.gui.wardrobe.Wardrobe", error));
+		list.add(screen("Pictures", "camera", "gg.essential.gui.screenshot.components.ScreenshotBrowser", error));
 		list.add(new CoolModButtons.Entry("Settings", () -> run(error, () -> {
 			Class<?> config = Class.forName("gg.essential.config.McEssentialConfig");
 			Object instance = config.getField("INSTANCE").get(null);
 			Object gui = config.getMethod("gui", String.class).invoke(instance, (Object) null);
 			MinecraftClient.getInstance().setScreen((Screen) gui);
-		})));
-		list.add(new CoolModButtons.Entry("Account", account));
+		}), "gear"));
+		list.add(new CoolModButtons.Entry("Account", account, "person"));
 		return list;
 	}
 
-	private static CoolModButtons.Entry screen(String label, String type, Consumer<String> error) {
+	private static CoolModButtons.Entry screen(String label, String icon, String type, Consumer<String> error) {
 		return new CoolModButtons.Entry(label, () -> run(error, () ->
-			MinecraftClient.getInstance().setScreen((Screen) Class.forName(type).getConstructor().newInstance())));
+			MinecraftClient.getInstance().setScreen((Screen) Class.forName(type).getConstructor().newInstance())), icon);
+	}
+
+	/** Opens Essential's own wardrobe, which makes Essential load the saved skins. */
+	static void openWardrobe(Consumer<String> error) {
+		run(error, () -> MinecraftClient.getInstance().setScreen(
+			(Screen) Class.forName("gg.essential.gui.wardrobe.Wardrobe").getConstructor().newInstance()));
 	}
 
 	/** The skins saved in Essential's wardrobe. Empty until Essential has connected to its servers. */

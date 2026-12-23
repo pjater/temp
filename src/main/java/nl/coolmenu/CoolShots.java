@@ -13,9 +13,11 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,6 +35,10 @@ final class CoolShots {
 		return t;
 	});
 	private static int next;
+	private record Thumb(Identifier id, int w, int h) {
+	}
+
+	private static final Map<String, Thumb> LAST = new HashMap<>();
 
 	private CoolShots() {
 	}
@@ -52,8 +58,17 @@ final class CoolShots {
 	}
 
 	static void draw(DrawContext c, File file, float x, float y, float w, float h, float radius) {
-		int pw = Math.max(8, Math.round(w * CoolUi.px));
-		int ph = Math.max(8, Math.round(h * CoolUi.px));
+		draw(c, file, x, y, w, h, w, h, radius);
+	}
+
+	/**
+	 * Draws at (w, h) a thumbnail made for (madeW, madeH), so a card can change size smoothly without a new
+	 * thumbnail for every frame in between.
+	 */
+	static void draw(DrawContext c, File file, float x, float y, float w, float h, float madeW, float madeH,
+			float radius) {
+		int pw = Math.max(8, Math.round(madeW * CoolUi.px));
+		int ph = Math.max(8, Math.round(madeH * CoolUi.px));
 		int corner = Math.round(radius * CoolUi.px);
 		String key = file.getPath() + ":" + file.lastModified() + ":" + pw + "x" + ph;
 		if (!THUMBS.containsKey(key)) {
@@ -61,14 +76,25 @@ final class CoolShots {
 			LOADER.execute(() -> load(file, key, pw, ph, corner));
 		}
 		Identifier id = THUMBS.get(key);
+		int tw = pw;
+		int th = ph;
 		if (id == null) {
-			CoolUi.rrect(c, x, y, w, h, radius, 0xFF2A3044);
-			return;
+			// show the previous size of this picture until the new one is ready
+			Thumb old = LAST.get(file.getPath());
+			if (old == null || !THUMBS.containsValue(old.id())) {
+				CoolUi.rrect(c, x, y, w, h, radius, 0xFF2A3044);
+				return;
+			}
+			id = old.id();
+			tw = old.w();
+			th = old.h();
+		} else {
+			LAST.put(file.getPath(), new Thumb(id, pw, ph));
 		}
 		c.getMatrices().pushMatrix();
-		c.getMatrices().scale(1f / CoolUi.px, 1f / CoolUi.px);
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, id, Math.round(x * CoolUi.px), Math.round(y * CoolUi.px), 0f, 0f,
-			pw, ph, pw, ph, CoolUi.a(0xFFFFFFFF));
+		c.getMatrices().translate(Math.round(x * CoolUi.px) / CoolUi.px, Math.round(y * CoolUi.px) / CoolUi.px);
+		c.getMatrices().scale(w / tw, h / th);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0f, 0f, tw, th, tw, th, CoolUi.a(0xFFFFFFFF));
 		c.getMatrices().popMatrix();
 	}
 

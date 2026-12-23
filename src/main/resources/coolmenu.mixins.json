@@ -17,6 +17,7 @@
     "CreativeScreenMixin",
     "TextRendererMixin",
     "OptionsScreenMixin",
+    "GameMenuScreenMixin",
     "EssentialMenuButtonMixin",
     "LoadingScreenMixin"
   ],

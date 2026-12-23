@@ -1,8 +1,14 @@
-CoolMenu v1.8.0
+CoolMenu v1.9.0
 ============
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.9.0
+- Screenshot viewer and editor in game (also a "Screenshots" button in the pause menu). Saving makes a copy.
+- Wardrobe: 3D skins, large preview of your current skin (drag to turn, "Auto rotate" switch), Essential
+  import that refreshes by itself, and launcher skins work again.
+- Mod buttons show icons. New 3/4/5/6 switch in Screenshots.
 
 New in 1.8.0
 - Wardrobe (launcher skins and CoolMenu skins, Essential import), news, client mods tab.

@@ -15,8 +15,8 @@ import java.util.List;
  * world (each skin face is one affine-transformed quad) and it breathes, looks at the cursor, waves and jumps.
  */
 final class CoolPlayer {
-	private static final float COSP = (float) Math.cos(Math.toRadians(32));
-	private static final float SINP = (float) Math.sin(Math.toRadians(32));
+	/** How far the camera looks down on the figure in the menu world. */
+	private static final float WORLD_PITCH = (float) Math.toRadians(32);
 	private static final long WAVE_EVERY = 11_000L;
 	private static final long WAVE_TIME = 2_400L;
 
@@ -26,6 +26,8 @@ final class CoolPlayer {
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
 	private float headPitch;
+	private float cosP = (float) Math.cos(WORLD_PITCH);
+	private float sinP = (float) Math.sin(WORLD_PITCH);
 
 	private record Part(float x0, float y0, float z0, float w, float h, float d, int u, int v, int ou, int ov,
 			float pivotX, float pivotY, float rx, float ry, float rz) {
@@ -43,6 +45,7 @@ final class CoolPlayer {
 	 */
 	void draw(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float lookX, float lookY,
 			float dt) {
+		camera(WORLD_PITCH);
 		boolean anim = CoolAnim.enabled();
 		long now = System.currentTimeMillis();
 		float t = anim ? (now % 3_600_000L) / 1000f : 0f;
@@ -75,17 +78,7 @@ final class CoolPlayer {
 		float leftRz = 0.05f + 0.03f * breathe + cheer * 2.6f;
 		float nod = 0.015f * breathe;
 
-		List<Part> parts = new ArrayList<>();
-		// legs
-		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, 0, 0, -0.02f));
-		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, 0, 0, 0.02f));
-		parts.add(new Part(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32, 0, 12, 0, 0, 0));
-		parts.add(new Part(-4 - armW, 12, -2, armW, 12, 4, 40, 16, 40, 32, -5, 22, swing * (1 - wave), 0, rightRz));
-		parts.add(new Part(4, 12, -2, armW, 12, 4, 32, 48, 48, 48, 5, 22, -swing, 0, leftRz));
-		parts.add(new Part(-4, 24, -4, 8, 8, 8, 0, 0, 32, 0, 0, 24, headPitch + nod, headYaw, wave * 0.08f));
-
-		// painter's order: far parts first
-		parts.sort(Comparator.comparingDouble(this::depth));
+		List<Part> parts = parts(armW, swing * (1 - wave), rightRz, -swing, leftRz, headPitch + nod, headYaw, wave * 0.08f);
 
 		// soft shadow on the ground
 		Matrix3x2fStack m = c.getMatrices();
@@ -101,11 +94,42 @@ final class CoolPlayer {
 		}
 	}
 
+	/** A still figure for the wardrobe, turned to {@code turn} and seen from a little above. */
+	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
+		camera(pitch);
+		yaw = turn;
+		for (Part p : parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f)) {
+			box(c, skin, p, p.u(), p.v(), 0f, px, py, unit);
+			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
+		}
+	}
+
+	private void camera(float pitch) {
+		cosP = (float) Math.cos(pitch);
+		sinP = (float) Math.sin(pitch);
+	}
+
+	/** The six body parts, sorted far to near. */
+	private List<Part> parts(float armW, float rightRx, float rightRz, float leftRx, float leftRz, float headRx,
+			float headRy, float headRz) {
+		List<Part> parts = new ArrayList<>();
+		// legs
+		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, 0, 0, -0.02f));
+		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, 0, 0, 0.02f));
+		parts.add(new Part(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32, 0, 12, 0, 0, 0));
+		parts.add(new Part(-4 - armW, 12, -2, armW, 12, 4, 40, 16, 40, 32, -5, 22, rightRx, 0, rightRz));
+		parts.add(new Part(4, 12, -2, armW, 12, 4, 32, 48, 48, 48, 5, 22, leftRx, 0, leftRz));
+		parts.add(new Part(-4, 24, -4, 8, 8, 8, 0, 0, 32, 0, 0, 24, headRx, headRy, headRz));
+		// painter's order: far parts first
+		parts.sort(Comparator.comparingDouble(this::depth));
+		return parts;
+	}
+
 	private double depth(Part p) {
 		float[] v = place(p, p.x0() + p.w() / 2f, p.y0() + p.h() / 2f, p.z0() + p.d() / 2f);
 		// legs always go under the body, the head always over it
 		float bias = p.y0() == 0 ? -100f : (p.y0() == 24 ? 100f : 0f);
-		return v[2] * COSP + v[1] * SINP + bias;
+		return v[2] * cosP + v[1] * sinP + bias;
 	}
 
 	/** Part rotation around its pivot, then the body rotation. Returns {right, up, towards camera}. */
@@ -149,9 +173,9 @@ final class CoolPlayer {
 			float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
 			int u, int v, int tw, int th) {
 		float[] a = place(p, ax, ay, az), b = place(p, bx, by, bz), d = place(p, cx, cy, cz);
-		float x = px + a[0] * unit, y = py - (a[1] * COSP - a[2] * SINP) * unit;
-		float ux = px + b[0] * unit - x, uy = py - (b[1] * COSP - b[2] * SINP) * unit - y;
-		float vx = px + d[0] * unit - x, vy = py - (d[1] * COSP - d[2] * SINP) * unit - y;
+		float x = px + a[0] * unit, y = py - (a[1] * cosP - a[2] * sinP) * unit;
+		float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
+		float vx = px + d[0] * unit - x, vy = py - (d[1] * cosP - d[2] * sinP) * unit - y;
 		if (ux * vy - uy * vx <= 0.01f) {
 			return; // faces away from the camera
 		}
@@ -163,7 +187,7 @@ final class CoolPlayer {
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
 		m.mul(new Matrix3x2f(ux / tw, uy / tw, vx / th, vy / th, x, y));
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, 64, color);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, 64, CoolUi.a(color));
 		m.popMatrix();
 	}
 }

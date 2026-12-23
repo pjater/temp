@@ -5,8 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
@@ -27,8 +25,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -39,7 +39,7 @@ final class CoolWardrobe {
 	record Look(String name, boolean slim, byte[] png) {
 	}
 
-	private static final Map<Look, Identifier> TEXTURES = new HashMap<>();
+	private static final Map<String, Identifier> TEXTURES = new HashMap<>();
 	private static int next;
 	/** The skin picked this session, so the menu can show it right away. */
 	private static Identifier worn;
@@ -85,41 +85,110 @@ final class CoolWardrobe {
 		return list;
 	}
 
-	static List<Look> launcher() {
-		List<Look> list = new ArrayList<>();
+	/** Every place the Minecraft Launcher may keep its skin library. */
+	private static List<Path> launcherFiles() {
 		String home = System.getProperty("user.home", "");
 		String appData = System.getenv("APPDATA");
-		List<Path> places = new ArrayList<>();
-		places.add(MinecraftClient.getInstance().runDirectory.toPath().resolve("launcher_skins.json"));
+		List<Path> dirs = new ArrayList<>();
 		if (appData != null) {
-			places.add(Path.of(appData, ".minecraft", "launcher_skins.json"));
+			dirs.add(Path.of(appData, ".minecraft"));
 		}
-		places.add(Path.of(home, "Library", "Application Support", "minecraft", "launcher_skins.json"));
-		places.add(Path.of(home, ".minecraft", "launcher_skins.json"));
-		for (Path p : places) {
-			if (!Files.exists(p)) {
-				continue;
+		dirs.add(Path.of(home, "Library", "Application Support", "minecraft"));
+		dirs.add(Path.of(home, ".minecraft"));
+		dirs.add(MinecraftClient.getInstance().runDirectory.toPath());
+		List<Path> files = new ArrayList<>();
+		for (Path dir : dirs) {
+			for (String name : new String[] {"launcher_skins.json", "launcher_custom_skins.json"}) {
+				Path p = dir.resolve(name).toAbsolutePath().normalize();
+				if (!files.contains(p) && Files.isRegularFile(p)) {
+					files.add(p);
+				}
 			}
+		}
+		return files;
+	}
+
+	static boolean launcherFound() {
+		return !launcherFiles().isEmpty();
+	}
+
+	/**
+	 * The launcher's library. Current launchers keep the skins under "skins", older ones under "customSkins".
+	 * All files that exist are read, so an empty one in the game folder cannot hide the real library.
+	 */
+	static List<Look> launcher() {
+		List<Look> list = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (Path p : launcherFiles()) {
 			try {
-				JsonObject skins = JsonParser.parseString(Files.readString(p)).getAsJsonObject()
-					.getAsJsonObject("customSkins");
-				for (Map.Entry<String, JsonElement> e : skins.entrySet()) {
-					JsonObject o = e.getValue().getAsJsonObject();
-					if (!o.has("skinImage")) {
+				JsonObject root = JsonParser.parseString(Files.readString(p)).getAsJsonObject();
+				for (String section : new String[] {"skins", "customSkins"}) {
+					JsonElement skins = root.get(section);
+					if (skins == null || !skins.isJsonObject()) {
 						continue;
 					}
-					String data = o.get("skinImage").getAsString();
-					String name = o.has("name") ? o.get("name").getAsString() : "";
-					list.add(new Look(name.isBlank() ? "Skin " + (list.size() + 1) : name,
-						o.has("slim") && o.get("slim").getAsBoolean(),
-						Base64.getDecoder().decode(data.substring(data.indexOf(',') + 1))));
+					for (Map.Entry<String, JsonElement> e : skins.getAsJsonObject().entrySet()) {
+						try {
+							JsonObject o = e.getValue().getAsJsonObject();
+							String data = string(o, "skinImage");
+							if (data.isEmpty()) {
+								continue;
+							}
+							byte[] png = Base64.getMimeDecoder().decode(data.substring(data.indexOf(',') + 1));
+							boolean slim = o.has("slim") && !o.get("slim").isJsonNull() && o.get("slim").getAsBoolean();
+							if (!seen.add(key(png) + slim)) {
+								continue;
+							}
+							String name = string(o, "name");
+							list.add(new Look(name.isBlank() ? "Skin " + (list.size() + 1) : name, slim, png));
+						} catch (Exception bad) {
+							System.err.println("[CoolMenu] Skipped a launcher skin: " + bad);
+						}
+					}
 				}
 			} catch (Exception e) {
-				System.err.println("[CoolMenu] Could not read the launcher skins: " + e);
+				System.err.println("[CoolMenu] Could not read " + p + ": " + e);
 			}
-			break;
 		}
 		return list;
+	}
+
+	private static String string(JsonObject o, String name) {
+		JsonElement e = o.get(name);
+		return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+	}
+
+	private static String key(byte[] png) {
+		return png.length + ":" + Arrays.hashCode(png);
+	}
+
+	/** Changes when a skin is added, removed or saved, so the list can refresh itself. */
+	static String signature(boolean own) {
+		StringBuilder s = new StringBuilder();
+		if (own) {
+			File[] files = folder().listFiles();
+			if (files != null) {
+				Arrays.sort(files);
+				for (File f : files) {
+					s.append(f.getName()).append(f.length()).append(f.lastModified());
+				}
+			}
+		} else {
+			for (Path p : launcherFiles()) {
+				File f = p.toFile();
+				s.append(p).append(f.length()).append(f.lastModified());
+			}
+		}
+		return s.toString();
+	}
+
+	/** How many skins Essential has loaded right now; -1 when they cannot be read. */
+	static int essentialCount() {
+		try {
+			return CoolEssential.skins().size();
+		} catch (Throwable t) {
+			return -1;
+		}
 	}
 
 	/** Copies every skin saved in Essential into the CoolMenu folder. done runs on the render thread. */
@@ -162,7 +231,8 @@ final class CoolWardrobe {
 					failed++;
 				}
 			}
-			String message = "Imported " + added + " skins" + (failed > 0 ? ", " + failed + " failed" : "");
+			String message = (added == 0 && failed == 0 ? "Your Essential skins are already here"
+				: "Imported " + added + " skins") + (failed > 0 ? ", " + failed + " failed" : "");
 			MinecraftClient.getInstance().execute(() -> done.accept(message));
 		});
 	}
@@ -216,9 +286,10 @@ final class CoolWardrobe {
 	}
 
 	/** The skin as a 64x64 texture, or null when the file is not a skin. */
-	private static Identifier texture(Look look) {
-		if (TEXTURES.containsKey(look)) {
-			return TEXTURES.get(look);
+	static Identifier texture(Look look) {
+		String key = key(look.png());
+		if (TEXTURES.containsKey(key)) {
+			return TEXTURES.get(key);
 		}
 		Identifier id = null;
 		try {
@@ -246,37 +317,7 @@ final class CoolWardrobe {
 		} catch (Exception e) {
 			System.err.println("[CoolMenu] Not a skin: " + e);
 		}
-		TEXTURES.put(look, id);
+		TEXTURES.put(key, id);
 		return id;
-	}
-
-	/** Front view, 16 x 32 skin pixels times unit, with the top left at (x, y). */
-	static void front(DrawContext c, Look look, float x, float y, float unit) {
-		Identifier id = texture(look);
-		if (id == null) {
-			return;
-		}
-		int arm = look.slim() ? 3 : 4;
-		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(x, y);
-		c.getMatrices().scale(unit, unit);
-		// base layer, then hat, jacket, sleeves and trousers
-		part(c, id, 4, 0, 8, 8, 8, 8);
-		part(c, id, 4, 8, 20, 20, 8, 12);
-		part(c, id, 4 - arm, 8, 44, 20, arm, 12);
-		part(c, id, 12, 8, 36, 52, arm, 12);
-		part(c, id, 4, 20, 4, 20, 4, 12);
-		part(c, id, 8, 20, 20, 52, 4, 12);
-		part(c, id, 4, 0, 40, 8, 8, 8);
-		part(c, id, 4, 8, 20, 36, 8, 12);
-		part(c, id, 4 - arm, 8, 44, 36, arm, 12);
-		part(c, id, 12, 8, 52, 52, arm, 12);
-		part(c, id, 4, 20, 4, 36, 4, 12);
-		part(c, id, 8, 20, 4, 52, 4, 12);
-		c.getMatrices().popMatrix();
-	}
-
-	private static void part(DrawContext c, Identifier id, int x, int y, int u, int v, int w, int h) {
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, (float) u, (float) v, w, h, 64, 64, CoolUi.a(0xFFFFFFFF));
 	}
 }
