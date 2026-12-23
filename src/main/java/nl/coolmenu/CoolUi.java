@@ -69,7 +69,11 @@ public final class CoolUi {
 
 	private static void fillPx(DrawContext c, int x1, int y1, int x2, int y2, int color) {
 		if (x2 > x1 && y2 > y1) {
-			c.fill(x1, y1, x2, y2, color);
+			if (CoolShapes.target != null) {
+				CoolShapes.plot(x1, y1, x2, y2, color);
+			} else {
+				c.fill(x1, y1, x2, y2, color);
+			}
 		}
 	}
 
@@ -130,7 +134,7 @@ public final class CoolUi {
 			int al = x < size ? Math.round(base * Math.min(1f, cov[x])) : 0;
 			if (al != run) {
 				if (run > 2) {
-					c.fill(from + start, py, from + x, py + 1, (run << 24) | (color & 0xFFFFFF));
+					fillPx(c, from + start, py, from + x, py + 1, (run << 24) | (color & 0xFFFFFF));
 				}
 				start = x;
 				run = al;
@@ -160,18 +164,31 @@ public final class CoolUi {
 		int x1 = Math.round((x + w) * px);
 		int y1 = Math.round((y + h) * px);
 		float rad = Math.min(r * px, Math.min(x1 - x0, y1 - y0) / 2f);
-		int rows = Math.min((int) Math.ceil(rad), (y1 - y0) / 2);
+		if (rad <= 0f) {
+			fillPx(c, x0, y0, x1, y1, color);
+		} else {
+			int wd = x1 - x0;
+			int ht = y1 - y0;
+			int tint = color;
+			CoolShapes.draw(c, "r:" + wd + ":" + ht + ":" + rad, x0, y0, wd, ht, tint,
+				() -> rasterRect(c, wd, ht, rad));
+		}
+		end(c);
+	}
+
+	private static void rasterRect(DrawContext c, int w, int h, float rad) {
+		int color = 0xFFFFFFFF;
+		int rows = Math.min((int) Math.ceil(rad), h / 2);
 		for (int i = 0; i < rows; i++) {
 			for (int half = 0; half < 2; half++) {
 				for (int q = 0; q < SUB; q++) {
 					float ins = inset(i + (q + 0.5f) / SUB, rad);
-					add(x0 + ins, x1 - ins);
+					add(ins, w - ins);
 				}
-				row(c, half == 0 ? y0 + i : y1 - 1 - i, color);
+				row(c, half == 0 ? i : h - 1 - i, color);
 			}
 		}
-		fillPx(c, x0, y0 + rows, x1, y1 - rows, color);
-		end(c);
+		fillPx(c, 0, rows, w, h - rows, color);
 	}
 
 	/** Rounded outline of the given thickness in real pixels. */
@@ -187,27 +204,36 @@ public final class CoolUi {
 		int x1 = Math.round((x + w) * px);
 		int y1 = Math.round((y + h) * px);
 		float rad = Math.min(r * px, Math.min(x1 - x0, y1 - y0) / 2f);
+		int wd = x1 - x0;
+		int ht = y1 - y0;
+		int tint = color;
+		CoolShapes.draw(c, "b:" + wd + ":" + ht + ":" + rad + ":" + t, x0, y0, wd, ht, tint,
+			() -> rasterBorder(c, wd, ht, rad, t));
+		end(c);
+	}
+
+	private static void rasterBorder(DrawContext c, int w, int h, float rad, int t) {
+		int color = 0xFFFFFFFF;
 		float radIn = Math.max(0f, rad - t);
-		int rows = Math.min((int) Math.ceil(rad), (y1 - y0) / 2);
+		int rows = Math.min((int) Math.ceil(rad), h / 2);
 		for (int i = 0; i < rows; i++) {
 			for (int half = 0; half < 2; half++) {
 				for (int q = 0; q < SUB; q++) {
 					float d = i + (q + 0.5f) / SUB;
 					float ins = inset(d, rad);
 					if (d < t) {
-						add(x0 + ins, x1 - ins);
+						add(ins, w - ins);
 					} else {
 						float insIn = t + inset(d - t, radIn);
-						add(x0 + ins, x0 + insIn);
-						add(x1 - insIn, x1 - ins);
+						add(ins, insIn);
+						add(w - insIn, w - ins);
 					}
 				}
-				row(c, half == 0 ? y0 + i : y1 - 1 - i, color);
+				row(c, half == 0 ? i : h - 1 - i, color);
 			}
 		}
-		fillPx(c, x0, y0 + rows, x0 + t, y1 - rows, color);
-		fillPx(c, x1 - t, y0 + rows, x1, y1 - rows, color);
-		end(c);
+		fillPx(c, 0, rows, t, h - rows, color);
+		fillPx(c, w - t, rows, w, h - rows, color);
 	}
 
 	/** Glass card: translucent dark fill, 1px light border and a faint highlight along the top edge. */
@@ -241,14 +267,30 @@ public final class CoolUi {
 			return;
 		}
 		begin(c);
-		float cX = cx * px;
-		float cY = cy * px;
-		float rX = rx * px;
-		float rY = ry * px;
-		float tt = thick * px;
+		// quarter-pixel steps keep the number of cached masks small
+		float cX = quarter(cx * px);
+		float cY = quarter(cy * px);
+		float rX = quarter(rx * px);
+		float rY = quarter(ry * px);
+		float tt = quarter(thick * px);
+		int x0 = (int) Math.floor(cX - rX);
 		int y0 = (int) Math.floor(cY - rY);
-		int y1 = (int) Math.ceil(cY + rY);
-		for (int py = y0; py < y1; py++) {
+		int wd = (int) Math.ceil(cX + rX) - x0;
+		int ht = (int) Math.ceil(cY + rY) - y0;
+		float fx = cX - x0;
+		float fy = cY - y0;
+		int tint = color;
+		CoolShapes.draw(c, "o:" + fx + ":" + fy + ":" + rX + ":" + rY + ":" + tt, x0, y0, wd, ht, tint,
+			() -> rasterRing(c, fx, fy, rX, rY, tt, ht));
+		end(c);
+	}
+
+	private static float quarter(float v) {
+		return Math.round(v * 4f) / 4f;
+	}
+
+	private static void rasterRing(DrawContext c, float cX, float cY, float rX, float rY, float tt, int h) {
+		for (int py = 0; py < h; py++) {
 			for (int q = 0; q < SUB; q++) {
 				float dy = py + (q + 0.5f) / SUB - cY;
 				float no = dy / rY;
@@ -270,9 +312,8 @@ public final class CoolUi {
 					add(cX + hwi, cX + hwo);
 				}
 			}
-			row(c, py, color);
+			row(c, py, 0xFFFFFFFF);
 		}
-		end(c);
 	}
 
 	public static void circleRing(DrawContext c, float cx, float cy, float r, float thick, int color) {

@@ -9,14 +9,17 @@ import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.model.BakedQuad;
 import net.minecraft.client.render.model.BlockModelPart;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.state.property.Properties;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
-import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
+import nl.coolmenu.mixin.SpriteContentsAccessor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,9 +31,8 @@ import java.util.Map;
  * Step 3: miniature snowy village at dusk. Every block is a REAL vanilla block: its face textures are taken from
  * the game's own block models (block atlas), nothing is drawn or recoloured by hand except lighting tint.
  *
- * Projection is orthographic, so every cube face is an affine image of its 16x16 texture. That lets us draw each
- * face with DrawContext's normal sprite call under a 2x3 matrix (no custom GL / render pipeline needed), sorted
- * back-to-front. Lanterns are real items drawn with drawItem.
+ * Projection is orthographic, so every cube face is an affine image of its texture. The village is painted
+ * once into a single texture; each frame only draws that picture, the lantern items and the sky.
  */
 public final class CoolScene {
 	private static final int W = 15;
@@ -287,6 +289,15 @@ public final class CoolScene {
 		return OY + (-y * COSP + d * SINP) * S;
 	}
 
+	// ------------------------------------------------------------------ baked village image
+	private static final Identifier TEXTURE = Identifier.of("coolmenu", "scene/village");
+	/** Upper limit for the baked image width; it is pixel art, so more adds cost but no detail. */
+	private static final int MAX_IMAGE_W = 1280;
+	private static final List<float[]> lanterns = new ArrayList<>(); // x, y, scale in image pixels
+	private static int[] pixels;
+	private static int imgW, imgH;
+	private static Sprite bakedFrom; // changes after a resource reload, which triggers a new bake
+
 	/** Draws sky + village in virtual units; (vw, vh) is the full screen. */
 	public static void draw(DrawContext c, float vw, float vh, float parX, float parY) {
 		if (grid == null) {
@@ -295,23 +306,61 @@ public final class CoolScene {
 		}
 		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
 		sky(c, w, h, vw, vh);
-		if (spritesOf(Blocks.STONE.getDefaultState()) == null) {
+		sprites.remove(Blocks.STONE.getDefaultState());
+		Sprite[] probe = spritesOf(Blocks.STONE.getDefaultState());
+		if (probe == null) {
 			return; // still loading (mods like rrls show the menu early): only the sky for now
 		}
 
+		float res = Math.min(CoolUi.px, MAX_IMAGE_W / vw);
+		int iw = Math.max(1, Math.round(vw * res)), ih = Math.max(1, Math.round(vh * res));
+		Sprite stone = probe[Direction.UP.ordinal()];
+		if (iw != imgW || ih != imgH || stone != bakedFrom) {
+			bakeImage(iw, ih, res, vw, vh);
+			bakedFrom = stone;
+		}
+
+		// cursor parallax: slide the finished picture instead of re-projecting every block
 		float px = Float.isNaN(parX) ? 0f : parX;
 		float py = Float.isNaN(parY) ? 0f : parY;
-		double sway = CoolAnim.enabled() ? Math.sin(System.currentTimeMillis() / 5000.0) * 3.0 : 0.0;
-		float yaw = (float) Math.toRadians(40.0 + px * 7.0 + sway);
-		S = Math.min(vw * 0.88f / 21.3f, vh * 0.95f / 17f);
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.translate(-px * 6f, py * 3f);
+		m.scale(1f / res, 1f / res);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, 0f, 0f, iw, ih, iw, ih);
+		for (float[] l : lanterns) {
+			float k = l[2];
+			m.pushMatrix();
+			m.translate(l[0] - 8f * k, l[1] - 8f * k);
+			m.scale(k, k);
+			c.drawItem(lantern, 0, 0);
+			m.popMatrix();
+		}
+		m.popMatrix();
+
+		// soft dark gradients so the HUD stays readable
+		c.fillGradient(0, 0, w, (int) (vh * 0.22f), 0xB0070918, 0x00070918);
+		c.fillGradient(0, (int) (vh * 0.70f), w, h, 0x00070918, 0xC0070918);
+	}
+
+	/** Paints the whole village once on the CPU, back to front. */
+	private static void bakeImage(int iw, int ih, float res, float vw, float vh) {
+		sprites.clear();
+		lanterns.clear();
+		imgW = iw;
+		imgH = ih;
+		pixels = new int[iw * ih];
+
+		float yaw = (float) Math.toRadians(40.0);
+		S = Math.min(vw * 0.88f / 21.3f, vh * 0.95f / 17f) * res;
 		RX = (float) Math.cos(yaw);
 		RZ = (float) Math.sin(yaw);
 		NX = -RZ;
 		NZ = RX;
 		COSP = (float) Math.cos(PITCH);
 		SINP = (float) Math.sin(PITCH);
-		OX = vw / 2f;
-		OY = vh * 0.60f + py * 3f;
+		OX = iw / 2f;
+		OY = ih * 0.60f;
 
 		float kmin = Float.MAX_VALUE, kmax = -Float.MAX_VALUE;
 		for (Entry e : entries) {
@@ -322,69 +371,114 @@ public final class CoolScene {
 		}
 		entries.sort(Comparator.comparingDouble(e -> e.key));
 
-		Matrix3x2fStack m = c.getMatrices();
 		for (Entry e : entries) {
 			float fog = (1f - (e.key - kmin) / Math.max(0.001f, kmax - kmin)) * 0.38f; // depth fog towards the back
 			if (e.state == null) {
-				lantern(c, e);
+				float cx = projX(e.x + .5f, e.z + .5f), cy = projY(e.x + .5f, e.y + .5f, e.z + .5f);
+				glow(cx, cy, S * 2.4f, 0x0CFFB45A);
+				glow(cx, cy, S * 1.6f, 0x14FFB45A);
+				glow(cx, cy, S * 0.95f, 0x26FFC878);
+				lanterns.add(new float[] {cx, cy, S * 1.15f / 16f});
 				continue;
 			}
 			Sprite[] sp = spritesOf(e.state);
 			int gy = e.y + Y0;
 			Sprite top = sp[Direction.UP.ordinal()];
 			if (top != null && !occluder(e.x, gy + 1, e.z)) {
-				face(c, m, top, e, 1.00f, fog, e.x, e.y + 1, e.z, 1, 0, 0, 0, 0, 1);
+				face(top, e, 1.00f, fog, e.x, e.y + 1, e.z, 1, 0, 0, 0, 0, 1);
 			}
 			for (int[] sd : SIDES) {
 				Sprite spr = sp[sd[0]];
 				if (spr == null || sd[1] * NX + sd[2] * NZ <= 0 || occluder(e.x + sd[1], gy, e.z + sd[2])) {
 					continue;
 				}
-				face(c, m, spr, e, sd[1] == 0 ? 0.82f : 0.64f, fog, e.x + sd[3], e.y + 1, e.z + sd[4],
+				face(spr, e, sd[1] == 0 ? 0.82f : 0.64f, fog, e.x + sd[3], e.y + 1, e.z + sd[4],
 					sd[5], 0, sd[6], 0, -1, 0);
 			}
 		}
 
-		// soft dark gradients so the HUD stays readable
-		c.fillGradient(0, 0, w, (int) (vh * 0.22f), 0xB0070918, 0x00070918);
-		c.fillGradient(0, (int) (vh * 0.70f), w, h, 0x00070918, 0xC0070918);
+		NativeImage img = new NativeImage(iw, ih, true);
+		for (int y = 0; y < ih; y++) {
+			for (int x = 0; x < iw; x++) {
+				img.setColorArgb(x, y, pixels[y * iw + x]);
+			}
+		}
+		// registering under the same id also frees the previous image
+		MinecraftClient.getInstance().getTextureManager()
+			.registerTexture(TEXTURE, new NativeImageBackedTexture(TEXTURE::toString, img));
+		pixels = null;
 	}
 
-	/** One cube face: the 16x16 texture is mapped through an affine matrix built from origin P and edges U, V. */
-	private static void face(DrawContext c, Matrix3x2fStack m, Sprite spr, Entry e, float shade, float fog,
+	/** One cube face: the texture is mapped onto the parallelogram given by origin P and edges U, V. */
+	private static void face(Sprite spr, Entry e, float shade, float fog,
 			float ox, float oy, float oz, float ux, float uy, float uz, float vx, float vy, float vz) {
 		float x0 = projX(ox, oz), y0 = projY(ox, oy, oz);
 		float ax = projX(ox + ux, oz + uz) - x0, ay = projY(ox + ux, oy + uy, oz + uz) - y0;
 		float bx = projX(ox + vx, oz + vz) - x0, by = projY(ox + vx, oy + vy, oz + vz) - y0;
+		float det = ax * by - ay * bx;
+		if (Math.abs(det) < 1e-4f) {
+			return;
+		}
 		float r = e.r * shade, g = e.g * shade, b = e.b * shade;
 		r = lerp(r, 0.16f, fog);
 		g = lerp(g, 0.20f, fog);
 		b = lerp(b, 0.40f, fog);
-		int col = 0xFF000000 | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b);
-		m.pushMatrix();
-		m.mul(new Matrix3x2f(ax / 16f, ay / 16f, bx / 16f, by / 16f, x0, y0));
-		c.drawSpriteStretched(RenderPipelines.GUI_TEXTURED, spr, 0, 0, 16, 16, col);
-		m.popMatrix();
+		int mr = clamp(r), mg = clamp(g), mb = clamp(b);
+
+		NativeImage tex = ((SpriteContentsAccessor) (Object) spr.getContents()).coolmenu$getImage();
+		int size = tex.getWidth(); // first frame of animated textures is size x size
+
+		int minX = Math.max(0, (int) Math.floor(x0 + Math.min(0, ax) + Math.min(0, bx)));
+		int maxX = Math.min(imgW, (int) Math.ceil(x0 + Math.max(0, ax) + Math.max(0, bx)));
+		int minY = Math.max(0, (int) Math.floor(y0 + Math.min(0, ay) + Math.min(0, by)));
+		int maxY = Math.min(imgH, (int) Math.ceil(y0 + Math.max(0, ay) + Math.max(0, by)));
+		for (int y = minY; y < maxY; y++) {
+			float dy = y + 0.5f - y0;
+			for (int x = minX; x < maxX; x++) {
+				float dx = x + 0.5f - x0;
+				float u = (dx * by - dy * bx) / det;
+				float v = (dy * ax - dx * ay) / det;
+				if (u < -0.002f || v < -0.002f || u > 1.002f || v > 1.002f) {
+					continue;
+				}
+				int tx = Math.max(0, Math.min(size - 1, (int) (u * size)));
+				int ty = Math.max(0, Math.min(size - 1, (int) (v * size)));
+				int t = tex.getColorArgb(tx, ty);
+				if ((t >>> 24) < 26) {
+					continue; // holes in leaves
+				}
+				pixels[y * imgW + x] = 0xFF000000
+					| ((((t >> 16) & 255) * mr / 255) << 16)
+					| ((((t >> 8) & 255) * mg / 255) << 8)
+					| ((t & 255) * mb / 255);
+			}
+		}
 	}
 
 	private static int clamp(float v) {
 		return Math.max(0, Math.min(255, (int) (v * 255f)));
 	}
 
-	/** Real lantern item standing on its pedestal, with a warm glow that is depth-sorted with the blocks. */
-	private static void lantern(DrawContext c, Entry e) {
-		float cx = projX(e.x + .5f, e.z + .5f), cy = projY(e.x + .5f, e.y + .5f, e.z + .5f);
-		float flick = CoolAnim.enabled() ? 0.92f + 0.08f * (float) Math.sin(System.currentTimeMillis() / 170.0 + e.x * 3 + e.z) : 1f;
-		CoolUi.disc(c, cx, cy, S * 2.4f * flick, 0x0CFFB45A);
-		CoolUi.disc(c, cx, cy, S * 1.6f * flick, 0x14FFB45A);
-		CoolUi.disc(c, cx, cy, S * 0.95f * flick, 0x26FFC878);
-		float k = S * 1.15f / 16f;
-		Matrix3x2fStack m = c.getMatrices();
-		m.pushMatrix();
-		m.translate(cx - 8f * k, cy - 8f * k);
-		m.scale(k, k);
-		c.drawItem(lantern, 0, 0);
-		m.popMatrix();
+	/** Warm lantern glow, painted into the image in depth order. */
+	private static void glow(float cx, float cy, float r, int color) {
+		float sa = (color >>> 24) / 255f;
+		for (int y = Math.max(0, (int) (cy - r)); y < Math.min(imgH, (int) (cy + r) + 1); y++) {
+			for (int x = Math.max(0, (int) (cx - r)); x < Math.min(imgW, (int) (cx + r) + 1); x++) {
+				float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+				if (dx * dx + dy * dy > r * r) {
+					continue;
+				}
+				int d = pixels[y * imgW + x];
+				float da = (d >>> 24) / 255f;
+				float oa = sa + da * (1f - sa);
+				int out = Math.round(oa * 255f) << 24;
+				for (int shift = 0; shift <= 16; shift += 8) {
+					float col = (((color >> shift) & 255) * sa + ((d >> shift) & 255) * da * (1f - sa)) / oa;
+					out |= Math.round(col) << shift;
+				}
+				pixels[y * imgW + x] = out;
+			}
+		}
 	}
 
 	/** Dusk sky: vertical gradient, a few twinkling stars. Pure colour, no textures. */

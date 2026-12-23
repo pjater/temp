@@ -129,6 +129,14 @@ public class CoolTitleScreen extends Screen {
 		return false; // like the vanilla title screen
 	}
 
+	/**
+	 * The village covers the whole screen, so skip vanilla's panorama + blur behind it
+	 * (it was rendered every frame and never visible).
+	 */
+	@Override
+	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
+	}
+
 	// ================================================================== frame
 	@Override
 	public void render(DrawContext c, int mouseX, int mouseY, float delta) {
