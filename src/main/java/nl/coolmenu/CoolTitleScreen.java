@@ -90,6 +90,7 @@ public class CoolTitleScreen extends Screen {
 	private boolean popup;
 	private boolean busy;
 	private String code;
+	private long copiedAt;
 	private String website;
 	private String status = "";
 	private long statusUntil;
@@ -176,6 +177,7 @@ public class CoolTitleScreen extends Screen {
 		my = mouseY / k;
 		CoolUi.px = (float) this.client.getWindow().getScaleFactor() * k;
 		hits.clear();
+		tip = null;
 		CoolUi.alpha = 1f;
 
 		TextRenderer tr = this.textRenderer;
@@ -211,6 +213,7 @@ public class CoolTitleScreen extends Screen {
 		accountMenu(c, tr);
 		accountPopup(c, tr);
 		toast(c, tr);
+		tooltip(c, tr);
 		c.getMatrices().popMatrix();
 		CoolUi.alpha = 1f;
 	}
@@ -537,7 +540,7 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.alpha = open;
 		CoolUi.rrect(c, 0, 0, vw, vh, 0f, 0x99000000);
 		float w = 230f;
-		float h = 132f;
+		float h = 156f;
 		float x = Math.round((vw - w) / 2f);
 		float y = (vh - h) / 2f + (1f - open) * 14f;
 		CoolUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
@@ -547,18 +550,20 @@ public class CoolTitleScreen extends Screen {
 			centered(c, tr, "Enter this code on the Microsoft website", x + w / 2f, y + 32f, CoolUi.TEXT_DIM, 0.85f, false);
 			CoolUi.rrect(c, x + 40f, y + 46f, w - 80f, 28f, 8f, CoolUi.FIELD);
 			centered(c, tr, code, x + w / 2f, y + 53f, CoolRender.lerp(CoolUi.accent(), 0xFFFFFFFF, 0.55f), 1.6f, true);
-			popupButton(c, tr, "cm.pop.open", "Copy + open website", x + 12f, y + 82f, w - 24f, true, () -> {
+			popupButton(c, tr, "cm.pop.copy", System.currentTimeMillis() - copiedAt < 1800L ? "Copied!" : "Copy code", x + 12f, y + 82f, w - 24f, true, () -> {
 				this.client.keyboard.setClipboard(code);
-				Util.getOperatingSystem().open(URI.create(website));
+				copiedAt = System.currentTimeMillis();
 			});
-			popupButton(c, tr, "cm.pop.cancel", "Cancel", x + 12f, y + 106f, w - 24f, false, this::closePopup);
+			popupButton(c, tr, "cm.pop.open", "Open website", x + 12f, y + 106f, w - 24f, false,
+				() -> Util.getOperatingSystem().open(URI.create(website)));
+			popupButton(c, tr, "cm.pop.cancel", "Cancel", x + 12f, y + 130f, w - 24f, false, this::closePopup);
 		} else {
 			centered(c, tr, fit(tr, status.isEmpty() ? "Contacting Microsoft..." : status, w - 20f, 0.9f), x + w / 2f, y + 58f,
 				busy ? CoolUi.TEXT_DIM : CoolUi.YELLOW, 0.9f, false);
 			if (!busy) {
-				popupButton(c, tr, "cm.pop.retry", "Try again", x + 12f, y + 82f, w - 24f, true, this::addAccount);
+				popupButton(c, tr, "cm.pop.retry", "Try again", x + 12f, y + 106f, w - 24f, true, this::addAccount);
 			}
-			popupButton(c, tr, "cm.pop.cancel", "Cancel", x + 12f, y + 106f, w - 24f, false, this::closePopup);
+			popupButton(c, tr, "cm.pop.cancel", "Cancel", x + 12f, y + 130f, w - 24f, false, this::closePopup);
 		}
 		CoolUi.alpha = 1f;
 		inert = false;
@@ -648,8 +653,49 @@ public class CoolTitleScreen extends Screen {
 		}
 	}
 
+	private String tip;
+	private float tipX;
+	private float tipY;
+
+	private String tipFor(String id) {
+		return switch (id) {
+			case "cm.discord" -> "Discord";
+			case "cm.bell" -> "Notifications";
+			case "cm.friends" -> "Friends";
+			case "cm.settings" -> "Options (right-click: CoolMenu)";
+			case "cm.full" -> this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
+			case "cm.quit" -> "Quit game";
+			case "cm.mute" -> "Mute / unmute";
+			case "cm.music.prev" -> "Previous";
+			case "cm.music.next" -> "Next";
+			case "cm.music.play" -> "Play / pause";
+			case "cm.music.folder" -> "Open music folder";
+			default -> null;
+		};
+	}
+
+	private void hint(String id, float x, float y, float w, float h) {
+		if (!inert && over(x, y, w, h) && tipFor(id) != null) {
+			tip = tipFor(id);
+			tipX = x + w / 2f;
+			tipY = y + h;
+		}
+	}
+
+	private void tooltip(DrawContext c, TextRenderer tr) {
+		if (tip == null) {
+			return;
+		}
+		float w = CoolUi.width(tr, tip, 0.8f, false) + 10f;
+		float x = Math.max(2f, Math.min(vw - w - 2f, tipX - w / 2f));
+		float y = tipY + 16f > vh ? tipY - 36f : tipY + 5f;
+		CoolUi.rrect(c, x, y, w, 14f, 5f, 0xF0151821);
+		centered(c, tr, tip, x + w / 2f, y + 3.5f, CoolUi.TEXT, 0.8f, false);
+	}
+
 	private void iconButton(DrawContext c, String id, float x, float y, float size, Runnable left, Runnable right,
 			IconPainter painter, int hoverColor) {
+		hint(id, x, y, size, size);
 		float h = area(id, x, y, size, size, left, right);
 		float g = grow(id, x, y, size, size);
 		CoolUi.rrect(c, x - g, y - g, size + 2 * g, size + 2 * g, 6f + g, CoolUi.fade(0x2AFFFFFF, h));
@@ -794,10 +840,6 @@ public class CoolTitleScreen extends Screen {
 				}
 			}
 		}, CoolUi.TEXT);
-		if (over(wx, iy, 18f, 18f)) {
-			String tip = this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
-			centered(c, tr, tip, wx + 9f, iy + 26f, CoolUi.TEXT, 0.8f, false);
-		}
 		iconButton(c, "cm.quit", wx + 21f, iy, 18f, () -> this.client.scheduleStop(), null, CoolUi::iconPower, CoolUi.RED);
 
 		// animated line under the bar
@@ -881,6 +923,7 @@ public class CoolTitleScreen extends Screen {
 		// thumbnail: opens your music folder
 		float tx = x + 8f;
 		float ty = y + 7f;
+		hint("cm.music.folder", tx, ty, 26f, 26f);
 		float th0 = area("cm.music.folder", tx, ty, 26f, 26f, () -> Util.getOperatingSystem().open(CoolMusic.folder()), null);
 		float g = grow("cm.music.folder", tx, ty, 26f, 26f);
 		CoolUi.rrect(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, CoolRender.lerp(accent, 0xFF000000, 0.55f));
@@ -929,6 +972,7 @@ public class CoolTitleScreen extends Screen {
 				CoolMusic.skip(1);
 			}
 		}, null, (d, cx, cy, col) -> CoolUi.iconSkip(d, cx, cy, false, col), CoolUi.TEXT);
+		hint("cm.music.play", bcx - 9f, bcy - 9f, 18f, 18f);
 		float hv = area("cm.music.play", bcx - 9f, bcy - 9f, 18f, 18f, () -> {
 			if (media() != null) {
 				CoolMedia.toggle();

@@ -266,6 +266,21 @@ public final class CoolRender {
 		CoolUi.alpha = 1f;
 	}
 
+	private static boolean isWardrobeIcon(ClickableWidget w) {
+		if (w.getWidth() > 24) {
+			return false;
+		}
+		for (Class<?> type = w.getClass(); type != null; type = type.getSuperclass()) {
+			try {
+				java.lang.reflect.Field f = type.getDeclaredField("essentialId");
+				f.setAccessible(true);
+				return String.valueOf(f.get(w)).toLowerCase(java.util.Locale.ROOT).contains("wardrobe");
+			} catch (ReflectiveOperationException ignored) {
+			}
+		}
+		return false;
+	}
+
 	/** Draws only the rounded frame; the icon/label is drawn afterwards by vanilla. */
 	public static void drawButtonFrame(DrawContext c, ClickableWidget w) {
 		int x = w.getX();
@@ -287,8 +302,8 @@ public final class CoolRender {
 		glassUnits();
 		CoolUi.alpha = intro;
 		c.getMatrices().pushMatrix();
-		if (w.getClass().getName().startsWith("gg.essential")) {
-			// Essential places its icon two screen pixels right and down of the middle
+		if (isWardrobeIcon(w)) {
+			// only the wardrobe icon sits two screen pixels right and down of the middle
 			float nudge = 2f / CoolUi.px;
 			c.getMatrices().translate(nudge, nudge);
 		}

@@ -150,7 +150,10 @@ function Cover($media) {
     if ($null -eq $stream) { return '' }
     $script:artNumber = ($script:artNumber + 1) % 4
     $path = Join-Path $PSScriptRoot "cover-$($script:artNumber).img"
-    $source = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+    # PowerShell cannot convert the WinRT object by itself; calling through reflection works
+    $inputType = [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $asStream = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@($inputType))
+    $source = $asStream.Invoke($null, @($stream))
     $file = [System.IO.File]::Create($path)
     $source.CopyTo($file)
     $file.Close()

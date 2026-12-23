@@ -60,7 +60,8 @@ public abstract class PressableWidgetMixin {
 			return;
 		}
 		ClickableWidget widget = (ClickableWidget) (Object) this;
-		if (!CoolRender.isIconButton(widget)) {
+		boolean essential = widget.getClass().getName().startsWith("gg.essential");
+		if (!essential && !CoolRender.isIconButton(widget)) {
 			return; // text buttons are handled elsewhere
 		}
 		CoolRender.drawButtonFrame(context, widget);

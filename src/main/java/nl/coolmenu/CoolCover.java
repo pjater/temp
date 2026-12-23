@@ -8,7 +8,6 @@ import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
 import javax.imageio.ImageIO;
-import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.URI;
@@ -50,7 +49,10 @@ public final class CoolCover {
 				int side = Math.min(in.getWidth(), in.getHeight());
 				BufferedImage square = in.getSubimage((in.getWidth() - side) / 2, (in.getHeight() - side) / 2, side, side);
 				BufferedImage out = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
-				out.getGraphics().drawImage(square.getScaledInstance(SIZE, SIZE, Image.SCALE_SMOOTH), 0, 0, null);
+				java.awt.Graphics2D g = out.createGraphics();
+				g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+				g.drawImage(square, 0, 0, SIZE, SIZE, null);
+				g.dispose();
 				MinecraftClient mc = MinecraftClient.getInstance();
 				mc.execute(() -> {
 					if (!source.equals(wanted)) {
