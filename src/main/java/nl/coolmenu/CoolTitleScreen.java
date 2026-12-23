@@ -780,17 +780,17 @@ public class CoolTitleScreen extends Screen {
 
 		// window controls
 		float wx = pxl + pillW + 8f;
-		iconButton(c, "cm.full", wx, iy, 18f, this::toggleFullscreen, null, (d, cx, cy, col) -> {
+		iconButton(c, "cm.full", wx, iy, 18f, this::toggleFullscreen, null, (d, midX, midY, col) -> {
 			// corners point outwards to go fullscreen, inwards to leave it
 			boolean full = this.client.getWindow().isFullscreen();
 			float corner = full ? 2f : 5f;
 			float arm = full ? 3f : -3f;
 			for (int sx = -1; sx <= 1; sx += 2) {
 				for (int sy = -1; sy <= 1; sy += 2) {
-					float px = cx + sx * corner;
-					float py = cy + sy * corner;
-					CoolUi.line(d, px, py, px + sx * arm, py, 1.3f, col);
-					CoolUi.line(d, px, py, px, py + sy * arm, 1.3f, col);
+					float ex = midX + sx * corner;
+					float ey = midY + sy * corner;
+					CoolUi.line(d, ex, ey, ex + sx * arm, ey, 1.3f, col);
+					CoolUi.line(d, ex, ey, ex, ey + sy * arm, 1.3f, col);
 				}
 			}
 		}, CoolUi.TEXT);
