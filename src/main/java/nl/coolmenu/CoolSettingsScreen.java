@@ -49,14 +49,12 @@ public class CoolSettingsScreen extends Screen {
 		toggle("CoolMenu", () -> c.enabled, v -> c.enabled = v);
 		toggle("Custom font", () -> c.customFont, v -> c.customFont = v);
 		toggle("Custom main menu", () -> c.customTitle, v -> c.customTitle = v);
-		toggle("Pack-proof buttons", () -> c.packProofButtons, v -> c.packProofButtons = v);
-		toggle("Pack-proof in-game", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
-		toggle("Icon buttons", () -> c.themeIconButtons, v -> c.themeIconButtons = v);
+		toggle("Pack-proof", () -> c.packProof, v -> c.packProof = v);
+		toggle("Buttons", () -> c.themeButtons, v -> c.themeButtons = v);
 		toggle("Fields & checkboxes", () -> c.themeInputs, v -> c.themeInputs = v);
 		toggle("Background", () -> c.overlay, v -> c.overlay = v);
+		toggle("In-game GUI", () -> c.themedGuis, v -> c.themedGuis = v);
 		toggle("Glow animation", () -> c.glowAnimation, v -> c.glowAnimation = v);
-		toggle("Pause menu theme", () -> c.themePauseMenu, v -> c.themePauseMenu = v);
-		toggle("Inventory panels", () -> c.themedGuis, v -> c.themedGuis = v);
 		toggle("Animations", () -> c.animations, v -> c.animations = v);
 		toggle("Particles", () -> c.particles, v -> c.particles = v);
 
@@ -69,14 +67,6 @@ public class CoolSettingsScreen extends Screen {
 			this.clearAndInit();
 		}).dimensions(ax, ay, 150, 20).build());
 
-		int dx = slotX();
-		int dy = slotY();
-		index++;
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Dim: " + CoolConfig.DIM_NAMES[c.dim]), b -> {
-			c.dim = (c.dim + 1) % CoolConfig.DIM_NAMES.length;
-			b.setMessage(Text.literal("Dim: " + CoolConfig.DIM_NAMES[c.dim]));
-			CoolConfig.save();
-		}).dimensions(dx, dy, 150, 20).build());
 
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> this.close())
 			.dimensions(slotX(), slotY(), 150, 20).build());
@@ -90,7 +80,7 @@ public class CoolSettingsScreen extends Screen {
 		}
 		CoolRender.glassUnits();
 		float x = this.width / 2f - 166f;
-		CoolUi.glass(context, x, 14f, 332f, 44f + 9 * 22f, 12f);
+		CoolUi.glass(context, x, 14f, 332f, 44f + 7 * 22f, 12f);
 	}
 
 	@Override

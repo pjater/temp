@@ -22,7 +22,7 @@ public abstract class CreativeScreenMixin {
 		if ((color & 0xFFFFFF) != 0x404040) {
 			return color;
 		}
-		if (CoolRender.isRecolored() || CoolRender.isThemedContainer((Object) this)) {
+		if (CoolRender.isRecolored() || (CoolRender.panelDrawn && CoolRender.isThemedContainer((Object) this))) {
 			return 0xFFE6EAFF;
 		}
 		return color;

@@ -110,6 +110,12 @@ public final class CoolAccounts {
 		return (launchSession != null ? launchSession : mc.getSession()).getUsername();
 	}
 
+	public static String launchUuid() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		UUID id = (launchSession != null ? launchSession : mc.getSession()).getUuidOrNull();
+		return id == null ? "" : id.toString();
+	}
+
 	// ------------------------------------------------------------------ switching
 	/** Must run on the render thread, outside a world. */
 	public static void useLaunchAccount() {

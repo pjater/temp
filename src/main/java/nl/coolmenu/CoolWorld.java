@@ -315,13 +315,9 @@ public final class CoolWorld {
 	private void campfire(float a, float d) {
 		float x = worldX(a, d), z = worldZ(a, d);
 		float g = GROUND;
-		box(x - 0.55f, g, z - 0.3f, x + 0.55f, g + 0.22f, z - 0.08f, LOG);
-		box(x - 0.55f, g, z + 0.08f, x + 0.55f, g + 0.22f, z + 0.3f, LOG);
-		box(x - 0.3f, g + 0.22f, z - 0.55f, x - 0.08f, g + 0.42f, z + 0.55f, LOG);
-		box(x + 0.08f, g + 0.22f, z - 0.55f, x + 0.3f, g + 0.42f, z + 0.55f, LOG);
 		lights.add(new float[] {x, g + 1f, z, 6.5f, 1.1f});
-		effects.add(new float[] {FIRE, x, g + 0.5f, z, 0.55f});
-		effects.add(new float[] {SMOKE, x, g + 1.3f, z, 0.28f});
+		// the campfire itself is animated, so CoolScene draws it every frame
+		effects.add(new float[] {FIRE, x, g, z, 1f});
 	}
 
 	private void stall(float a, float d) {
@@ -387,6 +383,12 @@ public final class CoolWorld {
 			}
 		}
 		box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW); // snow layer
+	}
+
+	/** Screen offset {x, y, towards the camera} of a step of (dx, dy, dz) blocks, in block units. */
+	static float[] project(float dx, float dy, float dz) {
+		float d = dx * NX + dz * NZ;
+		return new float[] {dx * RX + dz * RZ, -dy * COSP + d * SINP, d * COSP + dy * SINP};
 	}
 
 	// ================================================================== painting

@@ -110,6 +110,11 @@ public class CoolTitleScreen extends Screen {
 	private float dt = 0.016f;
 	private long lastFrame = System.nanoTime();
 
+	private boolean anchored;
+	private float feetX;
+	private float feetY;
+	private float block;
+
 	// ---- smoothed values
 	private float segPos = Float.NaN;
 	private float parX = Float.NaN;
@@ -159,11 +164,14 @@ public class CoolTitleScreen extends Screen {
 	}
 
 	/**
-	 * The village covers the whole screen, so skip vanilla's panorama + blur behind it
-	 * (it was rendered every frame and never visible).
+	 * The village covers the whole screen, so vanilla's panorama is only drawn when the
+	 * "Background" setting is off.
 	 */
 	@Override
 	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
+		if (!CoolConfig.get().overlay) {
+			this.renderPanoramaBackground(c, delta);
+		}
 	}
 
 	// ================================================================== frame
@@ -186,9 +194,19 @@ public class CoolTitleScreen extends Screen {
 
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
-		CoolScene.draw(c, vw, vh, parX, parY);
+		boolean village = CoolConfig.get().overlay;
+		if (village) {
+			CoolScene.draw(c, vw, vh, parX, parY);
+		}
+		// where the player stands: in the village, or simply in the middle of the vanilla background
+		anchored = !village || CoolScene.ready;
+		feetX = village ? CoolScene.playerX : vw / 2f;
+		feetY = village ? CoolScene.playerY : vh * 0.66f;
+		block = village ? CoolScene.block : Math.max(vw / 42f, vh / 24f);
 		figure(c);
-		CoolScene.snow(c, vw, vh);
+		if (village) {
+			CoolScene.snow(c, vw, vh);
+		}
 		// soft dark gradients so the HUD stays readable
 		c.fillGradient(0, 0, (int) Math.ceil(vw), (int) (vh * 0.2f), 0x90070918, 0x00070918);
 		c.fillGradient(0, (int) (vh * 0.75f), (int) Math.ceil(vw), (int) Math.ceil(vh), 0x00070918, 0x90070918);
@@ -244,12 +262,12 @@ public class CoolTitleScreen extends Screen {
 
 	/** Your skin, standing in the world. Drag to turn it around, click to make it jump. */
 	private void figure(DrawContext c) {
-		if (!CoolScene.ready || skin == null) {
+		if (!anchored || skin == null) {
 			return;
 		}
-		float unit = CoolScene.block * 0.115f;
-		float px = CoolScene.playerX;
-		float py = CoolScene.playerY;
+		float unit = block * 0.115f;
+		float px = feetX;
+		float py = feetY;
 		float headY = py - 28f * unit * 0.85f;
 		if (!popup && !menuOpen) {
 			area("cm.figure", px - 9f * unit, py - 32f * unit, 18f * unit, 34f * unit, () -> {
@@ -270,7 +288,7 @@ public class CoolTitleScreen extends Screen {
 	/** Dark pill above the player's head: [Username] [You]. */
 	private void nameTag(DrawContext c, TextRenderer tr) {
 		float p = Math.min(fadeTo("cm.tag", tab == 0), CoolAnim.openProgress(220f, 420f));
-		if (p < 0.02f || !CoolScene.ready || skin == null) {
+		if (p < 0.02f || !anchored || skin == null) {
 			return;
 		}
 		int accent = CoolUi.accent();
@@ -280,8 +298,8 @@ public class CoolTitleScreen extends Screen {
 		float youW = CoolUi.width(tr, "You", 0.8f, false);
 		float h = 17f;
 		float w = 9f + nameW + 6f + youW + 10f + 4f;
-		float x = CoolScene.playerX - w / 2f;
-		float y = CoolScene.playerY - 31f * CoolScene.block * 0.115f - 20f + (1f - p) * 6f;
+		float x = feetX - w / 2f;
+		float y = feetY - 31f * block * 0.115f - 20f + (1f - p) * 6f;
 		CoolUi.glass(c, x, y, w, h, 8.5f, 0xD00F1117, 0x2EFFFFFF);
 		CoolUi.text(c, tr, name, x + 9f, y + h / 2f - 4.5f, CoolUi.TEXT, 1f, true, false);
 		float px0 = x + 9f + nameW + 6f;
@@ -431,7 +449,7 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.glass(c, x, y, w, h, 10f, 0xF5151821, 0x30FFFFFF);
 
 		float ry = y + 4f;
-		accountRow(c, tr, "cm.acc.launch", CoolAccounts.launchName(), x + 4f, ry, w - 8f, () -> {
+		accountRow(c, tr, "cm.acc.launch", CoolAccounts.launchName(), CoolFace.skin(CoolAccounts.launchUuid()), x + 4f, ry, w - 8f, () -> {
 			CoolAccounts.useLaunchAccount();
 			menuOpen = false;
 			say("Now playing as " + CoolAccounts.launchName());
@@ -440,7 +458,7 @@ public class CoolTitleScreen extends Screen {
 		ry += 22f;
 		for (int i = menuScroll; i < menuScroll + visible; i++) {
 			CoolAccounts.Account account = saved.get(i);
-			accountRow(c, tr, "cm.acc." + account.uuid, account.name, x + 4f, ry, w - 8f, () -> {
+			accountRow(c, tr, "cm.acc." + account.uuid, account.name, CoolFace.skin(account.uuid), x + 4f, ry, w - 8f, () -> {
 				if (!busy) {
 					busy = true;
 					menuOpen = false;
@@ -462,15 +480,13 @@ public class CoolTitleScreen extends Screen {
 		inert = false;
 	}
 
-	private void accountRow(DrawContext c, TextRenderer tr, String id, String name, float x, float y, float w,
-			Runnable pick, Runnable remove) {
+	private void accountRow(DrawContext c, TextRenderer tr, String id, String name, Supplier<SkinTextures> face,
+			float x, float y, float w, Runnable pick, Runnable remove) {
 		float hv = area(id, x, y, w, 21f, pick, null);
 		CoolUi.rrect(c, x, y, w, 21f, 7f, CoolUi.fade(0x26FFFFFF, hv));
 		float nudge = CoolAnim.spring(("row." + id).intern(), over(x, y, w, 21f) ? 2f : 0f);
-		CoolUi.disc(c, x + 12f + nudge, y + 10.5f, 7f, CoolRender.lerp(CoolUi.accent(), 0xFF000000, 0.35f));
-		String initial = name.substring(0, Math.min(1, name.length())).toUpperCase(java.util.Locale.ROOT);
-		CoolUi.text(c, tr, initial, x + 12f + nudge - CoolUi.width(tr, initial, 0.85f, true) / 2f, y + 6.6f,
-			0xFFFFFFFF, 0.85f, true, false);
+		// the face of the signed-in account is already loaded for the top bar
+		head(c, name.equals(username) && skin != null ? skin : face, x + 5f + nudge, y + 3.5f, 14f);
 		CoolUi.text(c, tr, fit(tr, name, w - 42f, 0.95f), x + 23f + nudge, y + 6.2f, CoolUi.TEXT, 0.95f, false, false);
 		if (name.equals(username)) {
 			int tick = CoolRender.lerp(CoolUi.accent(), 0xFFFFFFFF, 0.35f);
@@ -639,18 +655,16 @@ public class CoolTitleScreen extends Screen {
 		return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
 	}
 
-	private void head(DrawContext c, float x, float y, int size) {
-		boolean ok = false;
-		if (skin != null) {
+	/** A player's face with rounded corners; a plain tile while the skin is still loading. */
+	private void head(DrawContext c, Supplier<SkinTextures> textures, float x, float y, float size) {
+		if (textures != null) {
 			try {
-				PlayerSkinDrawer.draw(c, skin.get(), Math.round(x), Math.round(y), size);
-				ok = true;
+				CoolFace.draw(c, textures.get().body().texturePath(), x, y, size, 4f);
+				return;
 			} catch (Throwable ignored) {
 			}
 		}
-		if (!ok) {
-			CoolUi.rrect(c, x, y, size, size, 2f, 0xFF3A4156);
-		}
+		CoolUi.rrect(c, x, y, size, size, 4f, 0xFF3A4156);
 	}
 
 	private String tip;
@@ -813,7 +827,7 @@ public class CoolTitleScreen extends Screen {
 		float pill = area("cm.profile", pxl, cy - 10f, pillW, 20f, this::toggleMenu, null);
 		pillRight = pxl + pillW;
 		CoolUi.glass(c, pxl, cy - 10f, pillW, 20f, 8f, CoolUi.fade(0x2AFFFFFF, 0.6f + 0.4f * pill), 0x26FFFFFF);
-		head(c, pxl + 5f, cy - 7f, 14);
+		head(c, skin, pxl + 5f, cy - 7f, 14f);
 		CoolUi.text(c, tr, name, pxl + 5f + 14f + 5f, cy - 4.3f, CoolUi.TEXT, 0.95f, false, false);
 		// arrow: points down when closed and turns upside down as the menu opens
 		double turn = fadeTo("cm.arrow", menuOpen) * Math.PI;
@@ -829,14 +843,15 @@ public class CoolTitleScreen extends Screen {
 		iconButton(c, "cm.full", wx, iy, 18f, this::toggleFullscreen, null, (d, midX, midY, col) -> {
 			// corners point outwards to go fullscreen, inwards to leave it
 			boolean full = this.client.getWindow().isFullscreen();
-			float corner = full ? 2f : 5f;
-			float arm = full ? 3f : -3f;
+			float grow = CoolUi.iconScale;
+			float corner = (full ? 2f : 5f) * grow;
+			float arm = (full ? 3f : -3f) * grow;
 			for (int sx = -1; sx <= 1; sx += 2) {
 				for (int sy = -1; sy <= 1; sy += 2) {
 					float ex = midX + sx * corner;
 					float ey = midY + sy * corner;
-					CoolUi.line(d, ex, ey, ex + sx * arm, ey, 1.3f, col);
-					CoolUi.line(d, ex, ey, ex, ey + sy * arm, 1.3f, col);
+					CoolUi.line(d, ex, ey, ex + sx * arm, ey, 1.3f * grow, col);
+					CoolUi.line(d, ex, ey, ex, ey + sy * arm, 1.3f * grow, col);
 				}
 			}
 		}, CoolUi.TEXT);
@@ -879,8 +894,8 @@ public class CoolTitleScreen extends Screen {
 		float x = 10f;
 		float w = 158f;
 		float yTele = vh - 10f - 18f;
-		float yMusic = yTele - 4f - 84f;
-		musicCard(c, tr, x, yMusic, w, 84f);
+		float yMusic = yTele - 4f - 92f;
+		musicCard(c, tr, x, yMusic, w, 92f);
 		telemetry(c, tr, x, yTele, w, 18f);
 
 		c.getMatrices().popMatrix();
@@ -927,12 +942,12 @@ public class CoolTitleScreen extends Screen {
 		float th0 = area("cm.music.folder", tx, ty, 26f, 26f, () -> Util.getOperatingSystem().open(CoolMusic.folder()), null);
 		float g = grow("cm.music.folder", tx, ty, 26f, 26f);
 		CoolUi.rrect(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, CoolRender.lerp(accent, 0xFF000000, 0.55f));
-		CoolUi.rrectBorder(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, 1f, 0x30FFFFFF);
 		CoolUi.iconScale = 1f + 0.18f * th0;
-		if (!pc || !CoolCover.draw(c, now.art(), tx - g, ty - g, 26f + 2 * g)) {
+		if (!pc || !CoolCover.draw(c, now.art(), tx - g, ty - g, 26f + 2 * g, 26f, 6f)) {
 			CoolUi.iconNote(c, tx + 13f, ty + 13f, CoolUi.fade(0xFFFFFFFF, 0.85f));
 		}
 		CoolUi.iconScale = 1f;
+		CoolUi.rrectBorder(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, 1f, 0x30FFFFFF);
 
 		float textX = x + 40f;
 		float maxW = x + w - 8f - textX;
@@ -986,7 +1001,7 @@ public class CoolTitleScreen extends Screen {
 		if (pc ? now.playing() : CoolMusic.playing()) {
 			CoolUi.iconPause(c, bcx, bcy, dark);
 		} else {
-			CoolUi.iconPlay(c, bcx + 0.5f, bcy, dark);
+			CoolUi.iconPlay(c, bcx, bcy, dark);
 		}
 
 		// scrubber
@@ -1008,9 +1023,9 @@ public class CoolTitleScreen extends Screen {
 		});
 
 		// volume: speaker mutes, the bar sets the level
-		float vy = y + 75f;
+		float vy = y + 80f;
 		float level = pc ? Math.max(0f, now.volume()) : (CoolMusic.muted() ? 0f : CoolMusic.volumeLevel());
-		iconButton(c, "cm.mute", x + 6f, vy - 7f, 14f, () -> {
+		iconButton(c, "cm.mute", x + 8f, vy - 7f, 14f, () -> {
 			CoolMedia.Now m = media();
 			if (m == null) {
 				CoolMusic.toggleMute();
@@ -1021,8 +1036,8 @@ public class CoolTitleScreen extends Screen {
 				CoolMedia.volume(unmuted);
 			}
 		}, null, (d, cx, cy, col) -> CoolUi.iconSpeaker(d, cx, cy, level <= 0.001f, col), CoolUi.TEXT);
-		volX = x + 26f;
-		volW = w - 26f - 34f;
+		volX = x + 32f;
+		volW = w - 32f - 34f;
 		slider(c, "cm.music.vol", volX, vy, volW, level, drag == Drag.VOLUME, () -> {
 			drag = Drag.VOLUME;
 			setVolume((mx - volX) / volW);

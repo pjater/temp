@@ -23,6 +23,8 @@ dependencies {
 
 processResources {
 	inputs.property "version", project.version
+	// old texture and font overrides: everything is drawn in code now, so "off" really means vanilla
+	exclude "assets/minecraft/**"
 	filesMatching("fabric.mod.json") {
 		expand "version": inputs.properties.version
 	}

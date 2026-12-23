@@ -151,6 +151,7 @@ public final class CoolScene {
 		wantH = h;
 		wantSprite = probe; // changes after a resource reload, which triggers a new bake
 		int[][] tex = textures();
+		CoolCampfire.load();
 		baking = true;
 		int iw = w, ih = h;
 		Thread t = new Thread(() -> {
@@ -235,13 +236,8 @@ public final class CoolScene {
 				soft(c, x, y, size * 0.6f, alpha(0xFFE0A0, 0.35f * f));
 			} else if (e.kind() == CoolWorld.FIRE) {
 				float f = (float) Math.sin(t * 11.0) * 0.5f + (float) Math.sin(t * 17.0 + 1.3) * 0.5f;
-				soft(c, x, y, size * (3.6f + 0.25f * f), alpha(0xFF8A2A, 0.22f));
-				for (int k = 0; k < 5; k++) {
-					float ph = (t * 1.6f + k * 0.2f) % 1f;
-					float fx = x + (float) Math.sin(t * 5 + k * 2.1) * size * 0.22f * (1 - ph);
-					soft(c, fx, y - ph * size * 1.3f, size * (0.8f - 0.55f * ph),
-						alpha(ph < 0.4f ? 0xFFE27A : 0xFF7A20, 0.9f * (1 - ph)));
-				}
+				soft(c, x, y - size * 0.3f, size * (2.4f + 0.18f * f), alpha(0xFF8A2A, 0.22f));
+				CoolCampfire.draw(c, x, y, size * 1.25f);
 			} else {
 				for (int k = 0; k < 5; k++) {
 					float ph = (t * 0.16f + k * 0.2f + i * 0.13f) % 1f;

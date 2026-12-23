@@ -19,7 +19,7 @@ public abstract class EssentialMenuButtonMixin {
 	/** No stone texture: use Essential's flat drawing, which we can recolour. */
 	@Inject(method = "extractComponent", at = @At("HEAD"), require = 0, remap = false)
 	private void coolmenu$flat(CallbackInfo ci) {
-		if (!CoolConfig.get().enabled) {
+		if (!CoolConfig.get().enabled || !CoolConfig.get().themeButtons) {
 			return;
 		}
 		try {
@@ -33,7 +33,7 @@ public abstract class EssentialMenuButtonMixin {
 	@ModifyArgs(method = "extractDefaultButton", require = 0, remap = false,
 		at = @At(value = "INVOKE", target = "Lgg/essential/gui/common/MenuButton$Companion;extractButton", remap = false))
 	private void coolmenu$colors(Args args) {
-		if (!CoolConfig.get().enabled) {
+		if (!CoolConfig.get().enabled || !CoolConfig.get().themeButtons) {
 			return;
 		}
 		Color base = args.get(5);

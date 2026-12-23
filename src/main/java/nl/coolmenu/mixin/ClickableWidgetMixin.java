@@ -1,5 +1,6 @@
 package nl.coolmenu.mixin;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import nl.coolmenu.CoolAnim;
@@ -9,6 +10,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Intro-transitie: knoppen en velden schuiven gestaffeld (van boven naar beneden) op hun plek. */
 @Mixin(ClickableWidget.class)
@@ -41,5 +43,16 @@ public abstract class ClickableWidgetMixin {
 			this.coolmenu$pushed = false;
 			context.getMatrices().popMatrix();
 		}
+	}
+
+	/** A mouse click leaves a widget focused; only keyboard focus may look like hover. */
+	@Inject(method = "isSelected()Z", at = @At("HEAD"), cancellable = true, require = 0)
+	private void coolmenu$selected(CallbackInfoReturnable<Boolean> cir) {
+		if (!CoolConfig.get().enabled) {
+			return;
+		}
+		ClickableWidget w = (ClickableWidget) (Object) this;
+		cir.setReturnValue(w.isHovered()
+			|| w.isFocused() && MinecraftClient.getInstance().getNavigationType().isKeyboard());
 	}
 }

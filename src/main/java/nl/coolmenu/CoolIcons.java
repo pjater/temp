@@ -87,9 +87,10 @@ final class CoolIcons {
 
 	private static void play(Graphics2D g) {
 		Path2D p = new Path2D.Double();
-		p.moveTo(4.8, 3.0);
-		p.lineTo(13.0, 8.0);
-		p.lineTo(4.8, 13.0);
+		// placed between the middle of its box and its centre of weight, so it looks centred
+		p.moveTo(4.6, 3.0);
+		p.lineTo(12.6, 8.0);
+		p.lineTo(4.6, 13.0);
 		p.closePath();
 		g.fill(p);
 		stroke(g, 1.4f);

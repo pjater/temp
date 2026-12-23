@@ -134,6 +134,11 @@ public final class CoolRender {
 		c.getMatrices().popMatrix();
 	}
 
+	/** Hovered, or focused with the keyboard (a mouse click must not leave a button lit). */
+	private static boolean hot(ClickableWidget w) {
+		return w.isHovered() || w.isFocused() && MinecraftClient.getInstance().getNavigationType().isKeyboard();
+	}
+
 	/** Alleen gewone tekstknoppen worden herschilderd; icoonknoppen blijven heel. */
 	public static boolean shouldTheme(ClickableWidget w) {
 		if (w instanceof TexturedButtonWidget) {
@@ -289,7 +294,7 @@ public final class CoolRender {
 		int ht = w.getHeight();
 
 		float intro = CoolAnim.widgetIntro(w);
-		boolean hot = w.active && (w.isHovered() || w.isFocused());
+		boolean hot = w.active && hot(w);
 		float cur = anim(w, hot);
 		boolean down = w.active && w.isHovered() && mouseDown();
 		int accent = 0xFF000000 | CoolConfig.get().accentColor();
@@ -315,7 +320,7 @@ public final class CoolRender {
 	public static void drawButton(DrawContext c, ClickableWidget w) {
 		drawButtonFrame(c, w);
 		float intro = CoolAnim.widgetIntro(w);
-		float cur = anim(w, w.active && (w.isHovered() || w.isFocused()));
+		float cur = anim(w, w.active && hot(w));
 		int text = w.active ? lerp(CoolUi.TEXT_DIM, 0xFFFFFFFF, 0.6f + 0.4f * cur) : CoolUi.TEXT_FAINT;
 		drawLabel(c, w, scaleAlpha(text, intro));
 	}
@@ -365,15 +370,24 @@ public final class CoolRender {
 	 * creative tabs, anvil/enchanting parts...) with smooth, animated, code-drawn versions.
 	 * Returns true when the sprite was handled (the caller then cancels the vanilla draw).
 	 */
-	public static boolean drawThemedSprite(DrawContext c, Identifier id, int x, int y, int w, int h) {
-		if (!"minecraft".equals(id.getNamespace())) {
-			return false;
-		}
+	public static boolean drawThemedSprite(DrawContext c, Identifier id, int x, int y, int w, int h, int color) {
 		CoolConfig cfg = CoolConfig.get();
-		if (!cfg.enabled) {
+		if (!cfg.enabled || "coolmenu".equals(id.getNamespace())
+			|| CoolPacks.yields(Identifier.of(id.getNamespace(), "textures/gui/sprites/" + id.getPath() + ".png"))) {
 			return false;
 		}
 		String path = id.getPath();
+		if (!"minecraft".equals(id.getNamespace())) {
+			// preview windows of other mods (for example ShulkerBoxTooltip)
+			if (!cfg.themedGuis || !path.contains("tooltip") || path.startsWith("tooltip/") || w < 30 || h < 30) {
+				return false;
+			}
+			drawModPreview(c, x, y, w, h, color);
+			return true;
+		}
+		if (path.startsWith("recipe_book/")) {
+			return cfg.themedGuis && drawRecipeSprite(c, path.substring("recipe_book/".length()), x, y, w, h);
+		}
 
 		if (path.equals("widget/tab") || path.equals("widget/tab_selected") || path.equals("widget/tab_highlighted")
 			|| path.equals("widget/tab_selected_highlighted")) {
@@ -408,11 +422,10 @@ public final class CoolRender {
 			return false;
 		}
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.world != null && !cfg.buttonsInWorld) {
-			return false;
-		}
 		int accent = 0xFF000000 | cfg.accentColor();
-		boolean hot = path.endsWith("_highlighted");
+		// vanilla keeps a clicked checkbox "highlighted", so check the mouse as well
+		boolean hot = path.endsWith("_highlighted")
+			&& (field || mouseIn(x, y, w, h) || mc.getNavigationType().isKeyboard());
 		if (field) {
 			float f = CoolAnim.approachKey(key(x, y, 1), hot ? 1f : 0f, 14f);
 			glow(c, x, y, w, h, 6, accent, f * 0.8f);
@@ -582,6 +595,26 @@ public final class CoolRender {
 	private static int ghostY;
 
 	private static boolean drawContainerSprite(DrawContext c, String path, int x, int y, int w, int h) {
+		if (path.equals("container/slot") || path.equals("container/bundle/slot_background")) {
+			recess(c, x, y, x + w, y + h, 1f);
+			return true;
+		}
+		if (path.equals("container/bundle/slot_highlight_back")) {
+			slotGlowRect(c, x, y, 1f);
+			return true;
+		}
+		if (path.equals("container/bundle/slot_highlight_front")) {
+			return true;
+		}
+		if (path.startsWith("container/bundle/bundle_progressbar")) {
+			int accent = 0xFF000000 | CoolConfig.get().accentColor();
+			if (path.endsWith("_border")) {
+				pill(c, x, y, w, h, 5, pal(0xFF2E3A66), pal(0xFF0A0D1B));
+			} else {
+				roundedRect(c, x, y, x + w, y + h, 4, path.endsWith("_full") ? 0xFFF87171 : accent);
+			}
+			return true;
+		}
 		if (path.equals("container/slot_highlight_back")) {
 			drawSlotGlow(c, x, y);
 			return true;
@@ -696,6 +729,106 @@ public final class CoolRender {
 			pill(c, x, y, w, h, 5, lerp(pal(0xFF3A4A8A), accent, 0.4f + 0.6f * hv), lerp(pal(0xFF1A2240), accent, 0.35f + 0.4f * hv));
 		}
 		return true;
+	}
+
+	// ------------------------------------------------------------------ recipe book, mod previews
+	private static boolean drawRecipeSprite(DrawContext c, String name, int x, int y, int w, int h) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		boolean hi = name.endsWith("_highlighted");
+		int line = pal(0xFF2E3A66);
+		int dark = pal(0xFF0A0D1B);
+		int panel = pal(0xFF11152A);
+		if (name.startsWith("button")) {
+			pill(c, x, y, w, h, 5, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
+			// a small open book
+			int cx = x + w / 2;
+			int cy = y + h / 2;
+			int ink = hi ? 0xFFFFFFFF : 0xFFB4BCDC;
+			roundedRect(c, cx - 6, cy - 4, cx - 1, cy + 4, 1, ink);
+			roundedRect(c, cx + 1, cy - 4, cx + 6, cy + 4, 1, ink);
+			c.fill(cx - 5, cy - 2, cx - 2, cy - 1, dark);
+			c.fill(cx + 2, cy - 2, cx + 5, cy - 1, dark);
+			return true;
+		}
+		if (name.startsWith("tab")) {
+			boolean selected = name.equals("tab_selected");
+			roundedRect(c, x + 1, y + 1, x + w - 3, y + h - 1, 6, selected ? accent : line);
+			roundedRect(c, x + 2, y + 2, x + w - 4, y + h - 2, 5, selected ? lerp(panel, accent, 0.3f) : dark);
+			return true;
+		}
+		if (name.startsWith("slot_")) {
+			boolean off = name.contains("uncraftable");
+			int border = off ? 0xFF7A3A44 : lerp(line, accent, 0.6f);
+			if (name.contains("many")) {
+				pill(c, x + 3, y + 3, w - 4, h - 4, 4, border, dark);
+				pill(c, x + 1, y + 1, w - 4, h - 4, 4, border, off ? 0xFF22141A : panel);
+			} else {
+				pill(c, x + 1, y + 1, w - 2, h - 2, 4, border, off ? 0xFF22141A : panel);
+			}
+			return true;
+		}
+		if (name.startsWith("filter_") || name.startsWith("furnace_filter_")) {
+			boolean on = name.contains("enabled");
+			pill(c, x, y, w, h, 6, hi || on ? accent : line, on ? lerp(dark, accent, 0.45f) : dark);
+			if (on) {
+				drawCheck(c, x + (w - 14) / 2, y + (h - 14) / 2, 14, 1f);
+			} else {
+				int cx = x + w / 2;
+				int cy = y + h / 2;
+				for (int i = 0; i < 4; i++) {
+					int sx = cx - 4 + (i % 2) * 5;
+					int sy = cy - 4 + (i / 2) * 5;
+					roundedRect(c, sx, sy, sx + 3, sy + 3, 1, 0xFFB4BCDC);
+				}
+			}
+			return true;
+		}
+		if (name.startsWith("page_")) {
+			pill(c, x, y, w, h, 4, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
+			boolean forward = name.startsWith("page_forward");
+			int s = guiScale();
+			c.getMatrices().pushMatrix();
+			c.getMatrices().scale(1.0f / s, 1.0f / s);
+			float cx = (x + w / 2f) * s;
+			float cy = (y + h / 2f) * s;
+			float d = (forward ? 1f : -1f) * 2.5f * s;
+			fillTrianglePx(c, cx - d, cy - 4f * s, cx - d, cy + 4f * s, cx + d, cy, 0xFFFFFFFF);
+			c.getMatrices().popMatrix();
+			return true;
+		}
+		if (name.equals("overlay_recipe")) {
+			pill(c, x, y, w, h, 6, lerp(line, accent, 0.6f), panel);
+			return true;
+		}
+		if (name.startsWith("crafting_overlay") || name.startsWith("furnace_overlay")) {
+			boolean off = name.contains("disabled");
+			pill(c, x + 1, y + 1, w - 2, h - 2, 4, hi ? accent : (off ? 0xFF7A3A44 : line),
+				off ? 0xFF22141A : (hi ? lerp(dark, accent, 0.35f) : dark));
+			return true;
+		}
+		return false;
+	}
+
+	/** The paper of the recipe book, including the magnifying glass next to the search field. */
+	private static void drawRecipeBook(DrawContext c, int x, int y, int w, int h) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		pill(c, x, y, w, h, 8, lerp(pal(0xFF2E3A66), accent, 0.5f), pal(0xFF11152A));
+		glassUnits();
+		CoolUi.circleRing(c, x + 15f, y + 18.5f, 4f, 1.2f, 0xFFB4BCDC);
+		CoolUi.line(c, x + 18f, y + 21.5f, x + 21f, y + 24.5f, 1.4f, 0xFFB4BCDC);
+	}
+
+	private static void drawModPreview(DrawContext c, int x, int y, int w, int h, int tint) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		int border = (tint & 0xFFFFFF) == 0xFFFFFF ? lerp(pal(0xFF2E3A66), accent, 0.5f) : 0xFF000000 | tint;
+		pill(c, x, y, w, h, 6, border, pal(0xFF11152A));
+		if ((w - 14) % 18 == 0 && (h - 14) % 18 == 0) {
+			for (int sy = y + 7; sy < y + h - 7; sy += 18) {
+				for (int sx = x + 7; sx < x + w - 7; sx += 18) {
+					recess(c, sx, sy, sx + 18, sy + 18, 1f);
+				}
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------ palette
@@ -867,7 +1000,7 @@ public final class CoolRender {
 		int ht = w.getHeight();
 
 		float intro = CoolAnim.widgetIntro(w);
-		boolean hot = w.active && (w.isHovered() || w.isFocused());
+		boolean hot = w.active && hot(w);
 		float cur = anim(w, hot);
 		boolean down = w.active && w.isHovered() && mouseDown();
 		float press = CoolAnim.approach(w, 1, down ? 1f : 0f, 30f);
@@ -1037,10 +1170,17 @@ public final class CoolRender {
 			return false;
 		}
 		CoolConfig cfg = CoolConfig.get();
-		if (!cfg.enabled) {
+		if (!cfg.enabled || CoolPacks.yields(id)) {
 			return false;
 		}
 		String p = id.getPath();
+		if (p.equals("textures/gui/recipe_book.png")) {
+			if (!cfg.themedGuis) {
+				return false;
+			}
+			drawRecipeBook(c, x, y, w, h);
+			return true;
+		}
 		if (p.equals("textures/gui/menu_list_background.png") || p.equals("textures/gui/inworld_menu_list_background.png")) {
 			return drawListBackground(c, p.substring("textures/gui/".length()), x, y, w, h);
 		}

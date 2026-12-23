@@ -1,10 +1,10 @@
 package nl.coolmenu.mixin;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.PressableWidget;
 import nl.coolmenu.CoolConfig;
+import nl.coolmenu.CoolPacks;
 import nl.coolmenu.CoolRender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Optional pack-proof mode: draws plain text buttons in code (no textures).
- * Icon buttons are left untouched.
+ * Draws buttons in code (setting "Buttons"). With "Pack-proof" off, a resource pack that
+ * brings its own button texture wins.
  */
 @Mixin(PressableWidget.class)
 public abstract class PressableWidgetMixin {
@@ -25,11 +25,7 @@ public abstract class PressableWidgetMixin {
 	)
 	private void coolmenu$drawButton(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		CoolConfig cfg = CoolConfig.get();
-		if (!cfg.enabled || !cfg.packProofButtons) {
-			return;
-		}
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.world != null && !cfg.buttonsInWorld) {
+		if (!cfg.enabled || !cfg.themeButtons || CoolPacks.yieldsSprite("widget/button")) {
 			return;
 		}
 		ClickableWidget widget = (ClickableWidget) (Object) this;
@@ -52,11 +48,7 @@ public abstract class PressableWidgetMixin {
 	)
 	private void coolmenu$drawIconFrame(DrawContext context, CallbackInfo ci) {
 		CoolConfig cfg = CoolConfig.get();
-		if (!cfg.enabled || !cfg.themeIconButtons) {
-			return;
-		}
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.world != null && !cfg.buttonsInWorld) {
+		if (!cfg.enabled || !cfg.themeButtons || CoolPacks.yieldsSprite("widget/button")) {
 			return;
 		}
 		ClickableWidget widget = (ClickableWidget) (Object) this;

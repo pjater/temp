@@ -6,6 +6,8 @@ import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.screen.ingame.HopperScreen;
 import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen;
+import net.minecraft.util.Identifier;
+import nl.coolmenu.CoolPacks;
 import nl.coolmenu.CoolRender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +24,11 @@ public abstract class ContainerBackgroundMixin {
 		require = 0
 	)
 	private void coolmenu$panel(DrawContext context, float delta, int mouseX, int mouseY, CallbackInfo ci) {
-		if (!CoolRender.isThemedContainer((Object) this)) {
+		Object self = this;
+		String texture = self instanceof ShulkerBoxScreen ? "shulker_box" : self instanceof HopperScreen ? "hopper"
+			: self instanceof Generic3x3ContainerScreen ? "dispenser" : "generic_54";
+		if (!CoolRender.isThemedContainer(self)
+			|| CoolPacks.yields(Identifier.of("minecraft", "textures/gui/container/" + texture + ".png"))) {
 			return;
 		}
 		CoolRender.drawContainerPanel(context, (HandledScreen<?>) (Object) this);

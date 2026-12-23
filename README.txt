@@ -1,8 +1,19 @@
-CoolMenu v1.5.0
+CoolMenu v1.6.0
 ============
-1. Upload the folders "src" and ".github" and the files "gradle.properties" and "README.txt" to your GitHub
+1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.6.0
+- Rounded album cover and player faces; saved accounts show their skin face instead of a letter.
+- "Custom font" off and "CoolMenu" off now give the normal Minecraft font and textures.
+- One "Pack-proof" setting for menus and in-game; "Buttons" covers all buttons; "In-game GUI" covers
+  inventories, chests, the recipe book and container previews of other mods.
+- "Background" off also shows the vanilla background on the main menu.
+- Removed "Pause menu theme" and "Dim".
+- CoolMenu settings is an icon button in Options, left of the bottom row.
+- Fixed: buttons stayed blue after a click, fullscreen hover, play icon centring, mute button spacing.
+- The campfire is the real Minecraft campfire with its own fire, ember and smoke animation.
 
 New in 1.5.0
 - Background: a full miniature village (no floating island), smoother textures, soft shadows, tilt-shift,

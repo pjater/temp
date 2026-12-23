@@ -13,14 +13,13 @@ import java.nio.file.Path;
 public class CoolConfig {
 	public boolean enabled = true;
 	public boolean customFont = true;
-	public boolean packProofButtons = false;
-	public boolean buttonsInWorld = true;
-	public boolean themeIconButtons = true;
+	/** True: CoolMenu draws everything itself, so resource packs cannot change the UI (menus and in-game). */
+	public boolean packProof = true;
+	public boolean themeButtons = true;
 	public boolean themeInputs = true;
 	public int configVersion = 0;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
-	public boolean themePauseMenu = true;
 	public boolean themedGuis = true;
 	public boolean animations = true;
 	public boolean particles = true;
@@ -29,12 +28,11 @@ public class CoolConfig {
 	/** True: the music card always controls CoolMenu's own music, not the media playing on the PC. */
 	public boolean menuMusicOnly = false;
 	public int accent = 0;
-	public int dim = 2;
 
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};
-	public static final String[] DIM_NAMES = {"Off", "Light", "Normal", "Dark"};
-	private static final int[] DIM_ALPHA = {0, 0x50, 0xA0, 0xD0};
+	/** Strength of the veil behind menus. */
+	public static final int DIM_ALPHA = 0xA0;
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static CoolConfig instance;
@@ -63,14 +61,11 @@ public class CoolConfig {
 		if (instance == null) {
 			instance = new CoolConfig();
 		}
-		if (instance.configVersion < 2) {
-			// v9+: code-drawn widgets are the default so the accent colour applies everywhere
-			instance.packProofButtons = true;
-			instance.configVersion = 2;
+		if (instance.configVersion < 3) {
+			instance.configVersion = 3;
 			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);
-		instance.dim = Math.floorMod(instance.dim, DIM_ALPHA.length);
 	}
 
 	public static void save() {
@@ -82,9 +77,5 @@ public class CoolConfig {
 
 	public int accentColor() {
 		return ACCENTS[accent];
-	}
-
-	public int dimAlpha() {
-		return DIM_ALPHA[dim];
 	}
 }

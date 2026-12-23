@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Identifier;
 import nl.coolmenu.CoolConfig;
+import nl.coolmenu.CoolPacks;
 import nl.coolmenu.CoolRender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +25,7 @@ public abstract class DrawContextMixin {
 		require = 0
 	)
 	private void coolmenu$sprite(RenderPipeline pipeline, Identifier id, int x, int y, int w, int h, CallbackInfo ci) {
-		if (CoolRender.drawThemedSprite((DrawContext) (Object) this, id, x, y, w, h)) {
+		if (CoolRender.drawThemedSprite((DrawContext) (Object) this, id, x, y, w, h, -1)) {
 			ci.cancel();
 		}
 	}
@@ -36,7 +37,7 @@ public abstract class DrawContextMixin {
 		require = 0
 	)
 	private void coolmenu$spriteTinted(RenderPipeline pipeline, Identifier id, int x, int y, int w, int h, int color, CallbackInfo ci) {
-		if (CoolRender.drawThemedSprite((DrawContext) (Object) this, id, x, y, w, h)) {
+		if (CoolRender.drawThemedSprite((DrawContext) (Object) this, id, x, y, w, h, color)) {
 			ci.cancel();
 		}
 	}
@@ -51,6 +52,13 @@ public abstract class DrawContextMixin {
 		if (CoolConfig.get().enabled && CoolRender.drawThemedTexture((DrawContext) (Object) this, id, x, y, u, v, w, h)) {
 			ci.cancel();
 		}
+		if (!ci.isCancelled()) {
+			Identifier other = CoolPacks.recolored(id);
+			if (other != null) {
+				((DrawContext) (Object) this).drawTexture(pipeline, other, x, y, u, v, w, h, tw, th);
+				ci.cancel();
+			}
+		}
 	}
 
 	/** Zelfde, voor de variant met kleur (tint). */
@@ -64,6 +72,13 @@ public abstract class DrawContextMixin {
 		if (CoolConfig.get().enabled && CoolRender.drawThemedTexture((DrawContext) (Object) this, id, x, y, u, v, w, h)) {
 			ci.cancel();
 		}
+		if (!ci.isCancelled()) {
+			Identifier other = CoolPacks.recolored(id);
+			if (other != null) {
+				((DrawContext) (Object) this).drawTexture(pipeline, other, x, y, u, v, w, h, tw, th, color);
+				ci.cancel();
+			}
+		}
 	}
 
 	/** Zelfde, voor de variant met aparte regio-afmetingen. */
@@ -76,6 +91,13 @@ public abstract class DrawContextMixin {
 	private void coolmenu$textureRegion(RenderPipeline pipeline, Identifier id, int x, int y, float u, float v, int w, int h, int rw, int rh, int tw, int th, CallbackInfo ci) {
 		if (CoolConfig.get().enabled && CoolRender.drawThemedTexture((DrawContext) (Object) this, id, x, y, u, v, w, h)) {
 			ci.cancel();
+		}
+		if (!ci.isCancelled()) {
+			Identifier other = CoolPacks.recolored(id);
+			if (other != null) {
+				((DrawContext) (Object) this).drawTexture(pipeline, other, x, y, u, v, w, h, rw, rh, tw, th);
+				ci.cancel();
+			}
 		}
 	}
 

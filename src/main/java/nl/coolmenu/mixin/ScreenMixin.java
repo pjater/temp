@@ -67,13 +67,13 @@ public abstract class ScreenMixin {
 			|| (Object) this instanceof ProgressScreen || (Object) this instanceof MessageScreen
 			|| (Object) this instanceof ReconfiguringScreen;
 		boolean inWorld = client.world != null && !loading;
-		if (inWorld && !(cfg.themePauseMenu && (Object) this instanceof GameMenuScreen)) {
+		if (inWorld && !((Object) this instanceof GameMenuScreen)) {
 			return;
 		}
 
 		// plain dark veil in the colour of the main menu; it fades in with every new screen
 		float fade = loading ? 1f : CoolAnim.openProgress(0f, 240f);
-		int topAlpha = loading ? 255 : (int) (cfg.dimAlpha() * fade);
+		int topAlpha = loading ? 255 : (int) (CoolConfig.DIM_ALPHA * fade);
 		if (topAlpha > 0) {
 			int bottomAlpha = Math.min(255, topAlpha + (int) (0x30 * fade));
 			context.fillGradient(0, 0, this.width, this.height, (topAlpha << 24) | 0x0E1016, (bottomAlpha << 24) | 0x0A0C12);
