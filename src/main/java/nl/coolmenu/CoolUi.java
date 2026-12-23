@@ -7,6 +7,7 @@ import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 /**
@@ -398,125 +399,71 @@ public final class CoolUi {
 		rrect(c, cx - t / 2, cy - s / 2, t, s, t / 2, color);
 	}
 
-	public static void iconDiscord(DrawContext c, float cx, float cy, int color) {
-		rrect(c, cx - 6.5f, cy - 4.5f, 13, 9, 4.2f, color);
-		rrect(c, cx - 4.5f, cy + 2.5f, 3, 3, 1.2f, color);
-		rrect(c, cx + 1.5f, cy + 2.5f, 3, 3, 1.2f, color);
-		disc(c, cx - 2.4f, cy - 0.3f, 1.4f, HOLE);
-		disc(c, cx + 2.4f, cy - 0.3f, 1.4f, HOLE);
-	}
-
-	public static void iconBell(DrawContext c, float cx, float cy, int color) {
-		rrect(c, cx - 4f, cy - 5.5f, 8, 8, 4f, color);
-		rrect(c, cx - 5.5f, cy + 1f, 11, 2.2f, 1.1f, color);
-		disc(c, cx, cy + 4.6f, 1.5f, color);
-		rrect(c, cx - 0.8f, cy - 6.6f, 1.6f, 1.6f, 0.8f, color);
-	}
-
-	public static void iconFriends(DrawContext c, float cx, float cy, int color) {
-		disc(c, cx - 2.6f, cy - 2.6f, 2.4f, color);
-		rrect(c, cx - 6.5f, cy + 0.6f, 8.2f, 5f, 2.6f, color);
-		disc(c, cx + 3.6f, cy - 1.8f, 2f, fade(color, 0.7f));
-		rrect(c, cx + 1.2f, cy + 1.4f, 6.6f, 4.2f, 2.1f, fade(color, 0.7f));
-	}
-
-	public static void iconGear(DrawContext c, float cx, float cy, int color) {
-		circleRing(c, cx, cy, 3.4f, 1.9f, color);
-		for (int i = 0; i < 8; i++) {
-			double ang = i * Math.PI / 4;
-			disc(c, cx + (float) Math.cos(ang) * 4.6f, cy + (float) Math.sin(ang) * 4.6f, 1.25f, color);
-		}
-	}
-
-	public static void iconFullscreen(DrawContext c, float cx, float cy, int color) {
-		float h = 5.5f;
-		float l = 3.2f;
-		float t = 1.4f;
-		rrect(c, cx - h, cy - h, l, t, 0.5f, color);
-		rrect(c, cx - h, cy - h, t, l, 0.5f, color);
-		rrect(c, cx + h - l, cy - h, l, t, 0.5f, color);
-		rrect(c, cx + h - t, cy - h, t, l, 0.5f, color);
-		rrect(c, cx - h, cy + h - t, l, t, 0.5f, color);
-		rrect(c, cx - h, cy + h - l, t, l, 0.5f, color);
-		rrect(c, cx + h - l, cy + h - t, l, t, 0.5f, color);
-		rrect(c, cx + h - t, cy + h - l, t, l, 0.5f, color);
-	}
-
-	public static void iconPower(DrawContext c, float cx, float cy, int color) {
-		circleRing(c, cx, cy + 0.6f, 4.6f, 1.5f, color);
-		rrect(c, cx - 1.6f, cy - 6.4f, 3.2f, 5.2f, 0f, HOLE);
-		rrect(c, cx - 0.8f, cy - 6.2f, 1.6f, 5.6f, 0.8f, color);
-	}
-
-	public static void iconCamera(DrawContext c, float cx, float cy, int color) {
-		rrect(c, cx - 5.5f, cy - 3.6f, 11, 8f, 2.2f, color);
-		rrect(c, cx - 2.4f, cy - 5.2f, 4.8f, 2.4f, 1f, color);
-		disc(c, cx, cy + 0.4f, 2.4f, HOLE);
-		disc(c, cx, cy + 0.4f, 1.2f, color);
-	}
-
-	public static void iconSpeaker(DrawContext c, float cx, float cy, boolean muted, int color) {
-		rrect(c, cx - 5.5f, cy - 1.8f, 3f, 3.6f, 0.6f, color);
-		speakerCone(c, cx, cy, color);
-		if (muted) {
-			line(c, cx + 2.4f, cy - 3f, cx + 6.4f, cy + 3f, 1.2f, RED);
-			line(c, cx + 6.4f, cy - 3f, cx + 2.4f, cy + 3f, 1.2f, RED);
-		} else {
-			rrect(c, cx + 2.6f, cy - 2.4f, 1.2f, 4.8f, 0.6f, fade(color, 0.85f));
-			rrect(c, cx + 4.6f, cy - 3.8f, 1.2f, 7.6f, 0.6f, fade(color, 0.85f));
-		}
-	}
-
-	/** Slanted speaker cone, so it has no stair steps. */
-	private static void speakerCone(DrawContext c, float cx, float cy, int color) {
+	/** Draws one of the vector icons from CoolIcons at exact screen resolution, tinted with color. */
+	private static void icon(DrawContext c, String name, float cx, float cy, float size, int color) {
 		color = a(color);
+		if ((color >>> 24) == 0) {
+			return;
+		}
 		begin(c);
-		int top = (int) Math.floor((cy - 4.6f) * px);
-		int bottom = (int) Math.ceil((cy + 4.6f) * px);
-		for (int py = top; py < bottom; py++) {
-			for (int q = 0; q < SUB; q++) {
-				float dy = Math.abs((py + (q + 0.5f) / SUB) / px - cy);
-				if (dy < 4.6f) {
-					float from = -3f + Math.max(0f, dy - 1.8f) / 2.8f * 4.5f;
-					add((cx + from) * px, (cx + 1.5f) * px);
+		int s = Math.max(4, Math.round(size * px));
+		int tint = color;
+		CoolShapes.draw(c, "i:" + name + ":" + s, Math.round(cx * px - s / 2f), Math.round(cy * px - s / 2f), s, s, tint, () -> {
+			BufferedImage img = CoolIcons.render(name, s);
+			for (int y = 0; y < s; y++) {
+				for (int x = 0; x < s; x++) {
+					CoolShapes.target.setColorArgb(x, y, img.getRGB(x, y));
 				}
 			}
-			row(c, py, color);
-		}
+		});
 		end(c);
 	}
 
+	public static void iconChat(DrawContext c, float cx, float cy, int color) {
+		icon(c, "chat", cx, cy, 13f, color);
+	}
+
+	public static void iconBell(DrawContext c, float cx, float cy, int color) {
+		icon(c, "bell", cx, cy, 13f, color);
+	}
+
+	public static void iconFriends(DrawContext c, float cx, float cy, int color) {
+		icon(c, "friends", cx, cy, 14f, color);
+	}
+
+	public static void iconGear(DrawContext c, float cx, float cy, int color) {
+		icon(c, "gear", cx, cy, 13f, color);
+	}
+
+	public static void iconFullscreen(DrawContext c, float cx, float cy, int color) {
+		icon(c, "fullscreen", cx, cy, 13f, color);
+	}
+
+	public static void iconPower(DrawContext c, float cx, float cy, int color) {
+		icon(c, "power", cx, cy, 13f, color);
+	}
+
+	public static void iconCamera(DrawContext c, float cx, float cy, int color) {
+		icon(c, "camera", cx, cy, 13f, color);
+	}
+
+	public static void iconSpeaker(DrawContext c, float cx, float cy, boolean muted, int color) {
+		icon(c, muted ? "muted" : "speaker", cx, cy, 13f, color);
+	}
+
 	public static void iconNote(DrawContext c, float cx, float cy, int color) {
-		disc(c, cx - 2.4f, cy + 3.6f, 2.6f, color);
-		rrect(c, cx - 0.2f, cy - 6f, 1.8f, 10f, 0.4f, color);
-		rrect(c, cx - 0.2f, cy - 6.2f, 5.6f, 2.6f, 1.2f, color);
+		icon(c, "note", cx, cy, 15f, color);
 	}
 
 	public static void iconPause(DrawContext c, float cx, float cy, int color) {
-		rrect(c, cx - 3.4f, cy - 4f, 2.4f, 8f, 0.8f, color);
-		rrect(c, cx + 1f, cy - 4f, 2.4f, 8f, 0.8f, color);
+		icon(c, "pause", cx, cy, 10f, color);
 	}
 
-	/** Small globe: ring, equator, meridian and two latitude lines. */
+	public static void iconPlay(DrawContext c, float cx, float cy, int color) {
+		icon(c, "play", cx, cy, 10f, color);
+	}
+
 	public static void iconGlobe(DrawContext c, float cx, float cy, float r, int color) {
-		float t = Math.max(1f, r * 0.11f);
-		circleRing(c, cx, cy, r, t, color);
-		rrect(c, cx - r, cy - t / 2, 2 * r, t, 0f, color);
-		ring(c, cx, cy, r * 0.42f, r, t, color);
-		rrect(c, cx - r * 0.86f, cy - r * 0.5f - t / 2, r * 1.72f, t, 0f, fade(color, 0.7f));
-		rrect(c, cx - r * 0.86f, cy + r * 0.5f - t / 2, r * 1.72f, t, 0f, fade(color, 0.7f));
-	}
-
-	/** Flat grass block for the singleplayer view. */
-	public static void iconGrassBlock(DrawContext c, float cx, float cy, float s) {
-		float x = cx - s / 2;
-		float y = cy - s / 2;
-		rrect(c, x, y, s, s, s * 0.16f, 0xFF7A5230);
-		rrect(c, x + s * 0.18f, y + s * 0.55f, s * 0.14f, s * 0.14f, 0f, 0xFF5E3E22);
-		rrect(c, x + s * 0.62f, y + s * 0.7f, s * 0.16f, s * 0.14f, 0f, 0xFF5E3E22);
-		rrect(c, x + s * 0.45f, y + s * 0.5f, s * 0.12f, s * 0.12f, 0f, 0xFF8E6238);
-		rrect(c, x, y, s, s * 0.42f, s * 0.16f, 0xFF5DA130);
-		rrect(c, x + s * 0.12f, y + s * 0.3f, s * 0.14f, s * 0.2f, s * 0.05f, 0xFF5DA130);
-		rrect(c, x + s * 0.58f, y + s * 0.3f, s * 0.16f, s * 0.16f, s * 0.05f, 0xFF5DA130);
+		icon(c, "globe", cx, cy, 2.4f * r, color);
 	}
 }

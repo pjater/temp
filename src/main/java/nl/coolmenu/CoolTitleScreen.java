@@ -10,14 +10,14 @@ import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.widget.PlayerSkinWidget;
-import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.ServerList;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.player.SkinTextures;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -62,6 +62,7 @@ public class CoolTitleScreen extends Screen {
 	private float musicPos = 72f;
 	private String username = "Player";
 	private Supplier<SkinTextures> skin;
+	private final ItemStack grassBlock = new ItemStack(Items.GRASS_BLOCK);
 
 	// ---- per-frame
 	private final List<Hit> hits = new ArrayList<>();
@@ -255,16 +256,6 @@ public class CoolTitleScreen extends Screen {
 		return super.mouseClicked(click, doubled);
 	}
 
-	@Override
-	public boolean keyPressed(KeyInput input) {
-		int key = input.key();
-		if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-			tab = TAB_SOCIAL;
-			return true;
-		}
-		return super.keyPressed(input);
-	}
-
 	// ================================================================== helpers
 	private float ease(float cur, float target, float speed) {
 		if (Float.isNaN(cur) || !CoolAnim.enabled()) {
@@ -398,7 +389,7 @@ public class CoolTitleScreen extends Screen {
 		// ---- right: quick actions
 		float ix0 = rx;
 		float iy = cy - 9f;
-		iconButton(c, "cm.discord", ix0, iy, 18f, this::openDiscord, null, CoolUi::iconDiscord, CoolUi.TEXT);
+		iconButton(c, "cm.discord", ix0, iy, 18f, this::openDiscord, null, CoolUi::iconChat, CoolUi.TEXT);
 		iconButton(c, "cm.bell", ix0 + 21f, iy, 18f, () -> { }, null, CoolUi::iconBell, CoolUi.TEXT);
 		CoolUi.disc(c, ix0 + 21f + 13.5f, iy + 4.5f, 2.2f, accent);
 		iconButton(c, "cm.friends", ix0 + 42f, iy, 18f, () -> tab = TAB_SOCIAL, null, CoolUi::iconFriends, CoolUi.TEXT);
@@ -406,7 +397,7 @@ public class CoolTitleScreen extends Screen {
 
 		// profile pill
 		float pxl = ix0 + iconsW + 8f;
-		float pill = area("cm.profile", pxl, cy - 10f, pillW, 20f, null, null);
+		float pill = area("cm.profile", pxl, cy - 10f, pillW, 20f, this::openAccounts, null);
 		CoolUi.glass(c, pxl, cy - 10f, pillW, 20f, 8f, CoolUi.fade(0x2AFFFFFF, 0.6f + 0.4f * pill), 0x26FFFFFF);
 		head(c, pxl + 5f, cy - 7f, 14);
 		CoolUi.text(c, tr, name, pxl + 5f + 14f + 5f, cy - 4.3f, CoolUi.TEXT, 0.95f, false, false);
@@ -427,6 +418,10 @@ public class CoolTitleScreen extends Screen {
 		if (!DISCORD_URL.isEmpty()) {
 			Util.getOperatingSystem().open(URI.create(DISCORD_URL));
 		}
+	}
+
+	private void openAccounts() {
+		this.client.setScreen(new CoolAccountScreen(this));
 	}
 
 	private void openOptions() {
@@ -453,12 +448,10 @@ public class CoolTitleScreen extends Screen {
 		float x = 10f;
 		float w = 158f;
 		float yUser = vh - 10f - 30f;
-		float ySocial = yUser - 4f - 18f;
-		float yTele = ySocial - 4f - 18f;
+		float yTele = yUser - 4f - 18f;
 		float yMusic = yTele - 4f - 52f;
 		musicCard(c, tr, x, yMusic, w, 52f);
 		telemetry(c, tr, x, yTele, w, 18f);
-		socialPrompt(c, tr, x, ySocial, w, 18f);
 		userCard(c, tr, x, yUser, w, 30f);
 
 		c.getMatrices().popMatrix();
@@ -490,8 +483,7 @@ public class CoolTitleScreen extends Screen {
 		if (playing) {
 			CoolUi.iconPause(c, bcx, bcy, dark);
 		} else {
-			int size = 18;
-			CoolRender.drawPlayIcon(c, Math.round(bcx - 0.57f * size), Math.round(bcy - size / 2f), size, CoolUi.a(dark));
+			CoolUi.iconPlay(c, bcx + 0.5f, bcy, dark);
 		}
 
 		// progress row
@@ -524,33 +516,16 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.text(c, tr, "-- ms", mid + 9f + 24f, cy - 4f, CoolUi.TEXT_DIM, 0.9f, false, false);
 	}
 
-	private void socialPrompt(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
-		float hv = area("cm.social", x, y, w, h, () -> tab = TAB_SOCIAL, null);
-		CoolUi.glass(c, x, y, w, h, 6f, CoolRender.lerp(CoolUi.GLASS, 0xD02A2F3D, hv), CoolUi.BORDER);
-		float s = 0.85f;
-		float w1 = CoolUi.width(tr, "Press", s, false);
-		float kw = CoolUi.width(tr, "Enter", 0.7f, false) + 8f;
-		float w3 = CoolUi.width(tr, "to open Social", s, false);
-		float total = w1 + 4f + kw + 4f + w3;
-		float sx = x + (w - total) / 2f;
-		float cy = y + h / 2f;
-		CoolUi.text(c, tr, "Press", sx, cy - 3.9f, CoolUi.TEXT_DIM, s, false, false);
-		float kx = sx + w1 + 4f;
-		CoolUi.rrect(c, kx, cy - 5f, kw, 10f, 3f, 0x26FFFFFF);
-		CoolUi.rrectBorder(c, kx, cy - 5f, kw, 10f, 3f, 1f, 0x30FFFFFF);
-		CoolUi.text(c, tr, "Enter", kx + 4f, cy - 3.3f, CoolUi.TEXT, 0.7f, false, false);
-		CoolUi.text(c, tr, "to open Social", kx + kw + 4f, cy - 3.9f, CoolUi.TEXT_DIM, s, false, false);
-	}
-
 	private void userCard(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
-		CoolUi.glass(c, x, y, w, h, 8f);
+		float hv = area("cm.user", x, y, w - 46f, h, this::openAccounts, null);
+		CoolUi.glass(c, x, y, w, h, 8f, CoolRender.lerp(CoolUi.GLASS, 0xD02A2F3D, hv), CoolUi.BORDER);
 		float cy = y + h / 2f;
 		head(c, x + 6f, cy - 10f, 20);
 		float nameX = x + 32f;
 		String name = fit(tr, username, (x + w - 46f) - nameX, 1f);
 		CoolUi.text(c, tr, name, nameX, y + 5.5f, CoolUi.TEXT, 1f, true, false);
 		CoolUi.disc(c, nameX + 2.5f, y + 20.5f, 2f, CoolUi.GREEN);
-		CoolUi.text(c, tr, "You", nameX + 8f, y + 17f, CoolUi.TEXT_DIM, 0.8f, false, false);
+		CoolUi.text(c, tr, "Switch account", nameX + 8f, y + 17f, CoolUi.TEXT_DIM, 0.8f, false, false);
 
 		// screenshot (placeholder, wired up in a later step) + mute (toggles the music card state)
 		iconButton(c, "cm.shot", x + w - 44f, cy - 8f, 16f, () -> { }, null,
@@ -604,7 +579,12 @@ public class CoolTitleScreen extends Screen {
 		if (multiplayer) {
 			CoolUi.iconGlobe(c, icx, icy, 11f, CoolRender.lerp(accent, 0xFFFFFFFF, 0.45f));
 		} else {
-			CoolUi.iconGrassBlock(c, icx, icy, 22f);
+			// the real Minecraft grass block item
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(icx - 12f, icy - 12f);
+			c.getMatrices().scale(1.5f, 1.5f);
+			c.drawItem(grassBlock, 0, 0);
+			c.getMatrices().popMatrix();
 		}
 
 		String status;
