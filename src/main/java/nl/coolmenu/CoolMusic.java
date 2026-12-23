@@ -119,6 +119,21 @@ public final class CoolMusic {
 		return muted;
 	}
 
+	public static float volumeLevel() {
+		return CoolConfig.get().musicVolume;
+	}
+
+	public static void setVolume(float v) {
+		CoolConfig.get().musicVolume = Math.max(0f, Math.min(1f, v));
+		muted = false;
+		volume();
+	}
+
+	/** True while something else (Spotify, a browser, ...) owns the music card: then the menu music stays silent. */
+	private static boolean yielding() {
+		return !CoolConfig.get().menuMusicOnly && CoolMedia.current() != null;
+	}
+
 	public static float length() {
 		return clip == null ? 0f : clip.getMicrosecondLength() / 1_000_000f;
 	}
@@ -191,6 +206,12 @@ public final class CoolMusic {
 			return;
 		}
 		mc.getMusicTracker().stop();
+		if (yielding() || CoolMedia.starting()) {
+			if (clip != null && clip.isRunning()) {
+				clip.stop();
+			}
+			return;
+		}
 		if (clip != null) {
 			volume();
 			if (clip.getFramePosition() >= clip.getFrameLength()) {
@@ -206,7 +227,7 @@ public final class CoolMusic {
 			return;
 		}
 		FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-		float v = muted ? 0f : MinecraftClient.getInstance().options.getSoundVolume(SoundCategory.MASTER) * 0.6f;
+		float v = muted ? 0f : MinecraftClient.getInstance().options.getSoundVolume(SoundCategory.MASTER) * CoolConfig.get().musicVolume;
 		float db = v <= 0.001f ? gain.getMinimum() : (float) (20.0 * Math.log10(v));
 		gain.setValue(Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
 	}
@@ -253,7 +274,7 @@ public final class CoolMusic {
 				}
 				failures = 0;
 				volume();
-				if (wantPlay && mc.world == null) {
+				if (wantPlay && mc.world == null && !yielding() && !CoolMedia.starting()) {
 					result.start();
 				}
 			});

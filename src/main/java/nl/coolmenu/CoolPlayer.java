@@ -1,0 +1,168 @@
+package nl.coolmenu;
+
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Identifier;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fStack;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Your own skin as a little figure standing in the menu world. It is drawn with the same projection as the
+ * world (each skin face is one affine-transformed quad) and it breathes, looks at the cursor, waves and jumps.
+ */
+final class CoolPlayer {
+	private static final float COSP = (float) Math.cos(Math.toRadians(32));
+	private static final float SINP = (float) Math.sin(Math.toRadians(32));
+	private static final long WAVE_EVERY = 11_000L;
+	private static final long WAVE_TIME = 2_400L;
+
+	/** Body rotation, changed by dragging the figure. */
+	float yaw = 0.35f;
+	private long jumpAt;
+	private long waveAt = System.currentTimeMillis() + 1_200L;
+	private float headYaw;
+	private float headPitch;
+
+	private record Part(float x0, float y0, float z0, float w, float h, float d, int u, int v, int ou, int ov,
+			float pivotX, float pivotY, float rx, float ry, float rz) {
+	}
+
+	void jump() {
+		jumpAt = System.currentTimeMillis();
+		waveAt = jumpAt + 500L;
+	}
+
+	/**
+	 * @param px     screen position of the feet
+	 * @param unit   screen units per skin pixel
+	 * @param lookX  cursor position relative to the head, -1..1
+	 */
+	void draw(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float lookX, float lookY,
+			float dt) {
+		boolean anim = CoolAnim.enabled();
+		long now = System.currentTimeMillis();
+		float t = anim ? (now % 3_600_000L) / 1000f : 0f;
+		float k = anim ? 1f - (float) Math.exp(-dt * 7f) : 1f;
+		headYaw += (Math.max(-0.8f, Math.min(0.8f, lookX - yaw)) - headYaw) * k;
+		headPitch += (Math.max(-0.45f, Math.min(0.45f, lookY)) - headPitch) * k;
+
+		float jump = 0f;
+		float cheer = 0f;
+		if (anim && now - jumpAt < 600L) {
+			float j = (now - jumpAt) / 600f;
+			jump = 4f * j * (1f - j) * 9f;
+			cheer = (float) Math.sin(j * Math.PI);
+		}
+		float wave = 0f;
+		if (anim && now >= waveAt) {
+			float w = (now - waveAt) / (float) WAVE_TIME;
+			if (w >= 1f) {
+				waveAt = now + WAVE_EVERY;
+			} else {
+				wave = CoolAnim.clamp01(Math.min(w, 1f - w) * 5f);
+			}
+		}
+		float breathe = (float) Math.sin(t * 2.1f);
+		float swing = (float) Math.sin(t * 1.3f) * 0.05f;
+
+		float armW = slim ? 3f : 4f;
+		float rightRz = -0.05f - 0.03f * breathe + wave * (-2.45f + 0.32f * (float) Math.sin(t * 10f)) - cheer * 2.6f;
+		float leftRz = 0.05f + 0.03f * breathe + cheer * 2.6f;
+		float nod = 0.015f * breathe;
+
+		List<Part> parts = new ArrayList<>();
+		// legs
+		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, 0, 0, -0.02f));
+		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, 0, 0, 0.02f));
+		parts.add(new Part(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32, 0, 12, 0, 0, 0));
+		parts.add(new Part(-4 - armW, 12, -2, armW, 12, 4, 40, 16, 40, 32, -5, 22, swing * (1 - wave), 0, rightRz));
+		parts.add(new Part(4, 12, -2, armW, 12, 4, 32, 48, 48, 48, 5, 22, -swing, 0, leftRz));
+		parts.add(new Part(-4, 24, -4, 8, 8, 8, 0, 0, 32, 0, 0, 24, headPitch + nod, headYaw, wave * 0.08f));
+
+		// painter's order: far parts first
+		parts.sort(Comparator.comparingDouble(this::depth));
+
+		// soft shadow on the ground
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.translate(px, py);
+		m.scale(1f, 0.5f);
+		CoolScene.soft(c, 0f, 0f, unit * 10f * (1f - jump / 30f), 0xA0000008);
+		m.popMatrix();
+
+		for (Part p : parts) {
+			box(c, skin, p, p.u(), p.v(), 0f, px, py - jump * unit, unit);
+			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py - jump * unit, unit);
+		}
+	}
+
+	private double depth(Part p) {
+		float[] v = place(p, p.x0() + p.w() / 2f, p.y0() + p.h() / 2f, p.z0() + p.d() / 2f);
+		// legs always go under the body, the head always over it
+		float bias = p.y0() == 0 ? -100f : (p.y0() == 24 ? 100f : 0f);
+		return v[2] * COSP + v[1] * SINP + bias;
+	}
+
+	/** Part rotation around its pivot, then the body rotation. Returns {right, up, towards camera}. */
+	private float[] place(Part p, float x, float y, float z) {
+		float dx = x - p.pivotX(), dy = y - p.pivotY(), dz = z;
+		float cos = (float) Math.cos(p.rx()), sin = (float) Math.sin(p.rx());
+		float ty = dy * cos - dz * sin;
+		dz = dy * sin + dz * cos;
+		dy = ty;
+		cos = (float) Math.cos(p.rz());
+		sin = (float) Math.sin(p.rz());
+		float tx = dx * cos - dy * sin;
+		dy = dx * sin + dy * cos;
+		dx = tx;
+		cos = (float) Math.cos(p.ry());
+		sin = (float) Math.sin(p.ry());
+		tx = dx * cos + dz * sin;
+		dz = -dx * sin + dz * cos;
+		dx = tx + p.pivotX();
+		dy += p.pivotY();
+		cos = (float) Math.cos(yaw);
+		sin = (float) Math.sin(yaw);
+		return new float[] {dx * cos + dz * sin, dy, -dx * sin + dz * cos};
+	}
+
+	private void box(DrawContext c, Identifier skin, Part p, int u, int v, float grow, float px, float py, float unit) {
+		float x0 = p.x0() - grow, x1 = p.x0() + p.w() + grow;
+		float y0 = p.y0() - grow, y1 = p.y0() + p.h() + grow;
+		float z0 = p.z0() - grow, z1 = p.z0() + p.d() + grow;
+		int w = (int) p.w(), h = (int) p.h(), d = (int) p.d();
+		// corners per face: texture top-left, top-right, bottom-left
+		face(c, skin, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, u + d, v + d, w, h);           // front
+		face(c, skin, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, u + d + w + d, v + d, w, h);   // back
+		face(c, skin, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h);               // right
+		face(c, skin, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h);       // left
+		face(c, skin, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d);               // top
+		face(c, skin, p, px, py, unit, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d);           // bottom
+	}
+
+	private void face(DrawContext c, Identifier skin, Part p, float px, float py, float unit,
+			float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
+			int u, int v, int tw, int th) {
+		float[] a = place(p, ax, ay, az), b = place(p, bx, by, bz), d = place(p, cx, cy, cz);
+		float x = px + a[0] * unit, y = py - (a[1] * COSP - a[2] * SINP) * unit;
+		float ux = px + b[0] * unit - x, uy = py - (b[1] * COSP - b[2] * SINP) * unit - y;
+		float vx = px + d[0] * unit - x, vy = py - (d[1] * COSP - d[2] * SINP) * unit - y;
+		if (ux * vy - uy * vx <= 0.01f) {
+			return; // faces away from the camera
+		}
+		// simple light: warm from the campfire on the right, cool in the shade
+		float side = ux / (float) Math.max(0.001, Math.hypot(ux, uy));
+		float light = CoolAnim.clamp01(0.86f + 0.14f * side + (uy < -0.01f * unit ? 0.06f : 0f));
+		int color = 0xFF000000 | ((int) (255 * light) << 16) | ((int) (240 * light) << 8) | (int) (238 * light);
+
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.mul(new Matrix3x2f(ux / tw, uy / tw, vx / th, vy / th, x, y));
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, 64, color);
+		m.popMatrix();
+	}
+}

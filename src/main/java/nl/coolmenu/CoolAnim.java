@@ -136,7 +136,7 @@ public final class CoolAnim {
 	private static final Map<Object, Spring> SPRINGS = new WeakHashMap<>();
 	private static final Map<Object, Spring> NAMED = new HashMap<>();
 
-	/** Damped spring towards target: overshoots a little and settles, for a bouncy feel. */
+	/** Damped spring towards target: barely overshoots, for a soft "alive" feel. */
 	public static float spring(Object key, float target) {
 		long now = System.nanoTime();
 		Map<Object, Spring> map = key instanceof String ? NAMED : SPRINGS;
@@ -152,7 +152,7 @@ public final class CoolAnim {
 		s.t = now;
 		while (left > 0f) {
 			float step = Math.min(left, 0.004f);
-			s.vel += ((target - s.v) * 420f - s.vel * 22f) * step;
+			s.vel += ((target - s.v) * 420f - s.vel * 32f) * step;
 			s.v += s.vel * step;
 			left -= step;
 		}

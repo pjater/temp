@@ -24,6 +24,9 @@ public class CoolConfig {
 	public boolean animations = true;
 	public boolean particles = true;
 	public boolean customTitle = true;
+	public float musicVolume = 0.6f;
+	/** True: the music card always controls CoolMenu's own music, not the media playing on the PC. */
+	public boolean menuMusicOnly = false;
 	public int accent = 0;
 	public int dim = 2;
 

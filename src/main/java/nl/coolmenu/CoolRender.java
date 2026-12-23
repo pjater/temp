@@ -255,9 +255,14 @@ public final class CoolRender {
 		return w instanceof ButtonWidget && w.getWidth() <= 24;
 	}
 
+	/** Sets CoolUi up for drawing in plain GUI units (the main menu uses its own layout units). */
+	static void glassUnits() {
+		CoolUi.px = Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
+		CoolUi.alpha = 1f;
+	}
+
 	/** Draws only the rounded frame; the icon/label is drawn afterwards by vanilla. */
 	public static void drawButtonFrame(DrawContext c, ClickableWidget w) {
-		CoolConfig cfg = CoolConfig.get();
 		int x = w.getX();
 		int y = w.getY();
 		int wd = w.getWidth();
@@ -267,37 +272,24 @@ public final class CoolRender {
 		boolean hot = w.active && (w.isHovered() || w.isFocused());
 		float cur = anim(w, hot);
 		boolean down = w.active && w.isHovered() && mouseDown();
-		float press = CoolAnim.approach(w, 1, down ? 1f : 0f, 30f);
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		// grows a little on hover, squeezes while pressed
+		float g = CoolAnim.spring(w, down ? -0.6f : (hot ? 0.8f : 0f));
 
-		int accent = 0xFF000000 | cfg.accentColor();
-		int baseFill = pal(0xFF12162B);
-		int fill = w.active ? lerp(baseFill, lerp(baseFill, accent, 0.6f), cur) : pal(0xFF0E1019);
-		fill = lerp(fill, 0xFFFFFFFF, 0.14f * press);
-		int border = w.active ? lerp(pal(0xFF2E3A66), accent, cur) : pal(0xFF1E2233);
-
-		if (w.active) {
-			glow(c, x, y, wd, ht, 6, accent, cur * intro);
-		}
-		// bouncy: grows with a little overshoot on hover, squeezes while pressed
-		int in = -Math.round(CoolAnim.spring(w, down ? -0.7f : (hot ? 1f : 0f)) * 1.5f);
-		roundedRect(c, x + in, y + in, x + wd - in, y + ht - in, 6, scaleAlpha(border, intro));
-		roundedRect(c, x + 1 + in, y + 1 + in, x + wd - 1 - in, y + ht - 1 - in, 5, scaleAlpha(fill, intro));
+		int fill = w.active ? lerp(CoolUi.GLASS, (0xD0 << 24) | (lerp(0xFF14161C, accent, 0.5f) & 0xFFFFFF), cur)
+			: 0x8C14161C;
+		int border = w.active ? lerp(CoolUi.BORDER, scaleAlpha(accent, 0.95f), cur) : 0x16FFFFFF;
+		glassUnits();
+		CoolUi.alpha = intro;
+		CoolUi.glass(c, x - g, y - g, wd + 2 * g, ht + 2 * g, Math.min(8f, ht / 2f), fill, border);
+		CoolUi.alpha = 1f;
 	}
 
 	public static void drawButton(DrawContext c, ClickableWidget w) {
 		drawButtonFrame(c, w);
 		float intro = CoolAnim.widgetIntro(w);
-		boolean hot = w.active && (w.isHovered() || w.isFocused());
-		float cur = anim(w, hot);
-		int accent = 0xFF000000 | CoolConfig.get().accentColor();
-		if (w.active && cur > 0.02f) {
-			// accentlijn die vanuit het midden onder de tekst groeit
-			int lw = (int) ((w.getWidth() - 20) * cur);
-			int cx = w.getX() + w.getWidth() / 2;
-			int ly = w.getY() + w.getHeight() - 4;
-			c.fill(cx - lw / 2, ly, cx + lw / 2, ly + 1, scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.35f), cur * intro));
-		}
-		int text = w.active ? lerp(0xFFD6DBF2, 0xFFFFFFFF, cur) : pal(0xFF70758A);
+		float cur = anim(w, w.active && (w.isHovered() || w.isFocused()));
+		int text = w.active ? lerp(CoolUi.TEXT_DIM, 0xFFFFFFFF, 0.6f + 0.4f * cur) : CoolUi.TEXT_FAINT;
 		drawLabel(c, w, scaleAlpha(text, intro));
 	}
 
@@ -356,6 +348,11 @@ public final class CoolRender {
 		}
 		String path = id.getPath();
 
+		if (path.equals("widget/tab") || path.equals("widget/tab_selected") || path.equals("widget/tab_highlighted")
+			|| path.equals("widget/tab_selected_highlighted")) {
+			return drawTab(c, path, x, y, w, h);
+		}
+
 		// tooltips: kleur volgt het accent
 		if (path.equals("tooltip/background")) {
 			drawTooltip(c, x, y, w, h);
@@ -392,8 +389,8 @@ public final class CoolRender {
 		if (field) {
 			float f = CoolAnim.approachKey(key(x, y, 1), hot ? 1f : 0f, 14f);
 			glow(c, x, y, w, h, 6, accent, f * 0.8f);
-			roundedRect(c, x, y, x + w, y + h, 6, lerp(pal(0xFF2E3A66), accent, f));
-			roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 5, lerp(pal(0xFF0A0D1B), pal(0xFF0F1430), f));
+			glassUnits();
+			CoolUi.glass(c, x, y, w, h, 7f, lerp(0xD00F1117, 0xE8181B24, f), lerp(CoolUi.BORDER, accent, f));
 			return true;
 		}
 		boolean checked = path.contains("selected");
@@ -519,31 +516,31 @@ public final class CoolRender {
 		}
 	}
 
-	// ------------------------------------------------------------------ list backgrounds & separators
-	private static boolean drawListBackground(DrawContext c, String file, int x, int y, float v, int w, int h) {
-		boolean inWorld = file.startsWith("inworld_");
-		CoolConfig cfg = CoolConfig.get();
-		int accent = 0xFF000000 | cfg.accentColor();
-		int base = ((inWorld ? 0x8C : 0x96) << 24) | (pal(0xFF080A18) & 0xFFFFFF);
-		c.fill(x, y, x + w, y + h, base);
-		// accent-gloed onderin
-		c.fillGradient(x, y + h / 2, x + w, y + h, 0x00000000, scaleAlpha(accent, 0.07f));
-		// fijn lijnpatroon dat met de inhoud meescrolt
-		int phase = Math.floorMod((int) v, 4);
-		int line = scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.25f), 0.05f);
-		for (int yy = y - phase; yy < y + h; yy += 4) {
-			if (yy >= y) {
-				c.fill(x, yy, x + w, yy + 1, line);
-			}
-		}
+	// ------------------------------------------------------------------ list backgrounds, separators, tabs
+	private static boolean drawListBackground(DrawContext c, String file, int x, int y, int w, int h) {
+		// drawn with plain fills: a list can be as wide as the screen, too big for a cached shape
+		int fill = file.startsWith("inworld_") ? 0x9014161C : 0xB014161C;
+		roundedRect(c, x + 6, y + 2, x + w - 6, y + h - 2, 10, fill);
+		c.fill(x + 16, y + 2, x + w - 16, y + 3, CoolUi.BORDER);
+		c.fill(x + 16, y + h - 3, x + w - 16, y + h - 2, CoolUi.BORDER);
 		return true;
 	}
 
-	private static boolean drawSeparator(DrawContext c, int x, int y, int w) {
+	/** The list card has its own border, so vanilla's separator lines are simply left out. */
+	private static boolean drawSeparator() {
+		return true;
+	}
+
+	/** Tabs like "Game / World / More" on the create world screen. */
+	private static boolean drawTab(DrawContext c, String path, int x, int y, int w, int h) {
+		boolean selected = path.contains("selected");
+		boolean hot = path.endsWith("highlighted");
+		float hv = CoolAnim.approachKey(key(x, y, 11), hot ? 1f : 0f, 16f);
 		int accent = 0xFF000000 | CoolConfig.get().accentColor();
-		int base = scaleAlpha(lerp(pal(0xFF2E3A66), accent, 0.6f), 0.75f);
-		drawSweep(c, x, y, w, 1, base, lerp(accent, 0xFFFFFFFF, 0.45f), 3200L, 90);
-		c.fill(x, y + 1, x + w, y + 2, 0x58000000);
+		glassUnits();
+		CoolUi.glass(c, x + 2, y + 3, w - 4, h - 5, 8f,
+			selected ? scaleAlpha(accent, 0.38f) : lerp(CoolUi.GLASS, 0xD02A2F3D, hv),
+			selected ? scaleAlpha(accent, 0.9f) : CoolUi.BORDER);
 		return true;
 	}
 
@@ -722,7 +719,7 @@ public final class CoolRender {
 		return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
 	}
 
-	/** Re-hues one of the original blue theme colours to the selected accent colour. */
+	/** Turns one of the theme colours into the neutral graphite of the main menu, with a hint of the accent. */
 	public static int pal(int argb) {
 		int accent = CoolConfig.get().accentColor();
 		long key = ((long) accent << 32) | (argb & 0xFFFFFFFFL);
@@ -732,7 +729,7 @@ public final class CoolRender {
 		}
 		float[] a = rgbToHsv(accent);
 		float[] c = rgbToHsv(argb & 0xFFFFFF);
-		int out = (argb & 0xFF000000) | hsvToRgb(a[0], c[1], c[2]);
+		int out = (argb & 0xFF000000) | hsvToRgb(a[0], c[1] * 0.3f, c[2]);
 		PALETTE.put(key, out);
 		return out;
 	}
@@ -1018,11 +1015,15 @@ public final class CoolRender {
 		}
 		String p = id.getPath();
 		if (p.equals("textures/gui/menu_list_background.png") || p.equals("textures/gui/inworld_menu_list_background.png")) {
-			return drawListBackground(c, p.substring("textures/gui/".length()), x, y, v, w, h);
+			return drawListBackground(c, p.substring("textures/gui/".length()), x, y, w, h);
 		}
 		if (p.equals("textures/gui/header_separator.png") || p.equals("textures/gui/footer_separator.png")
 			|| p.equals("textures/gui/inworld_header_separator.png") || p.equals("textures/gui/inworld_footer_separator.png")) {
-			return drawSeparator(c, x, y, w);
+			return drawSeparator();
+		}
+		if (p.equals("textures/gui/tab_header_background.png")) {
+			c.fill(x, y, x + w, y + h, 0x9014161C);
+			return true;
 		}
 		if (u != 0f || v != 0f || !p.startsWith("textures/gui/container/")) {
 			return false;

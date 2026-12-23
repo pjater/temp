@@ -12,6 +12,7 @@ import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
 import nl.coolmenu.CoolAnim;
 import nl.coolmenu.CoolRender;
+import nl.coolmenu.CoolScene;
 import nl.coolmenu.CoolConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,6 +24,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ScreenMixin {
 	@Shadow public int width;
 	@Shadow public int height;
+
+	/** Outside a world every menu stands in front of the same miniature world as the main menu. */
+	@Inject(
+		method = "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V",
+		at = @At("HEAD"),
+		cancellable = true,
+		require = 0
+	)
+	private void coolmenu$world(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		CoolConfig cfg = CoolConfig.get();
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (!cfg.enabled || !cfg.overlay || !cfg.customTitle || client == null || client.world != null
+			|| (Object) this instanceof TitleScreen) {
+			return;
+		}
+		CoolScene.draw(context, this.width, this.height, 0f, 0f);
+		CoolScene.snow(context, this.width, this.height);
+		// calm the picture down so the menu on top of it stays readable
+		float fade = CoolAnim.openProgress(0f, 240f);
+		context.fillGradient(0, 0, this.width, this.height, (int) (0x40 + 0x40 * fade) << 24 | 0x0A0C14,
+			(int) (0x50 + 0x50 * fade) << 24 | 0x0A0C14);
+		ci.cancel();
+	}
 
 	@Inject(
 		method = "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V",
@@ -50,30 +74,15 @@ public abstract class ScreenMixin {
 			return;
 		}
 
-		int accent = cfg.accentColor();
-
-		// achtergrond vervaagt zacht in bij elk nieuw scherm (laadschermen blijven meteen dicht)
+		// plain dark veil in the colour of the main menu; it fades in with every new screen
 		float fade = loading ? 1f : CoolAnim.openProgress(0f, 240f);
 		int topAlpha = loading ? 255 : (int) (cfg.dimAlpha() * fade);
 		if (topAlpha > 0) {
 			int bottomAlpha = Math.min(255, topAlpha + (int) (0x30 * fade));
-			context.fillGradient(0, 0, this.width, this.height,
-				(topAlpha << 24) | (CoolRender.pal(0xFF080A18) & 0xFFFFFF), (bottomAlpha << 24) | (CoolRender.pal(0xFF050612) & 0xFFFFFF));
+			context.fillGradient(0, 0, this.width, this.height, (topAlpha << 24) | 0x0E1016, (bottomAlpha << 24) | 0x0A0C12);
 		}
-
-		int glow = 50;
-		if (cfg.glowAnimation && cfg.animations) {
-			double t = (System.currentTimeMillis() % 6000L) / 6000.0;
-			glow = (int) (45 + 30 * Math.sin(t * Math.PI * 2));
-		}
-		glow = (int) (glow * fade);
-		context.fillGradient(0, this.height * 2 / 3, this.width, this.height, accent, (glow << 24) | accent);
 
 		CoolRender.drawParticles(context, this.width, this.height);
-
-		// bovenlijn met een lichtbundel die erlangs glijdt
-		int lineBase = 0xFF000000 | accent;
-		CoolRender.drawSweep(context, 0, 0, this.width, 1, lineBase, CoolRender.lerp(lineBase, 0xFFFFFFFF, 0.6f), 4200L, 160);
 
 		if (title) {
 			CoolRender.drawTitleLogo(context, this.width);

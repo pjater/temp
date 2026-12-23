@@ -20,7 +20,7 @@ public class CoolSettingsScreen extends Screen {
 
 	private static Text label(String name, boolean on) {
 		return Text.literal(name + ": ")
-			.append(Text.literal(on ? "ON" : "OFF").formatted(on ? Formatting.GREEN : Formatting.RED));
+			.append(Text.literal(on ? "ON" : "OFF").formatted(on ? Formatting.BLUE : Formatting.RED));
 	}
 
 	private int slotX() {
@@ -83,11 +83,19 @@ public class CoolSettingsScreen extends Screen {
 	}
 
 	@Override
+	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+		super.renderBackground(context, mouseX, mouseY, delta);
+		CoolRender.glassUnits();
+		float x = this.width / 2f - 166f;
+		CoolUi.glass(context, x, 14f, 332f, 44f + 8 * 22f, 12f);
+	}
+
+	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.render(context, mouseX, mouseY, delta);
 		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 24, 0xFFFFFFFF);
 		context.drawCenteredTextWithShadow(this.textRenderer,
-			Text.literal("Changes are saved instantly"), this.width / 2, 38, 0xFF8890B0);
+			Text.literal("Changes are saved instantly"), this.width / 2, 38, 0xFF9AA3B8);
 	}
 
 	@Override

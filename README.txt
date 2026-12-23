@@ -1,8 +1,19 @@
-CoolMenu v1.4.0
+CoolMenu v1.5.0
 ============
-1. Upload the folders "src" and "tools" to your GitHub repository (Add file > Upload files).
-2. Open .github/workflows/build.yml, replace everything with the build.yml from this zip, commit.
-3. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+1. Upload the folders "src" and "tools" and the files "gradle.properties" and "README.txt" to your GitHub
+   repository (Add file > Upload files), and commit.
+2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.5.0
+- Background: a full miniature village (no floating island), smoother textures, soft shadows, tilt-shift,
+  smoke, campfire, lamp flicker and snow. The same world is behind every menu outside a world.
+- Your skin stands in that world: it breathes, looks at the cursor and waves. Click = jump, drag = turn.
+- Singleplayer/Multiplayer switch and the line under the top bar can be held and dragged.
+- Media card: shows and controls what is playing or paused on your PC (Windows; Linux needs playerctl),
+  with a volume slider. On Windows this runs a small PowerShell helper (config/coolmenu/media-bridge.ps1).
+  macOS is not supported: there the card controls the menu music.
+- "Add server" opens the add server screen directly.
+- Settings, world list, server list, tabs, fields and buttons use the glass style of the main menu.
 
 New in v11
 - Step 2: your own skin as a 3D player in the middle of the menu. Drag with the mouse to rotate 360 degrees,

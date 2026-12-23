@@ -399,6 +399,9 @@ public final class CoolUi {
 		rrect(c, cx - t / 2, cy - s / 2, t, s, t / 2, color);
 	}
 
+	/** Extra size for the next icons (hover growth); the icon is rasterised sharp at that size. */
+	public static float iconScale = 1f;
+
 	/** Draws one of the vector icons from CoolIcons at exact screen resolution, tinted with color. */
 	private static void icon(DrawContext c, String name, float cx, float cy, float size, int color) {
 		color = a(color);
@@ -406,7 +409,7 @@ public final class CoolUi {
 			return;
 		}
 		begin(c);
-		int s = Math.max(4, Math.round(size * px));
+		int s = Math.max(4, Math.round(size * px * iconScale));
 		int tint = color;
 		CoolShapes.draw(c, "i:" + name + ":" + s, Math.round(cx * px - s / 2f), Math.round(cy * px - s / 2f), s, s, tint, () -> {
 			BufferedImage img = CoolIcons.render(name, s);
@@ -463,8 +466,8 @@ public final class CoolUi {
 		icon(c, "play", cx, cy, 10f, color);
 	}
 
-	public static void iconWorld(DrawContext c, float cx, float cy, float size) {
-		icon(c, "world", cx, cy, size, 0xFFFFFFFF);
+	public static void iconPerson(DrawContext c, float cx, float cy, float r, int color) {
+		icon(c, "person", cx, cy, 2.4f * r, color);
 	}
 
 	public static void iconSkip(DrawContext c, float cx, float cy, boolean back, int color) {

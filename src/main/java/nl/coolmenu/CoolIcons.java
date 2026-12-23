@@ -33,7 +33,7 @@ final class CoolIcons {
 		g.scale(size / 16.0, size / 16.0);
 		g.setColor(FULL);
 		switch (name) {
-			case "world" -> world(g);
+			case "person" -> person(g);
 			case "next" -> skip(g, false);
 			case "prev" -> skip(g, true);
 			case "chat" -> chat(g);
@@ -245,35 +245,15 @@ final class CoolIcons {
 		g.fill(new RoundRectangle2D.Double(11, 3, 2.4, 10, 1.2, 1.2));
 	}
 
-	/** Full-colour isometric floating island with a tree (draw it with a white tint). */
-	private static void world(Graphics2D g) {
-		// soft shadow
-		g.setColor(new Color(0, 0, 0, 60));
-		g.fill(new Ellipse2D.Double(4, 14.6, 8, 1.2));
-		// rock underside
-		face(g, 0x6B4A36, 1.2, 8.6, 8, 12, 8, 14.2, 5.4, 12.4, 3.6, 12.2);
-		face(g, 0x4E3427, 8, 12, 14.8, 8.6, 12.6, 12, 10.6, 12.2, 8, 14.2);
-		// dirt sides
-		face(g, 0x9A6A45, 1.2, 7.4, 8, 10.8, 8, 12.4, 1.2, 9);
-		face(g, 0x7A5136, 8, 10.8, 14.8, 7.4, 14.8, 9, 8, 12.4);
-		// grass edge
-		face(g, 0x5FA83C, 1.2, 7.4, 8, 10.8, 8, 11.6, 6.6, 11.3, 5.8, 10.5, 4.2, 10.1, 3.4, 9.2, 1.2, 8.4);
-		face(g, 0x478A2E, 8, 10.8, 14.8, 7.4, 14.8, 8.4, 12.8, 9, 12, 10, 10.2, 10.3, 9.4, 11.2, 8, 11.6);
-		// top
-		face(g, 0x7FCB4F, 8, 4, 14.8, 7.4, 8, 10.8, 1.2, 7.4);
-		face(g, 0x92DA60, 8, 4.9, 12.9, 7.4, 8, 9.9, 3.1, 7.4);
-		// path
-		face(g, 0xD9BE82, 9.1, 8.2, 10.7, 7.4, 13.2, 8.2, 11.6, 9);
-		// trunk
-		face(g, 0x8A5A34, 5, 5.6, 5.8, 6, 5.8, 8.2, 5, 7.8);
-		face(g, 0x6E4527, 5.8, 6, 6.6, 5.6, 6.6, 7.8, 5.8, 8.2);
-		// leaf cube
-		face(g, 0x3F9142, 2.6, 2.8, 5.8, 4.4, 5.8, 6.9, 2.6, 5.3);
-		face(g, 0x2E7335, 5.8, 4.4, 9, 2.8, 9, 5.3, 5.8, 6.9);
-		face(g, 0x5BB556, 5.8, 1.2, 9, 2.8, 5.8, 4.4, 2.6, 2.8);
-		// sun sparkle
-		g.setColor(new Color(0xFFE27A));
-		g.fill(new Ellipse2D.Double(11.6, 1.6, 2.6, 2.6));
+	/** Singleplayer: one person, drawn in the same line style as the multiplayer globe. */
+	private static void person(Graphics2D g) {
+		stroke(g, 1.15f);
+		g.draw(oval(8, 5.0, 2.9));
+		Path2D p = new Path2D.Double();
+		p.moveTo(2.4, 14.2);
+		p.curveTo(2.6, 11.0, 4.8, 9.8, 8.0, 9.8);
+		p.curveTo(11.2, 9.8, 13.4, 11.0, 13.6, 14.2);
+		g.draw(p);
 	}
 
 	private static void face(Graphics2D g, int rgb, double... xy) {

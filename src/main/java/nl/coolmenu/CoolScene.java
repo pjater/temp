@@ -1,9 +1,7 @@
 package nl.coolmenu;
 
-import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.LeavesBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
@@ -12,8 +10,6 @@ import net.minecraft.client.render.model.BlockModelPart;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.texture.Sprite;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.state.property.Properties;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
@@ -21,478 +17,281 @@ import net.minecraft.util.math.random.Random;
 import org.joml.Matrix3x2fStack;
 import nl.coolmenu.mixin.SpriteContentsAccessor;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Step 3: miniature snowy village at dusk. Every block is a REAL vanilla block: its face textures are taken from
- * the game's own block models (block atlas), nothing is drawn or recoloured by hand except lighting tint.
- *
- * Projection is orthographic, so every cube face is an affine image of its texture. The village is painted
- * once into a single texture; each frame only draws that picture, the lantern items and the sky.
+ * The background of the menus: the miniature village from {@link CoolWorld}, textured with the game's own
+ * block textures. It is painted once on a background thread; every frame only draws that picture plus the
+ * moving things (smoke, fire, lamp flicker, snow).
  */
 public final class CoolScene {
-	private static final int W = 15;
-	private static final int Y0 = 2; // grid y offset (y = -2 .. 9)
-	private static final int H = 12;
-	private static final float PITCH = (float) Math.toRadians(28);
+	private static final Identifier TEXTURE = Identifier.of("coolmenu", "scene/village");
+	private static final Identifier SOFT = Identifier.of("coolmenu", "scene/soft");
+	/** Extra picture around the screen edges, so the cursor parallax never shows a border. */
+	private static final float OVER = 9f;
+	private static final int MAX_W = 2560;
 
-	private static final class Entry {
-		int x, y, z;
-		BlockState state; // null = lantern
-		float r = 1, g = 1, b = 1; // baked light tint
-		boolean leaves;
-		float key;
-	}
+	private static CoolWorld.Picture picture;
+	private static int wantW, wantH;
+	private static Sprite wantSprite;
+	private static boolean baking;
+	private static long shownAt;
+	private static boolean softMade;
 
-	private static BlockState[][][] grid;
-	private static final List<Entry> entries = new ArrayList<>();
-	private static final List<float[]> lights = new ArrayList<>(); // x,y,z,radius
-	private static final Map<BlockState, Sprite[]> sprites = new HashMap<>();
-	private static ItemStack lantern;
+	/** Where the player's feet are (in the units given to {@link #draw}) and the size of one block. */
+	public static float playerX, playerY, block;
+	public static boolean ready;
 
 	private CoolScene() {
 	}
 
-	// ------------------------------------------------------------------ build
-	private static void set(int x, int y, int z, Block b) {
-		set(x, y, z, b.getDefaultState());
-	}
-
-	private static void set(int x, int y, int z, BlockState s) {
-		if (x >= 0 && x < W && z >= 0 && z < W && y + Y0 >= 0 && y + Y0 < H) {
-			grid[x][y + Y0][z] = s;
+	// ------------------------------------------------------------------ textures (from the real block models)
+	private static Sprite sprite(BlockState state, Direction side) {
+		List<BlockModelPart> parts;
+		try {
+			parts = MinecraftClient.getInstance().getBlockRenderManager().getModel(state).getParts(Random.create(42L));
+		} catch (NullPointerException notLoadedYet) {
+			return null; // block models do not exist yet during the first resource load
 		}
+		for (BlockModelPart p : parts) {
+			List<BakedQuad> quads = p.getQuads(side);
+			if (!quads.isEmpty()) {
+				return quads.get(0).sprite();
+			}
+		}
+		return null;
 	}
 
-	private static void box(int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
-		for (int x = x0; x <= x1; x++) {
-			for (int y = y0; y <= y1; y++) {
-				for (int z = z0; z <= z1; z++) {
-					set(x, y, z, b);
+	/** One 16x16 texture, calmed down towards its average colour so the miniature looks less noisy. */
+	private static int[] texture(BlockState state, Direction side, int tint) {
+		int[] out = new int[256];
+		Sprite s = sprite(state, side);
+		if (s == null) {
+			java.util.Arrays.fill(out, 0xFF808080);
+			return out;
+		}
+		NativeImage img = ((SpriteContentsAccessor) (Object) s.getContents()).coolmenu$getImage();
+		int size = img.getWidth(); // the first frame of animated textures is size x size
+		long r = 0, g = 0, b = 0;
+		int n = 0;
+		for (int y = 0; y < 16; y++) {
+			for (int x = 0; x < 16; x++) {
+				int t = img.getColorArgb(x * size / 16, y * size / 16);
+				out[y * 16 + x] = t;
+				if ((t >>> 24) >= 26) {
+					r += (t >> 16) & 255;
+					g += (t >> 8) & 255;
+					b += t & 255;
+					n++;
 				}
 			}
 		}
+		n = Math.max(1, n);
+		int ar = (int) (r / n), ag = (int) (g / n), ab = (int) (b / n);
+		for (int i = 0; i < 256; i++) {
+			int t = out[i];
+			boolean hole = (t >>> 24) < 26;
+			int cr = hole ? ar * 6 / 10 : (((t >> 16) & 255) * 6 + ar * 4) / 10;
+			int cg = hole ? ag * 6 / 10 : (((t >> 8) & 255) * 6 + ag * 4) / 10;
+			int cb = hole ? ab * 6 / 10 : ((t & 255) * 6 + ab * 4) / 10;
+			cr = Math.min(255, cr * ((tint >> 16) & 255) / 255);
+			cg = Math.min(255, cg * ((tint >> 8) & 255) / 255);
+			cb = Math.min(255, cb * (tint & 255) / 255);
+			out[i] = 0xFF000000 | (cr << 16) | (cg << 8) | cb;
+		}
+		return out;
 	}
 
-	private static void house(int x0, int z0, int wx, int wz, int doorX, int doorZ, int lampA, int lampB) {
+	private static int[][] textures() {
+		int[][] t = new int[CoolWorld.MATERIALS][];
 		BlockState lamp = Blocks.REDSTONE_LAMP.getDefaultState().with(Properties.LIT, true);
-		box(x0, 1, z0, x0 + wx - 1, 3, z0 + wz - 1, Blocks.SPRUCE_PLANKS);
-		box(x0, 1, z0, x0 + wx - 1, 1, z0 + wz - 1, Blocks.COBBLESTONE);
-		for (int dx : new int[] {0, wx - 1}) {
-			for (int dz : new int[] {0, wz - 1}) {
-				box(x0 + dx, 1, z0 + dz, x0 + dx, 3, z0 + dz, Blocks.SPRUCE_LOG);
-			}
-		}
-		set(doorX, 2, doorZ, Blocks.DARK_OAK_PLANKS);
-		set(doorX, 3, doorZ, Blocks.DARK_OAK_PLANKS);
-		set(lampA >> 8, 2, lampA & 0xFF, lamp);
-		set(lampB >> 8, 2, lampB & 0xFF, lamp);
-		lights.add(new float[] {(lampA >> 8) + .5f, 2.5f, (lampA & 0xFF) + .5f, 3.5f});
-		lights.add(new float[] {(lampB >> 8) + .5f, 2.5f, (lampB & 0xFF) + .5f, 3.5f});
-		// stepped hip roof, snow on the highest layers
-		int ix0 = x0 - 0, iz0 = z0, ix1 = x0 + wx - 1, iz1 = z0 + wz - 1, y = 4;
-		while (ix0 <= ix1 && iz0 <= iz1) {
-			box(ix0, y, iz0, ix1, y, iz1, Blocks.DARK_OAK_PLANKS);
-			ix0++;
-			iz0++;
-			ix1--;
-			iz1--;
-			y++;
-		}
-		for (int x = x0 + 1; x < x0 + wx - 1; x++) {
-			for (int z = z0 + 1; z < z0 + wz - 1; z++) {
-				for (int yy = 9; yy >= 4; yy--) {
-					if (grid[x][yy + Y0][z] != null) {
-						set(x, yy + 1, z, Blocks.SNOW_BLOCK);
-						break;
-					}
-				}
-			}
-		}
+		t[CoolWorld.SNOW] = texture(Blocks.SNOW_BLOCK.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.STONE] = texture(Blocks.STONE.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.COBBLE] = texture(Blocks.COBBLESTONE.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.BRICK] = texture(Blocks.STONE_BRICKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.PLANKS] = texture(Blocks.SPRUCE_PLANKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.DARK] = texture(Blocks.DARK_OAK_PLANKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.LOG] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.LOG_TOP] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.UP, 0xFFFFFF);
+		// vanilla spruce foliage colour (0x619961), a little brighter
+		t[CoolWorld.LEAVES] = texture(Blocks.SPRUCE_LEAVES.getDefaultState(), Direction.UP, 0x88D688);
+		t[CoolWorld.WINDOW] = texture(lamp, Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.ICE] = texture(Blocks.PACKED_ICE.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.GLOW] = texture(Blocks.GLOWSTONE.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.HAY] = texture(Blocks.HAY_BLOCK.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.BRICKS] = texture(Blocks.BRICKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.PUMPKIN] = texture(Blocks.PUMPKIN.getDefaultState(), Direction.SOUTH, 0xFFFFFF);
+		t[CoolWorld.PUMPKIN_TOP] = texture(Blocks.PUMPKIN.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.WOOL] = texture(Blocks.RED_WOOL.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.OAK] = texture(Blocks.OAK_PLANKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		return t;
 	}
 
-	private static void tree(int x, int z, int h) {
-		box(x, 1, z, x, h, z, Blocks.SPRUCE_LOG);
-		for (int ly = 2; ly <= h + 2; ly++) {
-			int r = Math.max(0, Math.min(2, (h + 3 - ly) / 2));
-			for (int dx = -r; dx <= r; dx++) {
-				for (int dz = -r; dz <= r; dz++) {
-					if (r == 2 && Math.abs(dx) == 2 && Math.abs(dz) == 2) {
-						continue;
-					}
-					if (dx == 0 && dz == 0 && ly <= h) {
-						continue;
-					}
-					set(x + dx, ly, z + dz, Blocks.SPRUCE_LEAVES);
-				}
-			}
-		}
-		set(x, h + 3, z, Blocks.SNOW_BLOCK);
-	}
-
-	private static void lamp(int x, int z) {
-		set(x, 1, z, Blocks.STONE_BRICKS);
-		lights.add(new float[] {x + .5f, 2.4f, z + .5f, 6f});
-		Entry e = new Entry();
-		e.x = x;
-		e.y = 2;
-		e.z = z;
-		entries.add(e); // lantern entry (state == null)
-	}
-
-	private static void build() {
-		grid = new BlockState[W][H][W];
-		for (int x = 0; x < W; x++) {
-			for (int z = 0; z < W; z++) {
-				set(x, -2, z, Blocks.STONE);
-				set(x, -1, z, Blocks.DIRT);
-				set(x, 0, z, Blocks.SNOW_BLOCK);
-			}
-		}
-		// plaza + cross paths
-		box(5, 0, 5, 9, 0, 9, Blocks.STONE_BRICKS);
-		for (int i = 0; i < W; i++) {
-			if (i < 5 || i > 9) {
-				set(i, 0, 7, Blocks.COBBLESTONE);
-				set(7, 0, i, Blocks.COBBLESTONE);
-			}
-		}
-		lamp(4, 4);
-		lamp(10, 4);
-		lamp(4, 10);
-		lamp(10, 10);
-		// houses (door faces the plaza); lamp coords packed as x<<8|z
-		house(1, 0, 5, 4, 3, 3, (1 << 8) | 3, (5 << 8) | 2);
-		house(9, 0, 5, 4, 11, 3, (13 << 8) | 2, (9 << 8) | 1);
-		house(1, 10, 4, 4, 2, 10, (1 << 8) | 12, (4 << 8) | 11);
-		house(10, 11, 4, 4, 11, 11, (13 << 8) | 12, (10 << 8) | 13);
-		tree(13, 7, 3);
-		tree(0, 7, 4);
-		tree(7, 14, 3);
-		tree(6, 0, 4);
-		tree(14, 14, 3);
-
-		// collect exposed blocks + bake warm lantern light
-		for (int x = 0; x < W; x++) {
-			for (int y = 0; y < H; y++) {
-				for (int z = 0; z < W; z++) {
-					BlockState s = grid[x][y][z];
-					if (s == null || !exposed(x, y, z)) {
-						continue;
-					}
-					Entry e = new Entry();
-					e.x = x;
-					e.y = y - Y0;
-					e.z = z;
-					e.state = s;
-					e.leaves = s.getBlock() instanceof LeavesBlock;
-					entries.add(e);
-				}
-			}
-		}
-		for (Entry e : entries) {
-			bake(e);
-		}
-	}
-
-	private static boolean occluder(int x, int y, int z) {
-		if (x < 0 || z < 0 || x >= W || z >= W || y < 0 || y >= H) {
-			return false;
-		}
-		BlockState s = grid[x][y][z];
-		return s != null && !(s.getBlock() instanceof LeavesBlock);
-	}
-
-	private static boolean exposed(int x, int y, int z) {
-		return !occluder(x, y + 1, z) || !occluder(x + 1, y, z) || !occluder(x - 1, y, z)
-			|| !occluder(x, y, z + 1) || !occluder(x, y, z - 1);
-	}
-
-	/** Dusk blue ambient, blended towards warm orange near lanterns / lit lamps. */
-	private static void bake(Entry e) {
-		if (e.state == null) {
+	// ------------------------------------------------------------------ baking
+	private static void bake() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		int w = mc.getWindow().getFramebufferWidth(), h = mc.getWindow().getFramebufferHeight();
+		if (w <= 0 || h <= 0 || baking) {
 			return;
 		}
-		float w = 0f;
-		for (float[] l : lights) {
-			float dx = e.x + .5f - l[0], dy = e.y + .5f - l[1], dz = e.z + .5f - l[2];
-			float d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) / l[3];
-			if (d < 1f) {
-				w = Math.max(w, (1f - d) * (1f - d));
-			}
+		if (w > MAX_W) {
+			h = Math.max(1, Math.round(h * (float) MAX_W / w));
+			w = MAX_W;
 		}
-		float r = lerp(0.46f, 1.00f, w), g = lerp(0.54f, 0.74f, w), b = lerp(0.80f, 0.42f, w);
-		if (e.state.isOf(Blocks.REDSTONE_LAMP)) {
-			r = g = b = 1f; // lit lamps glow at full brightness
+		Sprite probe = sprite(Blocks.STONE.getDefaultState(), Direction.UP);
+		if (probe == null || (w == wantW && h == wantH && probe == wantSprite)) {
+			return;
 		}
-		if (e.leaves) {
-			r *= 0.38f * 1.4f;
-			g *= 0.60f * 1.4f; // vanilla spruce foliage tint (0x619961)
-			b *= 0.38f * 1.4f;
-		}
-		e.r = r;
-		e.g = g;
-		e.b = b;
-	}
-
-	private static float lerp(float a, float b, float t) {
-		return a + (b - a) * t;
-	}
-
-	// ------------------------------------------------------------------ textures (from the real block models)
-	private static Sprite[] spritesOf(BlockState state) {
-		return sprites.computeIfAbsent(state, s -> {
-			Sprite[] out = new Sprite[6];
-			MinecraftClient mc = MinecraftClient.getInstance();
-			// If this line fails to compile on your mappings, swap getParts(...) for addParts(random, list).
-			List<BlockModelPart> parts;
+		wantW = w;
+		wantH = h;
+		wantSprite = probe; // changes after a resource reload, which triggers a new bake
+		int[][] tex = textures();
+		baking = true;
+		int iw = w, ih = h;
+		Thread t = new Thread(() -> {
+			CoolWorld.Picture made = null;
 			try {
-				parts = mc.getBlockRenderManager().getModel(s).getParts(Random.create(42L));
-			} catch (NullPointerException notLoadedYet) {
-				// block models do not exist yet during the first resource load; null is not cached, so we retry
-				return null;
+				made = CoolWorld.render(iw, ih, tex);
+			} catch (Throwable e) {
+				System.err.println("[CoolMenu] Could not paint the background: " + e);
 			}
-			for (Direction d : Direction.values()) {
-				for (BlockModelPart p : parts) {
-					List<BakedQuad> quads = p.getQuads(d);
-					if (!quads.isEmpty()) {
-						out[d.ordinal()] = quads.get(0).sprite();
-						break;
-					}
+			CoolWorld.Picture result = made;
+			mc.execute(() -> {
+				baking = false;
+				if (result != null) {
+					upload(result);
 				}
-			}
-			return out;
-		});
+			});
+		}, "CoolMenu scene");
+		t.setDaemon(true);
+		t.start();
 	}
 
-	// ------------------------------------------------------------------ draw
-	private static final int[][] SIDES = { // dir ordinal, nx, nz, origin dx, origin dz, ux, uz
-		{Direction.NORTH.ordinal(), 0, -1, 1, 0, -1, 0},
-		{Direction.SOUTH.ordinal(), 0, 1, 0, 1, 1, 0},
-		{Direction.WEST.ordinal(), -1, 0, 0, 0, 0, 1},
-		{Direction.EAST.ordinal(), 1, 0, 1, 1, 0, -1},
-	};
-
-	// projection state for the current frame
-	private static float S, OX, OY, RX, RZ, NX, NZ, COSP, SINP;
-
-	private static float projX(float x, float z) {
-		return OX + ((x - W / 2f) * RX + (z - W / 2f) * RZ) * S;
-	}
-
-	private static float projY(float x, float y, float z) {
-		float d = (x - W / 2f) * NX + (z - W / 2f) * NZ;
-		return OY + (-y * COSP + d * SINP) * S;
-	}
-
-	// ------------------------------------------------------------------ baked village image
-	private static final Identifier TEXTURE = Identifier.of("coolmenu", "scene/village");
-	/** Upper limit for the baked image width; it is pixel art, so more adds cost but no detail. */
-	private static final int MAX_IMAGE_W = 1280;
-	private static final List<float[]> lanterns = new ArrayList<>(); // x, y, scale in image pixels
-	private static int[] pixels;
-	private static int imgW, imgH;
-	private static Sprite bakedFrom; // changes after a resource reload, which triggers a new bake
-
-	/** Draws sky + village in virtual units; (vw, vh) is the full screen. */
-	public static void draw(DrawContext c, float vw, float vh, float parX, float parY) {
-		if (grid == null) {
-			build();
-			lantern = new ItemStack(Items.LANTERN);
-		}
-		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
-		sky(c, w, h, vw, vh);
-		sprites.remove(Blocks.STONE.getDefaultState());
-		Sprite[] probe = spritesOf(Blocks.STONE.getDefaultState());
-		if (probe == null) {
-			return; // still loading (mods like rrls show the menu early): only the sky for now
-		}
-
-		float res = Math.min(CoolUi.px, MAX_IMAGE_W / vw);
-		int iw = Math.max(1, Math.round(vw * res)), ih = Math.max(1, Math.round(vh * res));
-		Sprite stone = probe[Direction.UP.ordinal()];
-		if (iw != imgW || ih != imgH || stone != bakedFrom) {
-			bakeImage(iw, ih, res, vw, vh);
-			bakedFrom = stone;
-		}
-
-		// cursor parallax: slide the finished picture instead of re-projecting every block
-		float px = Float.isNaN(parX) ? 0f : parX;
-		float py = Float.isNaN(parY) ? 0f : parY;
-		Matrix3x2fStack m = c.getMatrices();
-		m.pushMatrix();
-		m.translate(-px * 6f, py * 3f);
-		m.scale(1f / res, 1f / res);
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, 0f, 0f, iw, ih, iw, ih);
-		for (float[] l : lanterns) {
-			float k = l[2];
-			m.pushMatrix();
-			m.translate(l[0] - 8f * k, l[1] - 8f * k);
-			m.scale(k, k);
-			c.drawItem(lantern, 0, 0);
-			m.popMatrix();
-		}
-		m.popMatrix();
-
-		// soft dark gradients so the HUD stays readable
-		c.fillGradient(0, 0, w, (int) (vh * 0.22f), 0xB0070918, 0x00070918);
-		c.fillGradient(0, (int) (vh * 0.70f), w, h, 0x00070918, 0xC0070918);
-	}
-
-	/** Paints the whole village once on the CPU, back to front. */
-	private static void bakeImage(int iw, int ih, float res, float vw, float vh) {
-		sprites.clear();
-		lanterns.clear();
-		imgW = iw;
-		imgH = ih;
-		pixels = new int[iw * ih];
-
-		float yaw = (float) Math.toRadians(40.0);
-		S = Math.min(vw * 0.88f / 21.3f, vh * 0.95f / 17f) * res;
-		RX = (float) Math.cos(yaw);
-		RZ = (float) Math.sin(yaw);
-		NX = -RZ;
-		NZ = RX;
-		COSP = (float) Math.cos(PITCH);
-		SINP = (float) Math.sin(PITCH);
-		OX = iw / 2f;
-		OY = ih * 0.60f;
-
-		float kmin = Float.MAX_VALUE, kmax = -Float.MAX_VALUE;
-		for (Entry e : entries) {
-			float d = (e.x + .5f - W / 2f) * NX + (e.z + .5f - W / 2f) * NZ;
-			e.key = d * COSP + (e.y + .5f) * SINP; // larger = closer to the camera
-			kmin = Math.min(kmin, e.key);
-			kmax = Math.max(kmax, e.key);
-		}
-		entries.sort(Comparator.comparingDouble(e -> e.key));
-
-		for (Entry e : entries) {
-			float fog = (1f - (e.key - kmin) / Math.max(0.001f, kmax - kmin)) * 0.38f; // depth fog towards the back
-			if (e.state == null) {
-				float cx = projX(e.x + .5f, e.z + .5f), cy = projY(e.x + .5f, e.y + .5f, e.z + .5f);
-				glow(cx, cy, S * 2.4f, 0x0CFFB45A);
-				glow(cx, cy, S * 1.6f, 0x14FFB45A);
-				glow(cx, cy, S * 0.95f, 0x26FFC878);
-				lanterns.add(new float[] {cx, cy, S * 1.15f / 16f});
-				continue;
-			}
-			Sprite[] sp = spritesOf(e.state);
-			int gy = e.y + Y0;
-			Sprite top = sp[Direction.UP.ordinal()];
-			if (top != null && !occluder(e.x, gy + 1, e.z)) {
-				face(top, e, 1.00f, fog, e.x, e.y + 1, e.z, 1, 0, 0, 0, 0, 1);
-			}
-			for (int[] sd : SIDES) {
-				Sprite spr = sp[sd[0]];
-				if (spr == null || sd[1] * NX + sd[2] * NZ <= 0 || occluder(e.x + sd[1], gy, e.z + sd[2])) {
-					continue;
-				}
-				face(spr, e, sd[1] == 0 ? 0.82f : 0.64f, fog, e.x + sd[3], e.y + 1, e.z + sd[4],
-					sd[5], 0, sd[6], 0, -1, 0);
-			}
-		}
-
-		NativeImage img = new NativeImage(iw, ih, true);
-		for (int y = 0; y < ih; y++) {
-			for (int x = 0; x < iw; x++) {
-				img.setColorArgb(x, y, pixels[y * iw + x]);
+	private static void upload(CoolWorld.Picture p) {
+		NativeImage img = new NativeImage(p.width(), p.height(), true);
+		int[] px = p.pixels();
+		for (int y = 0; y < p.height(); y++) {
+			for (int x = 0; x < p.width(); x++) {
+				img.setColorArgb(x, y, px[y * p.width() + x]);
 			}
 		}
 		// registering under the same id also frees the previous image
 		MinecraftClient.getInstance().getTextureManager()
 			.registerTexture(TEXTURE, new NativeImageBackedTexture(TEXTURE::toString, img));
-		pixels = null;
+		if (picture == null) {
+			shownAt = System.currentTimeMillis();
+		}
+		picture = p;
 	}
 
-	/** One cube face: the texture is mapped onto the parallelogram given by origin P and edges U, V. */
-	private static void face(Sprite spr, Entry e, float shade, float fog,
-			float ox, float oy, float oz, float ux, float uy, float uz, float vx, float vy, float vz) {
-		float x0 = projX(ox, oz), y0 = projY(ox, oy, oz);
-		float ax = projX(ox + ux, oz + uz) - x0, ay = projY(ox + ux, oy + uy, oz + uz) - y0;
-		float bx = projX(ox + vx, oz + vz) - x0, by = projY(ox + vx, oy + vy, oz + vz) - y0;
-		float det = ax * by - ay * bx;
-		if (Math.abs(det) < 1e-4f) {
+	// ------------------------------------------------------------------ drawing
+	/** Draws the world over the whole screen; (vw, vh) is the screen size in the current drawing units. */
+	public static void draw(DrawContext c, float vw, float vh, float parX, float parY) {
+		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
+		c.fillGradient(0, 0, w, h, 0xFF1B2142, 0xFF4A4670);
+		bake();
+		CoolWorld.Picture p = picture;
+		ready = p != null;
+		if (p == null) {
 			return;
 		}
-		float r = e.r * shade, g = e.g * shade, b = e.b * shade;
-		r = lerp(r, 0.16f, fog);
-		g = lerp(g, 0.20f, fog);
-		b = lerp(b, 0.40f, fog);
-		int mr = clamp(r), mg = clamp(g), mb = clamp(b);
+		float px = Float.isNaN(parX) ? 0f : parX;
+		float py = Float.isNaN(parY) ? 0f : parY;
+		float s = Math.max((vw + 2 * OVER) / p.width(), (vh + 2 * OVER) / p.height());
+		float ox = (vw - p.width() * s) / 2f - px * 6f;
+		float oy = (vh - p.height() * s) / 2f - py * 3.5f;
+		float fade = CoolAnim.enabled() ? CoolAnim.clamp01((System.currentTimeMillis() - shownAt) / 500f) : 1f;
+		int tint = ((int) (255 * fade) << 24) | 0xFFFFFF;
 
-		NativeImage tex = ((SpriteContentsAccessor) (Object) spr.getContents()).coolmenu$getImage();
-		int size = tex.getWidth(); // first frame of animated textures is size x size
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.translate(ox, oy);
+		m.scale(s, s);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, 0f, 0f, p.width(), p.height(), p.width(), p.height(),
+			tint);
+		m.popMatrix();
 
-		int minX = Math.max(0, (int) Math.floor(x0 + Math.min(0, ax) + Math.min(0, bx)));
-		int maxX = Math.min(imgW, (int) Math.ceil(x0 + Math.max(0, ax) + Math.max(0, bx)));
-		int minY = Math.max(0, (int) Math.floor(y0 + Math.min(0, ay) + Math.min(0, by)));
-		int maxY = Math.min(imgH, (int) Math.ceil(y0 + Math.max(0, ay) + Math.max(0, by)));
-		for (int y = minY; y < maxY; y++) {
-			float dy = y + 0.5f - y0;
-			for (int x = minX; x < maxX; x++) {
-				float dx = x + 0.5f - x0;
-				float u = (dx * by - dy * bx) / det;
-				float v = (dy * ax - dx * ay) / det;
-				if (u < -0.002f || v < -0.002f || u > 1.002f || v > 1.002f) {
-					continue;
+		playerX = ox + p.playerX() * s;
+		playerY = oy + p.playerY() * s;
+		block = p.block() * s;
+		effects(c, p, ox, oy, s);
+	}
+
+	private static void effects(DrawContext c, CoolWorld.Picture p, float ox, float oy, float s) {
+		boolean anim = CoolAnim.enabled();
+		float t = anim ? (System.currentTimeMillis() % 3_600_000L) / 1000f : 0f;
+		int i = 0;
+		for (CoolWorld.Effect e : p.effects()) {
+			float x = ox + e.x() * s, y = oy + e.y() * s, size = e.size() * s;
+			i++;
+			if (e.kind() == CoolWorld.LAMP) {
+				float f = 0.85f + 0.15f * (float) Math.sin(t * 3.1 + i * 2.3);
+				soft(c, x, y, size * 1.5f, alpha(0xFFB45A, 0.20f * f));
+				soft(c, x, y, size * 0.6f, alpha(0xFFE0A0, 0.35f * f));
+			} else if (e.kind() == CoolWorld.FIRE) {
+				float f = (float) Math.sin(t * 11.0) * 0.5f + (float) Math.sin(t * 17.0 + 1.3) * 0.5f;
+				soft(c, x, y, size * (3.6f + 0.25f * f), alpha(0xFF8A2A, 0.22f));
+				for (int k = 0; k < 5; k++) {
+					float ph = (t * 1.6f + k * 0.2f) % 1f;
+					float fx = x + (float) Math.sin(t * 5 + k * 2.1) * size * 0.22f * (1 - ph);
+					soft(c, fx, y - ph * size * 1.3f, size * (0.8f - 0.55f * ph),
+						alpha(ph < 0.4f ? 0xFFE27A : 0xFF7A20, 0.9f * (1 - ph)));
 				}
-				int tx = Math.max(0, Math.min(size - 1, (int) (u * size)));
-				int ty = Math.max(0, Math.min(size - 1, (int) (v * size)));
-				int t = tex.getColorArgb(tx, ty);
-				if ((t >>> 24) < 26) {
-					continue; // holes in leaves
+			} else {
+				for (int k = 0; k < 5; k++) {
+					float ph = (t * 0.16f + k * 0.2f + i * 0.13f) % 1f;
+					float drift = (float) Math.sin(t * 0.7 + k + i) * size * 0.35f + ph * size * 1.6f;
+					soft(c, x + drift, y - ph * size * 5.5f, size * (0.7f + 1.5f * ph),
+						alpha(0xC9CCE0, 0.30f * (float) Math.sin(ph * Math.PI)));
 				}
-				pixels[y * imgW + x] = 0xFF000000
-					| ((((t >> 16) & 255) * mr / 255) << 16)
-					| ((((t >> 8) & 255) * mg / 255) << 8)
-					| ((t & 255) * mb / 255);
 			}
 		}
 	}
 
-	private static int clamp(float v) {
-		return Math.max(0, Math.min(255, (int) (v * 255f)));
+	/** Falling snow over the whole scene (follows the "Particles" toggle). */
+	public static void snow(DrawContext c, float vw, float vh) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.particles || !cfg.animations) {
+			return;
+		}
+		double t = (System.currentTimeMillis() % 3_600_000L) / 1000.0;
+		for (int i = 0; i < 90; i++) {
+			float depth = 0.4f + hash(i * 3 + 1) * 0.6f;
+			double ph = t * 0.045 * depth + hash(i * 3 + 2);
+			float y = (float) (ph - Math.floor(ph)) * (vh + 10f) - 5f;
+			float x = hash(i * 3 + 3) * vw + (float) Math.sin(t * 0.8 + i) * 6f * depth;
+			soft(c, x, y, 1.1f + 1.6f * depth, alpha(0xFFFFFF, 0.35f + 0.4f * depth));
+		}
 	}
 
-	/** Warm lantern glow, painted into the image in depth order. */
-	private static void glow(float cx, float cy, float r, int color) {
-		float sa = (color >>> 24) / 255f;
-		for (int y = Math.max(0, (int) (cy - r)); y < Math.min(imgH, (int) (cy + r) + 1); y++) {
-			for (int x = Math.max(0, (int) (cx - r)); x < Math.min(imgW, (int) (cx + r) + 1); x++) {
-				float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-				if (dx * dx + dy * dy > r * r) {
-					continue;
+	/** A round blob with soft edges, tinted with the given ARGB colour. */
+	public static void soft(DrawContext c, float cx, float cy, float radius, int color) {
+		if ((color >>> 24) < 3 || radius <= 0f) {
+			return;
+		}
+		if (!softMade) {
+			NativeImage img = new NativeImage(64, 64, true);
+			for (int y = 0; y < 64; y++) {
+				for (int x = 0; x < 64; x++) {
+					float d = (float) Math.hypot(x - 31.5f, y - 31.5f) / 31.5f;
+					float a = Math.max(0f, 1f - d);
+					img.setColorArgb(x, y, ((int) (255 * Math.min(1f, a * 1.6f)) << 24) | 0xFFFFFF);
 				}
-				int d = pixels[y * imgW + x];
-				float da = (d >>> 24) / 255f;
-				float oa = sa + da * (1f - sa);
-				int out = Math.round(oa * 255f) << 24;
-				for (int shift = 0; shift <= 16; shift += 8) {
-					float col = (((color >> shift) & 255) * sa + ((d >> shift) & 255) * da * (1f - sa)) / oa;
-					out |= Math.round(col) << shift;
-				}
-				pixels[y * imgW + x] = out;
 			}
+			MinecraftClient.getInstance().getTextureManager()
+				.registerTexture(SOFT, new NativeImageBackedTexture(SOFT::toString, img));
+			softMade = true;
 		}
+		Matrix3x2fStack m = c.getMatrices();
+		m.pushMatrix();
+		m.translate(cx - radius, cy - radius);
+		m.scale(radius / 32f, radius / 32f);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, SOFT, 0, 0, 0f, 0f, 64, 64, 64, 64, color);
+		m.popMatrix();
 	}
 
-	/** Dusk sky: vertical gradient, a few twinkling stars. Pure colour, no textures. */
-	private static void sky(DrawContext c, int w, int h, float vw, float vh) {
-		int mid = (int) (vh * 0.55f);
-		c.fillGradient(0, 0, w, mid, 0xFF0A0D26, 0xFF3A3166);
-		c.fillGradient(0, mid, w, h, 0xFF3A3166, 0xFFB5687A);
-		long t = System.currentTimeMillis();
-		for (int i = 0; i < 48; i++) {
-			float sx = hash(i * 2 + 1) * vw, sy = hash(i * 2 + 2) * vh * 0.4f;
-			float tw = 0.55f + 0.45f * (float) Math.sin(t / 700.0 + i * 1.7);
-			int a = (int) (200 * tw) << 24;
-			c.fill((int) sx, (int) sy, (int) sx + 1, (int) sy + 1, a | 0xFFFFFF);
-		}
+	private static int alpha(int rgb, float a) {
+		return (Math.round(255 * CoolAnim.clamp01(a)) << 24) | rgb;
 	}
 
 	private static float hash(int n) {
