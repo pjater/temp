@@ -247,7 +247,13 @@ public final class CoolScene {
 			Sprite[] out = new Sprite[6];
 			MinecraftClient mc = MinecraftClient.getInstance();
 			// If this line fails to compile on your mappings, swap getParts(...) for addParts(random, list).
-			List<BlockModelPart> parts = mc.getBlockRenderManager().getModel(s).getParts(Random.create(42L));
+			List<BlockModelPart> parts;
+			try {
+				parts = mc.getBlockRenderManager().getModel(s).getParts(Random.create(42L));
+			} catch (NullPointerException notLoadedYet) {
+				// block models do not exist yet during the first resource load; null is not cached, so we retry
+				return null;
+			}
 			for (Direction d : Direction.values()) {
 				for (BlockModelPart p : parts) {
 					List<BakedQuad> quads = p.getQuads(d);
@@ -289,6 +295,9 @@ public final class CoolScene {
 		}
 		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
 		sky(c, w, h, vw, vh);
+		if (spritesOf(Blocks.STONE.getDefaultState()) == null) {
+			return; // still loading (mods like rrls show the menu early): only the sky for now
+		}
 
 		float px = Float.isNaN(parX) ? 0f : parX;
 		float py = Float.isNaN(parY) ? 0f : parY;
