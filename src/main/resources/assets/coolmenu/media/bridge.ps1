@@ -137,6 +137,28 @@ if ($null -eq $manager) { exit 1 }
 $culture = [System.Globalization.CultureInfo]::InvariantCulture
 function Clean($text) { ([string]$text) -replace '[\t\r\n]', ' ' }
 
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$script:artKey = ''
+$script:art = ''
+$script:artNumber = 0
+function Cover($media) {
+    $key = "$($media.Title)|$($media.Artist)|$($media.AlbumTitle)"
+    if ($key -ne $script:artKey) { $script:artKey = $key; $script:art = ''; $script:tries = 0 }
+    if ($script:art -ne '' -or $script:tries -ge 5 -or $null -eq $media.Thumbnail) { return $script:art }
+    $script:tries++
+    $stream = Await ($media.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    if ($null -eq $stream) { return '' }
+    $script:artNumber = ($script:artNumber + 1) % 4
+    $path = Join-Path $PSScriptRoot "cover-$($script:artNumber).img"
+    $source = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+    $file = [System.IO.File]::Create($path)
+    $source.CopyTo($file)
+    $file.Close()
+    $source.Close()
+    $script:art = $path
+    return $path
+}
+
 function Report {
     $session = $manager.GetCurrentSession()
     if ($null -eq $session) { [Console]::Out.WriteLine('N'); return }
@@ -156,7 +178,7 @@ function Report {
     if ($short -match '^[0-9A-Fa-f]{8,}$') { $short = 'Firefox' }
     if ($short -eq 'App' -or $short -eq '') { $short = ($app -split '[_!]')[0] -replace '^.*\.', '' }
     $fields = @('M', $status, $position.ToString($culture), $length.ToString($culture), $volume.ToString($culture),
-        (Clean $short), (Clean $media.Title), (Clean $media.Artist))
+        (Clean $short), (Clean $media.Title), (Clean $media.Artist), (Cover $media))
     [Console]::Out.WriteLine($fields -join "`t")
 }
 

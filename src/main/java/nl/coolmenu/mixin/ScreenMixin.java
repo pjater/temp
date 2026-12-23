@@ -57,9 +57,6 @@ public abstract class ScreenMixin {
 		CoolConfig cfg = CoolConfig.get();
 		boolean title = (Object) this instanceof TitleScreen;
 		if (!cfg.enabled || !cfg.overlay) {
-			if (title) {
-				CoolRender.drawTitleLogo(context, this.width);
-			}
 			return;
 		}
 		MinecraftClient client = MinecraftClient.getInstance();
@@ -83,9 +80,5 @@ public abstract class ScreenMixin {
 		}
 
 		CoolRender.drawParticles(context, this.width, this.height);
-
-		if (title) {
-			CoolRender.drawTitleLogo(context, this.width);
-		}
 	}
 }

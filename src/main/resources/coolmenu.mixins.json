@@ -6,18 +6,17 @@
     "ScreenMixin",
     "SpriteContentsAccessor",
     "PressableWidgetMixin",
-    "TitleScreenMixin",
     "SliderWidgetMixin",
     "HandledScreenAccessor",
     "HandledScreenMixin",
     "ContainerBackgroundMixin",
     "DrawContextMixin",
     "LevelLoadingScreenMixin",
-    "GameMenuScreenMixin",
     "MinecraftClientMixin",
     "ClickableWidgetMixin",
     "CreativeScreenMixin",
-    "TextRendererMixin"
+    "TextRendererMixin",
+    "OptionsScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -192,7 +192,10 @@ public final class CoolMusic {
 
 	/** Every client tick: silence in worlds, no overlap with vanilla music, next song at the end. */
 	public static void tick() {
-		if (!started) {
+		if (!CoolConfig.get().enabled && clip != null && clip.isRunning()) {
+			clip.stop();
+		}
+		if (!started || !CoolConfig.get().enabled) {
 			return;
 		}
 		MinecraftClient mc = MinecraftClient.getInstance();

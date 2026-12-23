@@ -363,6 +363,9 @@ public final class CoolUi {
 
 	private static Text styled(String s, int step, boolean bold) {
 		Identifier font = Identifier.of("coolmenu", (bold ? "semibold_" : "medium_") + step);
+		if (!CoolConfig.get().customFont) {
+			return Text.literal(s);
+		}
 		return Text.literal(s).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(font)));
 	}
 
@@ -370,7 +373,7 @@ public final class CoolUi {
 	public static float text(DrawContext c, TextRenderer tr, String s, float x, float y, int color, float scale, boolean bold, boolean shadow) {
 		int step = step(scale);
 		Text t = styled(s, step, bold);
-		float exact = step / (2f * px);
+		float exact = CoolConfig.get().customFont ? step / (2f * px) : scale;
 		float width = tr.getWidth(t) * exact;
 		int col = a(color);
 		// vanilla treats very low alpha as opaque, so skip nearly invisible text
@@ -389,7 +392,7 @@ public final class CoolUi {
 
 	public static float width(TextRenderer tr, String s, float scale, boolean bold) {
 		int step = step(scale);
-		return tr.getWidth(styled(s, step, bold)) * (step / (2f * px));
+		return tr.getWidth(styled(s, step, bold)) * (CoolConfig.get().customFont ? step / (2f * px) : scale);
 	}
 
 	// ------------------------------------------------------------------ icons (all centred on cx, cy)

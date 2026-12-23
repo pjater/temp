@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 public final class CoolMedia {
 	/** volume is 0..1, or -1 when unknown. */
 	public record Now(boolean playing, float basePosition, long at, float length, float volume, String app,
-			String title, String artist) {
+			String title, String artist, String art) {
 		public float position() {
 			float p = basePosition + (playing ? (System.currentTimeMillis() - at) / 1000f : 0f);
 			return length > 0f ? Math.min(length, p) : p;
@@ -67,7 +67,7 @@ public final class CoolMedia {
 		Now n = current;
 		if (n != null) {
 			current = new Now(!n.playing(), n.position(), System.currentTimeMillis(), n.length(), n.volume(), n.app(),
-				n.title(), n.artist());
+				n.title(), n.artist(), n.art());
 		}
 		send("toggle", "play-pause");
 	}
@@ -84,7 +84,7 @@ public final class CoolMedia {
 		Now n = current;
 		if (n != null) {
 			current = new Now(n.playing(), seconds, System.currentTimeMillis(), n.length(), n.volume(), n.app(),
-				n.title(), n.artist());
+				n.title(), n.artist(), n.art());
 		}
 		String s = String.format(Locale.ROOT, "%.2f", Math.max(0f, seconds));
 		send("seek " + s, "position", s);
@@ -96,7 +96,7 @@ public final class CoolMedia {
 		Now n = current;
 		if (n != null) {
 			current = new Now(n.playing(), n.position(), System.currentTimeMillis(), n.length(), v, n.app(), n.title(),
-				n.artist());
+				n.artist(), n.art());
 		}
 		// dragging the slider would otherwise start dozens of playerctl processes per second
 		if (linux && System.currentTimeMillis() - lastVolume < 80L && v > 0.001f) {
@@ -164,7 +164,7 @@ public final class CoolMedia {
 			reported = true;
 		} else if (f[0].equals("M") && f.length >= 8) {
 			current = new Now(f[1].equalsIgnoreCase("Playing"), number(f[2]), System.currentTimeMillis(), number(f[3]),
-				number(f[4]), f[5], f[6], f[7]);
+				number(f[4]), f[5], f[6], f[7], f.length > 8 ? f[8] : "");
 			reported = true;
 		}
 	}
@@ -197,7 +197,7 @@ public final class CoolMedia {
 	}
 
 	private static void runLinux() {
-		String format = "{{status}}\t{{position}}\t{{mpris:length}}\t{{volume}}\t{{playerName}}\t{{title}}\t{{artist}}";
+		String format = "{{status}}\t{{position}}\t{{mpris:length}}\t{{volume}}\t{{playerName}}\t{{title}}\t{{artist}}\t{{mpris:artUrl}}";
 		while (true) {
 			String out = playerctl("metadata", "--format", format);
 			if (out == null) {
@@ -208,7 +208,7 @@ public final class CoolMedia {
 			if (f.length >= 7 && (f[0].equals("Playing") || f[0].equals("Paused"))) {
 				String volume = f[3].isEmpty() ? "-1" : f[3];
 				current = new Now(f[0].equals("Playing"), number(f[1]) / 1_000_000f, System.currentTimeMillis(),
-					number(f[2]) / 1_000_000f, number(volume), f[4], f[5], f[6]);
+					number(f[2]) / 1_000_000f, number(volume), f[4], f[5], f[6], f.length > 7 ? f[7] : "");
 			} else {
 				current = null;
 			}

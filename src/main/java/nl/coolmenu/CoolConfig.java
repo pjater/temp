@@ -12,6 +12,7 @@ import java.nio.file.Path;
 /** CoolMenu settings, stored in config/coolmenu.json */
 public class CoolConfig {
 	public boolean enabled = true;
+	public boolean customFont = true;
 	public boolean packProofButtons = false;
 	public boolean buttonsInWorld = true;
 	public boolean themeIconButtons = true;

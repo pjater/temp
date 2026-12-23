@@ -131,6 +131,8 @@ public class CoolTitleScreen extends Screen {
 	@Override
 	protected void init() {
 		layout();
+		mouseDown = false; // the release went to the screen that was opened
+		drag = Drag.NONE;
 		this.username = this.client.getSession().getUsername();
 		CoolMedia.start();
 		CoolMusic.init();
@@ -388,6 +390,10 @@ public class CoolTitleScreen extends Screen {
 		}
 		if (input.isEscape() && menuOpen) {
 			menuOpen = false;
+			return true;
+		}
+		if (input.isEscape()) {
+			openOptions();
 			return true;
 		}
 		return super.keyPressed(input);
@@ -729,11 +735,11 @@ public class CoolTitleScreen extends Screen {
 			float f = CoolAnim.clamp01((navDrag - tabCenter[i]) / Math.max(1f, tabCenter[i + 1] - tabCenter[i]));
 			uw = tabWidth[i] + (tabWidth[i + 1] - tabWidth[i]) * f;
 			ux = navDrag - uw / 2f;
-			ulX = ux;
-			ulW = uw;
+			ulX = ease(ulX, ux, 30f);
+			ulW = ease(ulW, uw, 30f);
 		} else {
-			ulX = ease(ulX, ux, 18f);
-			ulW = ease(ulW, uw, 18f);
+			ulX = ease(ulX, ux, 12f);
+			ulW = ease(ulW, uw, 12f);
 		}
 		float held = fadeTo("cm.navheld", drag == Drag.NAV);
 		float uy = by + bh - 6f;
@@ -770,7 +776,24 @@ public class CoolTitleScreen extends Screen {
 
 		// window controls
 		float wx = pxl + pillW + 8f;
-		iconButton(c, "cm.full", wx, iy, 18f, this::toggleFullscreen, null, CoolUi::iconFullscreen, CoolUi.TEXT);
+		iconButton(c, "cm.full", wx, iy, 18f, this::toggleFullscreen, null, (d, cx, cy, col) -> {
+			// corners point outwards to go fullscreen, inwards to leave it
+			boolean full = this.client.getWindow().isFullscreen();
+			float corner = full ? 2f : 5f;
+			float arm = full ? 3f : -3f;
+			for (int sx = -1; sx <= 1; sx += 2) {
+				for (int sy = -1; sy <= 1; sy += 2) {
+					float px = cx + sx * corner;
+					float py = cy + sy * corner;
+					CoolUi.line(d, px, py, px + sx * arm, py, 1.3f, col);
+					CoolUi.line(d, px, py, px, py + sy * arm, 1.3f, col);
+				}
+			}
+		}, CoolUi.TEXT);
+		if (over(wx, iy, 18f, 18f)) {
+			String tip = this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
+			centered(c, tr, tip, wx + 9f, iy + 26f, CoolUi.TEXT, 0.8f, false);
+		}
 		iconButton(c, "cm.quit", wx + 21f, iy, 18f, () -> this.client.scheduleStop(), null, CoolUi::iconPower, CoolUi.RED);
 
 		// animated line under the bar
@@ -859,7 +882,9 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.rrect(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, CoolRender.lerp(accent, 0xFF000000, 0.55f));
 		CoolUi.rrectBorder(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, 1f, 0x30FFFFFF);
 		CoolUi.iconScale = 1f + 0.18f * th0;
-		CoolUi.iconNote(c, tx + 13f, ty + 13f, CoolUi.fade(0xFFFFFFFF, 0.85f));
+		if (!pc || !CoolCover.draw(c, now.art(), tx - g, ty - g, 26f + 2 * g)) {
+			CoolUi.iconNote(c, tx + 13f, ty + 13f, CoolUi.fade(0xFFFFFFFF, 0.85f));
+		}
 		CoolUi.iconScale = 1f;
 
 		float textX = x + 40f;
@@ -1010,7 +1035,8 @@ public class CoolTitleScreen extends Screen {
 		segX = sx + 2f;
 		segW = (sw - 4f) / 2f;
 		// no bounce: the pill glides, or follows the cursor while it is held
-		segPos = drag == Drag.SEGMENT && dragMoved ? segDrag : ease(segPos, multiplayer ? 1f : 0f, 16f);
+		boolean sliding = drag == Drag.SEGMENT && dragMoved;
+		segPos = ease(segPos, sliding ? segDrag : (multiplayer ? 1f : 0f), sliding ? 30f : 12f);
 		float held = fadeTo("cm.segheld", drag == Drag.SEGMENT);
 		float pillX = segX + segPos * segW;
 		CoolUi.rrect(c, pillX, sy + 2f, segW, sh - 4f, 6f, CoolUi.fade(accent, 0.38f + 0.17f * held));

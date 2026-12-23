@@ -1,6 +1,6 @@
 CoolMenu v1.5.0
 ============
-1. Upload the folders "src" and "tools" and the files "gradle.properties" and "README.txt" to your GitHub
+1. Upload the folders "src" and ".github" and the files "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
 
@@ -36,5 +36,3 @@ Tweaking: pixel positions of the book window, creative search box etc. are const
 "Posities in de vanilla-achtergronden" in CoolRender.java.
 
 Fonts: Poppins (SIL Open Font License, see assets/coolmenu/font/OFL-Poppins.txt).
-The build downloads the official Minecraft client jar to recolor the grey GUI textures
-(inventory, crafting, furnace...). Keep the resulting jar private; do not publish it.

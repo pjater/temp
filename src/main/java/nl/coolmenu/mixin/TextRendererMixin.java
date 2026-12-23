@@ -18,7 +18,7 @@ public abstract class TextRendererMixin {
 	@ModifyVariable(method = "getGlyphs", at = @At("HEAD"), argsOnly = true)
 	private StyleSpriteSource coolmenu$sharpFont(StyleSpriteSource source) {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc == null || mc.getWindow() == null || !CoolConfig.get().enabled || !StyleSpriteSource.DEFAULT.equals(source)) {
+		if (mc == null || mc.getWindow() == null || !CoolConfig.get().enabled || !CoolConfig.get().customFont || !StyleSpriteSource.DEFAULT.equals(source)) {
 			return source;
 		}
 		int step = Math.max(2, Math.min(24, (int) Math.round(mc.getWindow().getScaleFactor() * 2.0)));

@@ -4,7 +4,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -20,7 +19,7 @@ public class CoolSettingsScreen extends Screen {
 
 	private static Text label(String name, boolean on) {
 		return Text.literal(name + ": ")
-			.append(Text.literal(on ? "ON" : "OFF").formatted(on ? Formatting.BLUE : Formatting.RED));
+			.append(Text.literal(on ? "ON" : "OFF").withColor(on ? CoolConfig.get().accentColor() : 0xFF5555));
 	}
 
 	private int slotX() {
@@ -37,8 +36,8 @@ public class CoolSettingsScreen extends Screen {
 		index++;
 		this.addDrawableChild(ButtonWidget.builder(label(name, get.getAsBoolean()), b -> {
 			set.accept(!get.getAsBoolean());
-			b.setMessage(label(name, get.getAsBoolean()));
 			CoolConfig.save();
+			this.clearAndInit();
 		}).dimensions(x, y, 150, 20).build());
 	}
 
@@ -48,6 +47,7 @@ public class CoolSettingsScreen extends Screen {
 		CoolConfig c = CoolConfig.get();
 
 		toggle("CoolMenu", () -> c.enabled, v -> c.enabled = v);
+		toggle("Custom font", () -> c.customFont, v -> c.customFont = v);
 		toggle("Custom main menu", () -> c.customTitle, v -> c.customTitle = v);
 		toggle("Pack-proof buttons", () -> c.packProofButtons, v -> c.packProofButtons = v);
 		toggle("Pack-proof in-game", () -> c.buttonsInWorld, v -> c.buttonsInWorld = v);
@@ -65,8 +65,8 @@ public class CoolSettingsScreen extends Screen {
 		index++;
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Accent: " + CoolConfig.ACCENT_NAMES[c.accent]), b -> {
 			c.accent = (c.accent + 1) % CoolConfig.ACCENTS.length;
-			b.setMessage(Text.literal("Accent: " + CoolConfig.ACCENT_NAMES[c.accent]));
 			CoolConfig.save();
+			this.clearAndInit();
 		}).dimensions(ax, ay, 150, 20).build());
 
 		int dx = slotX();
@@ -79,15 +79,18 @@ public class CoolSettingsScreen extends Screen {
 		}).dimensions(dx, dy, 150, 20).build());
 
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> this.close())
-			.dimensions(this.width / 2 - 100, this.height - 30, 200, 20).build());
+			.dimensions(slotX(), slotY(), 150, 20).build());
 	}
 
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.renderBackground(context, mouseX, mouseY, delta);
+		if (!CoolConfig.get().enabled) {
+			return;
+		}
 		CoolRender.glassUnits();
 		float x = this.width / 2f - 166f;
-		CoolUi.glass(context, x, 14f, 332f, 44f + 8 * 22f, 12f);
+		CoolUi.glass(context, x, 14f, 332f, 44f + 9 * 22f, 12f);
 	}
 
 	@Override
