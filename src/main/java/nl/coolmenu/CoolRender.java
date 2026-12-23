@@ -158,8 +158,13 @@ public final class CoolRender {
 		if (tr.getWidth(msg) <= max) {
 			c.drawCenteredTextWithShadow(tr, msg, cx, ty, color);
 		} else {
-			String cut = tr.trimToWidth(msg.getString(), max - tr.getWidth("...")) + "...";
-			c.drawCenteredTextWithShadow(tr, Text.literal(cut), cx, ty, color);
+			// shrink long labels of other mods instead of cutting them off
+			float s = max / (float) tr.getWidth(msg);
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(cx, ty + 4f);
+			c.getMatrices().scale(s, s);
+			c.drawCenteredTextWithShadow(tr, msg, 0, -4, color);
+			c.getMatrices().popMatrix();
 		}
 	}
 
@@ -281,7 +286,14 @@ public final class CoolRender {
 		int border = w.active ? lerp(CoolUi.BORDER, scaleAlpha(accent, 0.95f), cur) : 0x16FFFFFF;
 		glassUnits();
 		CoolUi.alpha = intro;
+		c.getMatrices().pushMatrix();
+		if (w.getClass().getName().startsWith("gg.essential")) {
+			// Essential places its icon two screen pixels right and down of the middle
+			float nudge = 2f / CoolUi.px;
+			c.getMatrices().translate(nudge, nudge);
+		}
 		CoolUi.glass(c, x - g, y - g, wd + 2 * g, ht + 2 * g, Math.min(8f, ht / 2f), fill, border);
+		c.getMatrices().popMatrix();
 		CoolUi.alpha = 1f;
 	}
 

@@ -21,7 +21,7 @@ final class CoolPlayer {
 	private static final long WAVE_TIME = 2_400L;
 
 	/** Body rotation, changed by dragging the figure. */
-	float yaw = 0.35f;
+	float yaw = 0.2f;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
@@ -48,7 +48,8 @@ final class CoolPlayer {
 		float t = anim ? (now % 3_600_000L) / 1000f : 0f;
 		float k = anim ? 1f - (float) Math.exp(-dt * 7f) : 1f;
 		headYaw += (Math.max(-0.8f, Math.min(0.8f, lookX - yaw)) - headYaw) * k;
-		headPitch += (Math.max(-0.45f, Math.min(0.45f, lookY)) - headPitch) * k;
+		// the camera looks down at 32 degrees: with the cursor in the middle the head tilts up to meet it
+		headPitch += (Math.max(-0.85f, Math.min(0.1f, lookY - 0.52f)) - headPitch) * k;
 
 		float jump = 0f;
 		float cheer = 0f;

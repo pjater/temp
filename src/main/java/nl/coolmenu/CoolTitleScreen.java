@@ -258,7 +258,7 @@ public class CoolTitleScreen extends Screen {
 		try {
 			SkinTextures textures = skin.get();
 			player.draw(c, textures.body().texturePath(), textures.model() == PlayerSkinType.SLIM, px, py, unit,
-				(mx - px) / 220f, (my - headY) / 220f, dt);
+				(mx - vw / 2f) / (vw * 0.55f), (my - vh / 2f) / vh, dt);
 		} catch (Throwable t) {
 			skin = null; // never let a broken skin take the menu down
 		}
@@ -713,6 +713,10 @@ public class CoolTitleScreen extends Screen {
 			tabWidth[i] = tw[i];
 			// pressing anywhere on an item grabs the underline
 			float hv = area("cm.tab." + i, tx, by + 2f, cellW, bh - 4f, () -> {
+				if (tab != index) {
+					tab = index; // a click only selects; only the selected item can be picked up
+					return;
+				}
 				drag = Drag.NAV;
 				navPressed = index;
 				navDrag = tabCenter[index];
@@ -1046,6 +1050,10 @@ public class CoolTitleScreen extends Screen {
 			final boolean mp = i == 1;
 			float cellX = sx + 2f + i * segW;
 			area("cm.seg." + i, cellX, sy, segW, sh, () -> {
+				if (multiplayer != mp) {
+					multiplayer = mp;
+					return;
+				}
 				drag = Drag.SEGMENT;
 				segPressed = mp;
 				segDrag = segPos;

@@ -16,7 +16,9 @@
     "ClickableWidgetMixin",
     "CreativeScreenMixin",
     "TextRendererMixin",
-    "OptionsScreenMixin"
+    "OptionsScreenMixin",
+    "EssentialMenuButtonMixin",
+    "LoadingScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 0
