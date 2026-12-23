@@ -127,6 +127,42 @@ public final class CoolAnim {
 		return step(s, target, speed, now);
 	}
 
+	private static final class Spring {
+		float v;
+		float vel;
+		long t;
+	}
+
+	private static final Map<Object, Spring> SPRINGS = new WeakHashMap<>();
+	private static final Map<Object, Spring> NAMED = new HashMap<>();
+
+	/** Damped spring towards target: overshoots a little and settles, for a bouncy feel. */
+	public static float spring(Object key, float target) {
+		long now = System.nanoTime();
+		Map<Object, Spring> map = key instanceof String ? NAMED : SPRINGS;
+		Spring s = map.get(key);
+		if (s == null || !enabled()) {
+			s = new Spring();
+			s.v = target;
+			s.t = now;
+			map.put(key, s);
+			return target;
+		}
+		float left = Math.min(0.05f, (now - s.t) / 1_000_000_000f);
+		s.t = now;
+		while (left > 0f) {
+			float step = Math.min(left, 0.004f);
+			s.vel += ((target - s.v) * 420f - s.vel * 22f) * step;
+			s.v += s.vel * step;
+			left -= step;
+		}
+		if (Math.abs(target - s.v) < 0.002f && Math.abs(s.vel) < 0.03f) {
+			s.v = target;
+			s.vel = 0f;
+		}
+		return s.v;
+	}
+
 	/** Groeit van 0 naar 1; begint opnieuw zodra het onderdeel even niet getekend is (bv. hover-tegel). */
 	public static float appear(long key, float speed) {
 		long now = System.nanoTime();

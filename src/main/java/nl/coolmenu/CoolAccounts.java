@@ -49,13 +49,14 @@ public final class CoolAccounts {
 	}
 
 	public static final class Data {
-		/** Application (client) ID of your own Azure app, approved for the Minecraft API. */
-		public String clientId = "";
 		public List<Account> accounts = new ArrayList<>();
 	}
 
-	private static final String MS = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
-	private static final String SCOPE = "XboxLive.signin offline_access";
+	private static final String DEVICE_URL = "https://login.live.com/oauth20_connect.srf";
+	private static final String TOKEN_URL = "https://login.live.com/oauth20_token.srf";
+	/** The public client id of the official Minecraft launcher, so no own app registration is needed. */
+	private static final String CLIENT_ID = "00000000402b5328";
+	private static final String SCOPE = "service::user.auth.xboxlive.com::MBI_SSL";
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 	private static Data data;
@@ -132,7 +133,7 @@ public final class CoolAccounts {
 	/** Signs in with a saved account on a background thread and switches to it. */
 	public static void switchTo(Account account, BiConsumer<String, Boolean> status) {
 		background(status, () -> {
-			JsonObject token = form(MS + "token", Map.of("client_id", data().clientId,
+			JsonObject token = form(TOKEN_URL, Map.of("client_id", CLIENT_ID,
 				"grant_type", "refresh_token", "refresh_token", account.refreshToken, "scope", SCOPE));
 			if (!token.has("access_token")) {
 				throw new IOException("Sign-in expired, remove this account and add it again");
@@ -145,10 +146,10 @@ public final class CoolAccounts {
 	public static void addAccount(BiConsumer<String, String> code, BooleanSupplier cancelled,
 			BiConsumer<String, Boolean> status) {
 		background(status, () -> {
-			String clientId = data().clientId;
-			JsonObject device = form(MS + "devicecode", Map.of("client_id", clientId, "scope", SCOPE));
+			JsonObject device = form(DEVICE_URL, Map.of("client_id", CLIENT_ID, "scope", SCOPE,
+				"response_type", "device_code"));
 			if (!device.has("device_code")) {
-				throw new IOException("Microsoft rejected the client ID");
+				throw new IOException("Microsoft did not give a sign-in code");
 			}
 			code.accept(device.get("user_code").getAsString(), device.get("verification_uri").getAsString());
 			long end = System.currentTimeMillis() + device.get("expires_in").getAsLong() * 1000L;
@@ -158,7 +159,7 @@ public final class CoolAccounts {
 				if (cancelled.getAsBoolean()) {
 					return;
 				}
-				JsonObject token = form(MS + "token", Map.of("client_id", clientId,
+				JsonObject token = form(TOKEN_URL, Map.of("client_id", CLIENT_ID,
 					"grant_type", "urn:ietf:params:oauth:grant-type:device_code",
 					"device_code", device.get("device_code").getAsString()));
 				if (token.has("access_token")) {
@@ -182,7 +183,7 @@ public final class CoolAccounts {
 		JsonObject p = new JsonObject();
 		p.addProperty("AuthMethod", "RPS");
 		p.addProperty("SiteName", "user.auth.xboxlive.com");
-		p.addProperty("RpsTicket", "d=" + msToken.get("access_token").getAsString());
+		p.addProperty("RpsTicket", "t=" + msToken.get("access_token").getAsString());
 		JsonObject xbl = json("https://user.auth.xboxlive.com/user/authenticate",
 			xboxBody(p, "http://auth.xboxlive.com"));
 
@@ -204,7 +205,7 @@ public final class CoolAccounts {
 		login.addProperty("identityToken", "XBL3.0 x=" + hash + ";" + xsts.get("Token").getAsString());
 		JsonObject mcToken = json("https://api.minecraftservices.com/authentication/login_with_xbox", login);
 		if (!mcToken.has("access_token")) {
-			throw new IOException("Minecraft refused the login: is your client ID approved?");
+			throw new IOException("Minecraft refused the login, try again later");
 		}
 		String access = mcToken.get("access_token").getAsString();
 		JsonObject profile = send(HttpRequest.newBuilder(URI.create("https://api.minecraftservices.com/minecraft/profile"))

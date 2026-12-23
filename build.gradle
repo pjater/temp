@@ -10,12 +10,15 @@ base {
 }
 
 repositories {
+	mavenCentral()
 }
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	// mp3 decoder for the menu music player, packed inside the mod jar
+	include(implementation("javazoom:jlayer:1.0.1"))
 }
 
 processResources {

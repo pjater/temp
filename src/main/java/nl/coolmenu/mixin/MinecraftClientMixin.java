@@ -5,6 +5,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import nl.coolmenu.CoolAnim;
 import nl.coolmenu.CoolConfig;
+import nl.coolmenu.CoolMusic;
 import nl.coolmenu.CoolTitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -37,5 +38,10 @@ public abstract class MinecraftClientMixin {
 	@Inject(method = "setScreen(Lnet/minecraft/client/gui/screen/Screen;)V", at = @At("HEAD"), require = 0)
 	private void coolmenu$screenChanged(Screen screen, CallbackInfo ci) {
 		CoolAnim.screenOpened();
+	}
+
+	@Inject(method = "tick()V", at = @At("TAIL"), require = 0)
+	private void coolmenu$music(CallbackInfo ci) {
+		CoolMusic.tick();
 	}
 }

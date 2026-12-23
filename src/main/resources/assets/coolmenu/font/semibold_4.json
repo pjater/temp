@@ -1,1 +1,1 @@
-{"providers": [{"type": "ttf", "file": "coolmenu:poppins-semibold.ttf", "shift": [0, 0], "size": 9.5, "oversample": 2.0}, {"type": "reference", "id": "minecraft:include/unifont"}]}
+{"providers": [{"type": "ttf", "file": "coolmenu:poppins-semibold.ttf", "shift": [0, 0], "size": 9.5, "oversample": 2.0}, {"type": "reference", "id": "minecraft:include/space"}, {"type": "reference", "id": "minecraft:include/default"}, {"type": "reference", "id": "minecraft:include/unifont"}]}

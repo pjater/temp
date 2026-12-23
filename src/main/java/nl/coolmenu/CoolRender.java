@@ -278,7 +278,8 @@ public final class CoolRender {
 		if (w.active) {
 			glow(c, x, y, wd, ht, 6, accent, cur * intro);
 		}
-		int in = Math.round(press);
+		// bouncy: grows with a little overshoot on hover, squeezes while pressed
+		int in = -Math.round(CoolAnim.spring(w, down ? -0.7f : (hot ? 1f : 0f)) * 1.5f);
 		roundedRect(c, x + in, y + in, x + wd - in, y + ht - in, 6, scaleAlpha(border, intro));
 		roundedRect(c, x + 1 + in, y + 1 + in, x + wd - 1 - in, y + ht - 1 - in, 5, scaleAlpha(fill, intro));
 	}

@@ -463,6 +463,14 @@ public final class CoolUi {
 		icon(c, "play", cx, cy, 10f, color);
 	}
 
+	public static void iconWorld(DrawContext c, float cx, float cy, float size) {
+		icon(c, "world", cx, cy, size, 0xFFFFFFFF);
+	}
+
+	public static void iconSkip(DrawContext c, float cx, float cy, boolean back, int color) {
+		icon(c, back ? "prev" : "next", cx, cy, 9f, color);
+	}
+
 	public static void iconGlobe(DrawContext c, float cx, float cy, float r, int color) {
 		icon(c, "globe", cx, cy, 2.4f * r, color);
 	}

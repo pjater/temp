@@ -16,7 +16,10 @@
     "GameMenuScreenMixin",
     "MinecraftClientMixin",
     "ClickableWidgetMixin",
-    "CreativeScreenMixin"
+    "CreativeScreenMixin",
+    "TextRendererMixin"
   ],
-  "injectors": { "defaultRequire": 0 }
+  "injectors": {
+    "defaultRequire": 0
+  }
 }
