@@ -16,7 +16,9 @@ public final class CoolWorld {
 	/** Block materials; CoolScene fills the 16x16 textures from the real block models. */
 	public static final int SNOW = 0, STONE = 1, COBBLE = 2, BRICK = 3, PLANKS = 4, DARK = 5, LOG = 6, LOG_TOP = 7,
 		LEAVES = 8, WINDOW = 9, ICE = 10, GLOW = 11, HAY = 12, BRICKS = 13, PUMPKIN = 14, PUMPKIN_TOP = 15,
-		WOOL = 16, OAK = 17, MATERIALS = 18;
+		WOOL = 16, OAK = 17, DOOR = 18, DOOR_TOP = 19, LANTERN = 20, MATERIALS = 21;
+	/** Roof stairs: STAIRS + rising side (0 +x, 1 -x, 2 +z, 3 -z), + 4 for snowy ones. */
+	private static final int STAIRS = 32;
 
 	/** Kinds of animated effects that the screen draws on top of the picture. */
 	public static final int SMOKE = 0, FIRE = 1, LAMP = 2;
@@ -229,8 +231,8 @@ public final class CoolWorld {
 			set(x, y0 + 1, z1, WINDOW);
 		}
 		int door = x0 + sx / 2;
-		set(door, y0, z1, DARK);
-		set(door, y0 + 1, z1, DARK);
+		set(door, y0, z1, DOOR);
+		set(door, y0 + 1, z1, DOOR_TOP);
 		lights.add(new float[] {x0 - 0.8f, y0 + 1.6f, (z0 + z1 + 1) / 2f, 4.5f, 0.75f});
 		lights.add(new float[] {(x0 + x1 + 1) / 2f, y0 + 1.6f, z1 + 1.8f, 4.5f, 0.75f});
 		// gable roof with an overhang, snow on top
@@ -248,7 +250,8 @@ public final class CoolWorld {
 					}
 					int x = alongX ? x0 + i : x0 + j, z = alongX ? z0 + j : z0 + i;
 					if (edge) {
-						set(x, y, z, step >= (span - 1) / 2 - 1 ? SNOW : DARK);
+						int side = j == lo ? (alongX ? 2 : 0) : (alongX ? 3 : 1);
+						set(x, y, z, STAIRS + side + (step >= (span - 1) / 2 - 1 ? 4 : 0));
 					} else {
 						set(x, y, z, material);
 					}
@@ -302,9 +305,9 @@ public final class CoolWorld {
 	private void lampPost(float a, float d) {
 		float x = worldX(a, d), z = worldZ(a, d);
 		float g = GROUND;
-		box(x - 0.14f, g, z - 0.14f, x + 0.14f, g + 2.1f, z + 0.14f, DARK);
-		box(x - 0.26f, g + 2.1f, z - 0.26f, x + 0.26f, g + 2.6f, z + 0.26f, GLOW);
-		box(x - 0.34f, g + 2.6f, z - 0.34f, x + 0.34f, g + 2.75f, z + 0.34f, DARK);
+		box(x - 0.125f, g, z - 0.125f, x + 0.125f, g + 2f, z + 0.125f, PLANKS); // fence post
+		box(x - 0.1875f, g + 2f, z - 0.1875f, x + 0.1875f, g + 2.4375f, z + 0.1875f, LANTERN);
+		box(x - 0.125f, g + 2.4375f, z - 0.125f, x + 0.125f, g + 2.5625f, z + 0.125f, LANTERN);
 		lights.add(new float[] {x, g + 2.4f, z, 6f, 1f});
 		effects.add(new float[] {LAMP, x, g + 2.35f, z, 1.5f});
 	}
@@ -383,7 +386,7 @@ public final class CoolWorld {
 				}
 			}
 		}
-		set(x, g + height + 2, z, SNOW);
+		box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW); // snow layer
 	}
 
 	// ================================================================== painting
@@ -429,25 +432,35 @@ public final class CoolWorld {
 					if (sy < -margin || sy > ih + margin) {
 						continue;
 					}
-					if (get(x, y + 1, z) < 0) {
+					if (m >= STAIRS) {
+						continue; // drawn as boxes below
+					}
+					if (open(x, y + 1, z)) {
 						face(m == LOG ? LOG_TOP : (m == PUMPKIN ? PUMPKIN_TOP : m), x, y + 1, z, 1, 0, 0, 0, 0, 1,
-							0, 1, 0, x, y, z);
+							0, 1, 0, x, y, z, FULL);
 					}
-					if (get(x - 1, y, z) < 0) {
-						face(m, x, y + 1, z, 0, 0, 1, 0, -1, 0, -1, 0, 0, x, y, z);
+					if (open(x - 1, y, z)) {
+						face(m, x, y + 1, z, 0, 0, 1, 0, -1, 0, -1, 0, 0, x, y, z, FULL);
 					}
-					if (get(x, y, z + 1) < 0) {
-						face(m, x, y + 1, z + 1, 1, 0, 0, 0, -1, 0, 0, 0, 1, x, y, z);
+					if (open(x, y, z + 1)) {
+						face(m, x, y + 1, z + 1, 1, 0, 0, 0, -1, 0, 0, 0, 1, x, y, z, FULL);
 					}
 				}
 			}
 		}
+		stairs();
 		for (float[] b : boxes) {
 			int m = (int) b[6];
 			float dx = b[3] - b[0], dy = b[4] - b[1], dz = b[5] - b[2];
-			face(m, b[0], b[4], b[2], dx, 0, 0, 0, 0, dz, 0, 1, 0, Integer.MIN_VALUE, 0, 0);
-			face(m, b[0], b[4], b[2], 0, 0, dz, 0, -dy, 0, -1, 0, 0, Integer.MIN_VALUE, 0, 0);
-			face(m, b[0], b[4], b[5], dx, 0, 0, 0, -dy, 0, 0, 0, 1, Integer.MIN_VALUE, 0, 0);
+			float u = frac(b[0]), w = frac(b[2]), t = (float) Math.ceil(b[4]) - b[4];
+			float[] top = {u, w, dx, dz}, west = {w, t, dz, dy}, south = {u, t, dx, dy};
+			if (m == LANTERN) { // the lantern texture is a sheet, not a full tile
+				top = new float[] {0, 9 / 16f, 6 / 16f, 6 / 16f};
+				west = south = new float[] {0, 2 / 16f, 6 / 16f, 7 / 16f};
+			}
+			face(m, b[0], b[4], b[2], dx, 0, 0, 0, 0, dz, 0, 1, 0, Integer.MIN_VALUE, 0, 0, top);
+			face(m, b[0], b[4], b[2], 0, 0, dz, 0, -dy, 0, -1, 0, 0, Integer.MIN_VALUE, 0, 0, west);
+			face(m, b[0], b[4], b[5], dx, 0, 0, 0, -dy, 0, 0, 0, 1, Integer.MIN_VALUE, 0, 0, south);
 		}
 
 		int[] out = downsample(ss, width, height);
@@ -464,6 +477,35 @@ public final class CoolWorld {
 		float px = originX / ss;
 		float py = projY(W / 2f, GROUND, W / 2f) / ss;
 		return new Picture(out, width, height, px, py, s, list);
+	}
+
+	private static final float[] FULL = {0, 0, 1, 1};
+
+	private static float frac(float f) {
+		return f - (float) Math.floor(f);
+	}
+
+	private boolean open(int x, int y, int z) {
+		int m = get(x, y, z);
+		return m < 0 || m >= STAIRS;
+	}
+
+	/** Turns every roof block into a real stair shape: a bottom slab plus a half step. */
+	private void stairs() {
+		for (int x = 0; x < W; x++) {
+			for (int z = 0; z < W; z++) {
+				for (int y = 0; y < H; y++) {
+					int m = get(x, y, z) - STAIRS;
+					if (m < 0) {
+						continue;
+					}
+					int side = m & 3, mat = m >= 4 ? SNOW : DARK;
+					box(x, y, z, x + 1, y + 0.5f, z + 1, mat);
+					box(x + (side == 0 ? 0.5f : 0), y + 0.5f, z + (side == 2 ? 0.5f : 0),
+						x + (side == 1 ? 0.5f : 1), y + 1, z + (side == 3 ? 0.5f : 1), mat);
+				}
+			}
+		}
 	}
 
 	private boolean blocked(float x, float y, float z) {
@@ -506,7 +548,7 @@ public final class CoolWorld {
 
 	/** One rectangle: the texture is mapped onto origin P with edges U and V, normal N. */
 	private void face(int material, float ox, float oy, float oz, float ux, float uy, float uz,
-			float vx, float vy, float vz, int nx, int ny, int nz, int bx, int by, int bz) {
+			float vx, float vy, float vz, int nx, int ny, int nz, int bx, int by, int bz, float[] uv) {
 		float x0 = projX(ox, oz), y0 = projY(ox, oy, oz);
 		float ax = projX(ox + ux, oz + uz) - x0, ay = projY(ox + ux, oy + uy, oz + uz) - y0;
 		float cx = projX(ox + vx, oz + vz) - x0, cy = projY(ox + vx, oy + vy, oz + vz) - y0;
@@ -563,9 +605,6 @@ public final class CoolWorld {
 		float dv = depthOf(ox + vx, oy + vy, oz + vz) - d0;
 		float fog = Math.max(0f, Math.min(0.62f, (-viewD(ox, oz) - 8f) / 34f));
 		int[] tex = textures[material];
-		float tileU = Math.max(0.2f, Math.min(1f, (float) Math.sqrt(ux * ux + uy * uy + uz * uz)));
-		float tileV = Math.max(0.2f, Math.min(1f, (float) Math.sqrt(vx * vx + vy * vy + vz * vz)));
-
 		for (int y = minY; y < maxY; y++) {
 			float dy = y + 0.5f - y0;
 			for (int x = minX; x < maxX; x++) {
@@ -580,8 +619,11 @@ public final class CoolWorld {
 				if (z <= depth[at]) {
 					continue;
 				}
+				int t = sample(tex, uv[0] + u * uv[2], uv[1] + v * uv[3]);
+				if ((t >>> 24) < 26) {
+					continue; // see-through pixel of the texture
+				}
 				depth[at] = z;
-				int t = sample(tex, u * tileU, v * tileV);
 				float r = (t >> 16) & 255, g = (t >> 8) & 255, b = t & 255;
 				if (emissive) {
 					r *= 1.25f;
@@ -612,20 +654,10 @@ public final class CoolWorld {
 		return a + (b - a) * v;
 	}
 
-	/** Smooth texture lookup, so blocks do not look like big square pixels. */
+	/** Nearest pixel, exactly like the game draws its blocks. */
 	private static int sample(int[] tex, float u, float v) {
-		float x = Math.max(0f, Math.min(14.999f, u * 16f - 0.5f));
-		float y = Math.max(0f, Math.min(14.999f, v * 16f - 0.5f));
-		int ix = (int) x, iy = (int) y;
-		float fx = x - ix, fy = y - iy;
-		int a = tex[iy * 16 + ix], b = tex[iy * 16 + ix + 1], c = tex[iy * 16 + 16 + ix], d = tex[iy * 16 + 17 + ix];
-		int out = 0;
-		for (int shift = 0; shift <= 16; shift += 8) {
-			float top = ((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * fx;
-			float low = ((c >> shift) & 255) + (((d >> shift) & 255) - ((c >> shift) & 255)) * fx;
-			out |= (int) (top + (low - top) * fy) << shift;
-		}
-		return out;
+		int x = Math.max(0, Math.min(15, (int) (u * 16f))), y = Math.max(0, Math.min(15, (int) (v * 16f)));
+		return tex[y * 16 + x];
 	}
 
 	private int[] downsample(int ss, int width, int height) {
@@ -648,7 +680,7 @@ public final class CoolWorld {
 
 	/** Miniature-photo look: sharp around the player, softer towards the top and bottom. */
 	private static void tiltShift(int[] p, int w, int h) {
-		int max = Math.max(1, h / 240);
+		int max = Math.max(1, h / 480);
 		int[] copy = p.clone();
 		for (int pass = 0; pass < 2; pass++) {
 			for (int y = 0; y < h; y++) {

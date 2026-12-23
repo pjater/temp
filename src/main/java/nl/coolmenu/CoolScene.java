@@ -2,6 +2,7 @@ package nl.coolmenu;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
@@ -62,7 +63,7 @@ public final class CoolScene {
 		return null;
 	}
 
-	/** One 16x16 texture, calmed down towards its average colour so the miniature looks less noisy. */
+	/** One 16x16 texture, pixel for pixel as the game (or the active resource pack) has it. */
 	private static int[] texture(BlockState state, Direction side, int tint) {
 		int[] out = new int[256];
 		Sprite s = sprite(state, side);
@@ -72,39 +73,38 @@ public final class CoolScene {
 		}
 		NativeImage img = ((SpriteContentsAccessor) (Object) s.getContents()).coolmenu$getImage();
 		int size = img.getWidth(); // the first frame of animated textures is size x size
-		long r = 0, g = 0, b = 0;
-		int n = 0;
-		for (int y = 0; y < 16; y++) {
-			for (int x = 0; x < 16; x++) {
-				int t = img.getColorArgb(x * size / 16, y * size / 16);
-				out[y * 16 + x] = t;
-				if ((t >>> 24) >= 26) {
-					r += (t >> 16) & 255;
-					g += (t >> 8) & 255;
-					b += t & 255;
-					n++;
-				}
-			}
-		}
-		n = Math.max(1, n);
-		int ar = (int) (r / n), ag = (int) (g / n), ab = (int) (b / n);
 		for (int i = 0; i < 256; i++) {
-			int t = out[i];
-			boolean hole = (t >>> 24) < 26;
-			int cr = hole ? ar * 6 / 10 : (((t >> 16) & 255) * 6 + ar * 4) / 10;
-			int cg = hole ? ag * 6 / 10 : (((t >> 8) & 255) * 6 + ag * 4) / 10;
-			int cb = hole ? ab * 6 / 10 : ((t & 255) * 6 + ab * 4) / 10;
-			cr = Math.min(255, cr * ((tint >> 16) & 255) / 255);
-			cg = Math.min(255, cg * ((tint >> 8) & 255) / 255);
-			cb = Math.min(255, cb * (tint & 255) / 255);
-			out[i] = 0xFF000000 | (cr << 16) | (cg << 8) | cb;
+			int t = img.getColorArgb((i % 16) * size / 16, (i / 16) * size / 16);
+			int r = ((t >> 16) & 255) * ((tint >> 16) & 255) / 255;
+			int g = ((t >> 8) & 255) * ((tint >> 8) & 255) / 255;
+			int b = (t & 255) * (tint & 255) / 255;
+			out[i] = (t & 0xFF000000) | (r << 16) | (g << 8) | b;
 		}
 		return out;
 	}
 
+	/** Leaves look like "fast graphics": the holes are dark instead of see-through. */
+	private static int[] solid(int[] t) {
+		for (int i = 0; i < t.length; i++) {
+			if ((t[i] >>> 24) < 26) {
+				t[i] = 0xFF17261A;
+			}
+		}
+		return t;
+	}
+
+	/** A lit window: glass panes in front of glowstone. */
+	private static int[] window(int[] light, int[] glass) {
+		for (int i = 0; i < 256; i++) {
+			if ((glass[i] >>> 24) >= 26) {
+				light[i] = glass[i];
+			}
+		}
+		return light;
+	}
+
 	private static int[][] textures() {
 		int[][] t = new int[CoolWorld.MATERIALS][];
-		BlockState lamp = Blocks.REDSTONE_LAMP.getDefaultState().with(Properties.LIT, true);
 		t[CoolWorld.SNOW] = texture(Blocks.SNOW_BLOCK.getDefaultState(), Direction.UP, 0xFFFFFF);
 		t[CoolWorld.STONE] = texture(Blocks.STONE.getDefaultState(), Direction.UP, 0xFFFFFF);
 		t[CoolWorld.COBBLE] = texture(Blocks.COBBLESTONE.getDefaultState(), Direction.UP, 0xFFFFFF);
@@ -114,8 +114,13 @@ public final class CoolScene {
 		t[CoolWorld.LOG] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.NORTH, 0xFFFFFF);
 		t[CoolWorld.LOG_TOP] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.UP, 0xFFFFFF);
 		// vanilla spruce foliage colour (0x619961), a little brighter
-		t[CoolWorld.LEAVES] = texture(Blocks.SPRUCE_LEAVES.getDefaultState(), Direction.UP, 0x88D688);
-		t[CoolWorld.WINDOW] = texture(lamp, Direction.NORTH, 0xFFFFFF);
+		t[CoolWorld.LEAVES] = solid(texture(Blocks.SPRUCE_LEAVES.getDefaultState(), Direction.UP, 0x619961));
+		t[CoolWorld.WINDOW] = window(texture(Blocks.GLOWSTONE.getDefaultState(), Direction.NORTH, 0xFFFFFF),
+			texture(Blocks.GLASS.getDefaultState(), Direction.NORTH, 0xFFFFFF));
+		BlockState door = Blocks.SPRUCE_DOOR.getDefaultState();
+		t[CoolWorld.DOOR] = texture(door, Direction.DOWN, 0xFFFFFF);
+		t[CoolWorld.DOOR_TOP] = texture(door.with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), Direction.UP, 0xFFFFFF);
+		t[CoolWorld.LANTERN] = texture(Blocks.LANTERN.getDefaultState(), Direction.DOWN, 0xFFFFFF);
 		t[CoolWorld.ICE] = texture(Blocks.PACKED_ICE.getDefaultState(), Direction.UP, 0xFFFFFF);
 		t[CoolWorld.GLOW] = texture(Blocks.GLOWSTONE.getDefaultState(), Direction.NORTH, 0xFFFFFF);
 		t[CoolWorld.HAY] = texture(Blocks.HAY_BLOCK.getDefaultState(), Direction.NORTH, 0xFFFFFF);
