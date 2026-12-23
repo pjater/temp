@@ -1,0 +1,1113 @@
+package nl.coolmenu;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.CyclingButtonWidget;
+import net.minecraft.client.gui.widget.TextIconButtonWidget;
+import net.minecraft.client.gui.widget.TexturedButtonWidget;
+import net.minecraft.screen.AbstractFurnaceScreenHandler;
+import net.minecraft.screen.AnvilScreenHandler;
+import net.minecraft.screen.CraftingScreenHandler;
+import net.minecraft.screen.EnchantmentScreenHandler;
+import net.minecraft.screen.GrindstoneScreenHandler;
+import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.SmithingScreenHandler;
+import net.minecraft.screen.slot.Slot;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import nl.coolmenu.mixin.HandledScreenAccessor;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Zelf getekende UI-onderdelen (geen texturen, dus texture packs kunnen dit niet overschrijven). */
+public final class CoolRender {
+	/** Wordt true zodra een eigen kist-paneel is getekend; dan krijgen labels een lichte kleur. */
+	public static boolean panelDrawn = false;
+
+	private static Boolean recolored;
+
+	private CoolRender() {
+	}
+
+	/** True when the build recolored the vanilla GUI textures (marker file in the mod). */
+	public static boolean isRecolored() {
+		if (recolored == null) {
+			try {
+				recolored = MinecraftClient.getInstance().getResourceManager()
+					.getResource(Identifier.of("coolmenu", "recolored.txt")).isPresent();
+			} catch (Exception e) {
+				recolored = false;
+			}
+		}
+		return recolored;
+	}
+
+	private static int scaleAlpha(int color, double f) {
+		int a = (int) Math.round(((color >> 24) & 0xFF) * f);
+		return (a << 24) | (color & 0xFFFFFF);
+	}
+
+	/** Corner coverage masks (0-255) per radius in real screen pixels. */
+	private static final Map<Integer, int[][]> CORNERS = new HashMap<>();
+
+	private static int[][] cornerMask(int r) {
+		return CORNERS.computeIfAbsent(r, rr -> {
+			int[][] m = new int[rr][rr];
+			final int n = 6; // 6x6 samples per pixel
+			for (int i = 0; i < rr; i++) {
+				for (int j = 0; j < rr; j++) {
+					int hit = 0;
+					for (int sy = 0; sy < n; sy++) {
+						for (int sx = 0; sx < n; sx++) {
+							double px = j + (sx + 0.5) / n - rr;
+							double py = i + (sy + 0.5) / n - rr;
+							if (px * px + py * py <= (double) rr * rr) {
+								hit++;
+							}
+						}
+					}
+					m[i][j] = Math.round(255f * hit / (n * n));
+				}
+			}
+			return m;
+		});
+	}
+
+	/** Rounded rectangle in real screen pixels (anti-aliased, independent of the GUI scale). */
+	private static void roundedRectPx(DrawContext c, int x1, int y1, int x2, int y2, int r, int color) {
+		int w = x2 - x1;
+		int h = y2 - y1;
+		r = Math.min(r, Math.min(w, h) / 2);
+		if (r <= 0) {
+			c.fill(x1, y1, x2, y2, color);
+			return;
+		}
+		int[][] m = cornerMask(r);
+		int a0 = (color >>> 24) & 0xFF;
+		for (int i = 0; i < r; i++) {
+			int[] row = m[i];
+			int full = r;
+			for (int j = 0; j < r; j++) {
+				if (row[j] >= 255) {
+					full = j;
+					break;
+				}
+			}
+			for (int j = 0; j < full; j++) {
+				int cov = row[j];
+				if (cov <= 4) {
+					continue;
+				}
+				int col = (Math.round(a0 * cov / 255f) << 24) | (color & 0xFFFFFF);
+				c.fill(x1 + j, y1 + i, x1 + j + 1, y1 + i + 1, col);
+				c.fill(x2 - j - 1, y1 + i, x2 - j, y1 + i + 1, col);
+				c.fill(x1 + j, y2 - i - 1, x1 + j + 1, y2 - i, col);
+				c.fill(x2 - j - 1, y2 - i - 1, x2 - j, y2 - i, col);
+			}
+			c.fill(x1 + full, y1 + i, x2 - full, y1 + i + 1, color);
+			c.fill(x1 + full, y2 - i - 1, x2 - full, y2 - i, color);
+		}
+		c.fill(x1, y1 + r, x2, y2 - r, color);
+	}
+
+	/**
+	 * Smooth rounded rectangle. Coordinates are GUI units; drawing happens in real screen
+	 * pixels so the corners stay sharp and smooth at every GUI scale.
+	 */
+	public static void roundedRect(DrawContext c, int x1, int y1, int x2, int y2, int r, int color) {
+		int s = Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
+		if (s == 1) {
+			roundedRectPx(c, x1, y1, x2, y2, r, color);
+			return;
+		}
+		c.getMatrices().pushMatrix();
+		c.getMatrices().scale(1.0f / s, 1.0f / s);
+		roundedRectPx(c, x1 * s, y1 * s, x2 * s, y2 * s, r * s, color);
+		c.getMatrices().popMatrix();
+	}
+
+	/** Alleen gewone tekstknoppen worden herschilderd; icoonknoppen blijven heel. */
+	public static boolean shouldTheme(ClickableWidget w) {
+		if (w instanceof TexturedButtonWidget) {
+			return false;
+		}
+		if (!(w instanceof ButtonWidget) && !(w instanceof CyclingButtonWidget)) {
+			return false;
+		}
+		if (w.getWidth() <= 24) {
+			return false;
+		}
+		return !w.getMessage().getString().isEmpty();
+	}
+
+	/** Tekst netjes in het midden; te lange tekst wordt ingekort met "...". */
+	private static void drawLabel(DrawContext c, ClickableWidget w, int color) {
+		TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+		int cx = w.getX() + w.getWidth() / 2;
+		int ty = w.getY() + (w.getHeight() - 8) / 2;
+		Text msg = w.getMessage();
+		int max = w.getWidth() - 10;
+		if (tr.getWidth(msg) <= max) {
+			c.drawCenteredTextWithShadow(tr, msg, cx, ty, color);
+		} else {
+			String cut = tr.trimToWidth(msg.getString(), max - tr.getWidth("...")) + "...";
+			c.drawCenteredTextWithShadow(tr, Text.literal(cut), cx, ty, color);
+		}
+	}
+
+	public static int lerp(int a, int b, float t) {
+		int out = 0;
+		for (int shift = 24; shift >= 0; shift -= 8) {
+			int ca = (a >> shift) & 0xFF;
+			int cb = (b >> shift) & 0xFF;
+			int cc = Math.round(ca + (cb - ca) * t);
+			out |= (cc & 0xFF) << shift;
+		}
+		return out;
+	}
+
+	/** Hover-tween van een widget (tijdgebaseerd, 0..1). */
+	private static float anim(ClickableWidget w, boolean hot) {
+		return CoolAnim.approach(w, 0, hot ? 1f : 0f, 16f);
+	}
+
+	private static int mouseX() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (int) (mc.mouse.getX() * mc.getWindow().getScaledWidth() / (double) mc.getWindow().getWidth());
+	}
+
+	private static int mouseY() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (int) (mc.mouse.getY() * mc.getWindow().getScaledHeight() / (double) mc.getWindow().getHeight());
+	}
+
+	private static boolean mouseIn(int x, int y, int w, int h) {
+		int mx = mouseX();
+		int my = mouseY();
+		return mx >= x && mx < x + w && my >= y && my < y + h;
+	}
+
+	private static boolean mouseDown() {
+		try {
+			long handle = MinecraftClient.getInstance().getWindow().getHandle();
+			return GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	private static long key(int x, int y, int salt) {
+		return CoolAnim.key(x, y, salt);
+	}
+
+	/** Zachte gloed rond een rechthoek (bv. hover). */
+	private static void glow(DrawContext c, int x, int y, int wd, int ht, int r, int accent, float amount) {
+		if (amount <= 0.02f) {
+			return;
+		}
+		roundedRect(c, x - 3, y - 3, x + wd + 3, y + ht + 3, r + 3, scaleAlpha(accent, 0.10f * amount));
+		roundedRect(c, x - 1, y - 1, x + wd + 1, y + ht + 1, r + 1, scaleAlpha(accent, 0.22f * amount));
+	}
+
+	/** Afgeronde balk met rand en vulling (1px rand). */
+	private static void pill(DrawContext c, int x, int y, int wd, int ht, int r, int border, int fill) {
+		roundedRect(c, x, y, x + wd, y + ht, r, border);
+		roundedRect(c, x + 1, y + 1, x + wd - 1, y + ht - 1, Math.max(1, r - 1), fill);
+	}
+
+	/** Gloeiende lijn: basiskleur met een lichtbundel die erlangs beweegt. */
+	public static void drawSweep(DrawContext c, int x, int y, int w, int h, int base, int hi, long periodMs, int band) {
+		c.fill(x, y, x + w, y + h, base);
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.glowAnimation || !cfg.animations || w <= 0) {
+			return;
+		}
+		float t = (System.currentTimeMillis() % periodMs) / (float) periodMs;
+		int centre = x - band + (int) (t * (w + 2 * band));
+		int step = Math.max(2, band / 12);
+		for (int sx = centre - band; sx < centre + band; sx += step) {
+			int x1 = Math.max(sx, x);
+			int x2 = Math.min(sx + step, x + w);
+			if (x2 <= x1) {
+				continue;
+			}
+			float d = 1f - Math.abs((sx + step / 2f) - centre) / band;
+			if (d <= 0f) {
+				continue;
+			}
+			c.fill(x1, y, x2, y + h, lerp(base, hi, d * d));
+		}
+	}
+
+	/** True for small icon-only buttons (language, accessibility, ...): only their frame is themed. */
+	public static boolean isIconButton(ClickableWidget w) {
+		if (w instanceof TextIconButtonWidget) {
+			return w.getWidth() <= 40;
+		}
+		return w instanceof ButtonWidget && w.getWidth() <= 24;
+	}
+
+	/** Draws only the rounded frame; the icon/label is drawn afterwards by vanilla. */
+	public static void drawButtonFrame(DrawContext c, ClickableWidget w) {
+		CoolConfig cfg = CoolConfig.get();
+		int x = w.getX();
+		int y = w.getY();
+		int wd = w.getWidth();
+		int ht = w.getHeight();
+
+		float intro = CoolAnim.widgetIntro(w);
+		boolean hot = w.active && (w.isHovered() || w.isFocused());
+		float cur = anim(w, hot);
+		boolean down = w.active && w.isHovered() && mouseDown();
+		float press = CoolAnim.approach(w, 1, down ? 1f : 0f, 30f);
+
+		int accent = 0xFF000000 | cfg.accentColor();
+		int baseFill = pal(0xFF12162B);
+		int fill = w.active ? lerp(baseFill, lerp(baseFill, accent, 0.6f), cur) : pal(0xFF0E1019);
+		fill = lerp(fill, 0xFFFFFFFF, 0.14f * press);
+		int border = w.active ? lerp(pal(0xFF2E3A66), accent, cur) : pal(0xFF1E2233);
+
+		if (w.active) {
+			glow(c, x, y, wd, ht, 6, accent, cur * intro);
+		}
+		int in = Math.round(press);
+		roundedRect(c, x + in, y + in, x + wd - in, y + ht - in, 6, scaleAlpha(border, intro));
+		roundedRect(c, x + 1 + in, y + 1 + in, x + wd - 1 - in, y + ht - 1 - in, 5, scaleAlpha(fill, intro));
+	}
+
+	public static void drawButton(DrawContext c, ClickableWidget w) {
+		drawButtonFrame(c, w);
+		float intro = CoolAnim.widgetIntro(w);
+		boolean hot = w.active && (w.isHovered() || w.isFocused());
+		float cur = anim(w, hot);
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		if (w.active && cur > 0.02f) {
+			// accentlijn die vanuit het midden onder de tekst groeit
+			int lw = (int) ((w.getWidth() - 20) * cur);
+			int cx = w.getX() + w.getWidth() / 2;
+			int ly = w.getY() + w.getHeight() - 4;
+			c.fill(cx - lw / 2, ly, cx + lw / 2, ly + 1, scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.35f), cur * intro));
+		}
+		int text = w.active ? lerp(0xFFD6DBF2, 0xFFFFFFFF, cur) : pal(0xFF70758A);
+		drawLabel(c, w, scaleAlpha(text, intro));
+	}
+
+	/** Vinkje, in echte schermpixels; progress (0..1) tekent het stap voor stap. */
+	private static void drawCheck(DrawContext c, int x, int y, int size, float progress) {
+		if (progress <= 0.02f) {
+			return;
+		}
+		int s = Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
+		c.getMatrices().pushMatrix();
+		c.getMatrices().scale(1.0f / s, 1.0f / s);
+		float px = size * s;
+		float ox = x * s;
+		float oy = y * s;
+		int rad = Math.max(1, Math.round(px * 0.075f));
+		float[][] pts = {{0.24f, 0.52f}, {0.44f, 0.72f}, {0.78f, 0.30f}};
+		float total = 0f;
+		float[] lens = new float[pts.length - 1];
+		for (int seg = 0; seg < lens.length; seg++) {
+			lens[seg] = (float) Math.hypot(pts[seg + 1][0] - pts[seg][0], pts[seg + 1][1] - pts[seg][1]);
+			total += lens[seg];
+		}
+		float done = 0f;
+		for (int seg = 0; seg < pts.length - 1; seg++) {
+			float ax = ox + pts[seg][0] * px;
+			float ay = oy + pts[seg][1] * px;
+			float bx = ox + pts[seg + 1][0] * px;
+			float by = oy + pts[seg + 1][1] * px;
+			int steps = Math.max(2, (int) (Math.hypot(bx - ax, by - ay) / Math.max(1f, rad * 0.5f)));
+			for (int i = 0; i <= steps; i++) {
+				float t = i / (float) steps;
+				if ((done + lens[seg] * t) / total > progress) {
+					continue;
+				}
+				int cx = Math.round(ax + (bx - ax) * t);
+				int cy = Math.round(ay + (by - ay) * t);
+				roundedRectPx(c, cx - rad, cy - rad, cx + rad, cy + rad, rad, 0xFFFFFFFF);
+			}
+			done += lens[seg];
+		}
+		c.getMatrices().popMatrix();
+	}
+
+	/**
+	 * Replaces vanilla sprites (tooltips, text fields, checkboxes, scrollers, slot highlight,
+	 * creative tabs, anvil/enchanting parts...) with smooth, animated, code-drawn versions.
+	 * Returns true when the sprite was handled (the caller then cancels the vanilla draw).
+	 */
+	public static boolean drawThemedSprite(DrawContext c, Identifier id, int x, int y, int w, int h) {
+		if (!"minecraft".equals(id.getNamespace())) {
+			return false;
+		}
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled) {
+			return false;
+		}
+		String path = id.getPath();
+
+		// tooltips: kleur volgt het accent
+		if (path.equals("tooltip/background")) {
+			drawTooltip(c, x, y, w, h);
+			return true;
+		}
+		if (path.equals("tooltip/frame")) {
+			return true;
+		}
+
+		if (path.startsWith("container/")) {
+			return cfg.themedGuis && drawContainerSprite(c, path, x, y, w, h);
+		}
+
+		if (path.equals("widget/scroller") || path.equals("widget/scroller_background")
+			|| path.equals("world_list/join") || path.equals("world_list/join_highlighted")
+			|| path.equals("server_list/join") || path.equals("server_list/join_highlighted")) {
+			return drawMisc(c, path, x, y, w, h);
+		}
+		boolean field = path.equals("widget/text_field") || path.equals("widget/text_field_highlighted");
+		boolean box = path.equals("widget/checkbox") || path.equals("widget/checkbox_highlighted")
+			|| path.equals("widget/checkbox_selected") || path.equals("widget/checkbox_selected_highlighted");
+		if (!field && !box) {
+			return false;
+		}
+		if (!cfg.themeInputs) {
+			return false;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.world != null && !cfg.buttonsInWorld) {
+			return false;
+		}
+		int accent = 0xFF000000 | cfg.accentColor();
+		boolean hot = path.endsWith("_highlighted");
+		if (field) {
+			float f = CoolAnim.approachKey(key(x, y, 1), hot ? 1f : 0f, 14f);
+			glow(c, x, y, w, h, 6, accent, f * 0.8f);
+			roundedRect(c, x, y, x + w, y + h, 6, lerp(pal(0xFF2E3A66), accent, f));
+			roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 5, lerp(pal(0xFF0A0D1B), pal(0xFF0F1430), f));
+			return true;
+		}
+		boolean checked = path.contains("selected");
+		float hv = CoolAnim.approachKey(key(x, y, 2), hot ? 1f : 0f, 16f);
+		float ck = CoolAnim.approachKey(key(x, y, 3), checked ? 1f : 0f, 14f);
+		int border = lerp(lerp(pal(0xFF2E3A66), accent, hv), accent, ck);
+		int fill = lerp(pal(0xFF12162B), accent, 0.75f * ck);
+		glow(c, x, y, w, h, 4, accent, Math.max(hv, ck * 0.5f));
+		roundedRect(c, x, y, x + w, y + h, 4, border);
+		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 3, fill);
+		drawCheck(c, x, y, Math.min(w, h), ck);
+		return true;
+	}
+
+	// ------------------------------------------------------------------ tooltips
+	private static void drawTooltip(DrawContext c, int sx, int sy, int sw, int sh) {
+		CoolConfig cfg = CoolConfig.get();
+		// de sprite heeft 9px doorzichtige marge rondom
+		int x1 = sx + 9;
+		int y1 = sy + 9;
+		int x2 = sx + sw - 9;
+		int y2 = sy + sh - 9;
+		int accent = 0xFF000000 | cfg.accentColor();
+		float pulse = cfg.glowAnimation && cfg.animations
+			? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 700.0) : 0.5f;
+		roundedRect(c, x1 - 2, y1 - 1, x2 + 2, y2 + 3, 7, 0x34000000);
+		roundedRect(c, x1, y1, x2, y2, 5, lerp(pal(0xFF2E3A66), accent, 0.45f + 0.25f * pulse));
+		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, (0xF4 << 24) | (pal(0xFF0A0D1D) & 0xFFFFFF));
+		c.fill(x1 + 4, y1 + 1, x2 - 4, y1 + 2, scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.4f), 0.35f));
+	}
+
+	// ------------------------------------------------------------------ misc widgets
+	/** Scroller, scrollbalk-achtergrond en de "join"-pijl van wereld- en serverlijsten. */
+	private static boolean drawMisc(DrawContext c, String path, int x, int y, int w, int h) {
+		CoolConfig cfg = CoolConfig.get();
+		int accent = 0xFF000000 | cfg.accentColor();
+		if (path.equals("widget/scroller_background")) {
+			roundedRect(c, x, y, x + w, y + h, Math.max(1, w / 2), scaleAlpha(pal(0xFF0A0D1B), 0.85f));
+			return true;
+		}
+		if (path.equals("widget/scroller")) {
+			boolean hot = mouseIn(x - 3, y, w + 6, h);
+			float hv = CoolAnim.approachKey(key(x, y, 4), hot ? 1f : 0f, 16f);
+			int grow = Math.round(hv);
+			int col = lerp(pal(0xFF3A4A8A), accent, 0.35f + 0.65f * hv);
+			roundedRect(c, x - grow, y, x + w + grow, y + h, Math.max(1, w / 2 + grow), col);
+			return true;
+		}
+		// join-pijl: cirkel met play-icoon
+		boolean hot = path.endsWith("_highlighted");
+		float hv = CoolAnim.approachKey(key(x, y, 7), hot ? 1f : 0f, 18f);
+		int pad = Math.max(3, w / 5);
+		int size = Math.min(w, h) - pad * 2;
+		int cx = x + (w - size) / 2;
+		int cy = y + (h - size) / 2;
+		int grow = Math.round(hv * 2f);
+		roundedRect(c, cx - grow, cy - grow, cx + size + grow, cy + size + grow, (size + grow * 2) / 2,
+			lerp(scaleAlpha(pal(0xFF12162B), 0.9f), accent, hv));
+		drawPlayIcon(c, cx - grow, cy - grow, size + grow * 2, lerp(0xFFB4BCDC, 0xFFFFFFFF, hv));
+		return true;
+	}
+
+	/** Vervangt het grijze overlay-vierkant dat over wereld- en servericoontjes valt bij hover. */
+	public static boolean drawHoverTile(DrawContext c, int x1, int y1, int x2, int y2, int color) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled || !cfg.themeInputs) {
+			return false;
+		}
+		float a = CoolAnim.appear(key(x1, y1, 8), 16f);
+		int accent = 0xFF000000 | cfg.accentColor();
+		roundedRect(c, x1, y1, x2, y2, 4, scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.1f), 0.9f * a));
+		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 3,
+			scaleAlpha(lerp(pal(0xFF0A0D1B), accent, 0.2f), 0.82f * a));
+		return true;
+	}
+
+	/** Fill-overrides: hover-tegel van wereld/server-iconen en het inventaris-slot-gloeien (oud systeem). */
+	public static boolean drawFillOverride(DrawContext c, int x1, int y1, int x2, int y2, int color) {
+		if (color == 0xA0909090) {
+			return drawHoverTile(c, x1, y1, x2, y2, color);
+		}
+		if (color == 0x80FFFFFF && x2 - x1 == 16 && y2 - y1 == 16) {
+			CoolConfig cfg = CoolConfig.get();
+			if (cfg.enabled && cfg.themedGuis && MinecraftClient.getInstance().currentScreen instanceof HandledScreen<?>) {
+				int accent = 0xFF000000 | cfg.accentColor();
+				roundedRect(c, x1, y1, x2, y2, 3, scaleAlpha(accent, 0.45f));
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Zachte, geanimeerde loadingbalk met schuivende lichtglans. */
+	public static void drawLoadingBar(DrawContext c, int x, int y, int width, int height, float progress) {
+		// signatuur kan (x, y, breedte, hoogte) of (x1, y1, x2, y2) zijn: beide worden herkend
+		int w = width;
+		int h = height;
+		if (height > y) {
+			w = width - x;
+			h = height - y;
+		}
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		CoolConfig cfg = CoolConfig.get();
+		int accent = 0xFF000000 | cfg.accentColor();
+		float shown = CoolAnim.approachKey(key(0, 0, 9), CoolAnim.clamp01(progress), 8f);
+		int r = Math.max(2, h / 2);
+		roundedRect(c, x - 1, y - 1, x + w + 1, y + h + 1, r + 1, pal(0xFF2E3A66));
+		roundedRect(c, x, y, x + w, y + h, r, pal(0xFF0A0D1B));
+		if (shown < 0.002f) {
+			return;
+		}
+		int fw = Math.max(r * 2, (int) (w * shown));
+		fw = Math.min(fw, w);
+		roundedRect(c, x, y, x + fw, y + h, r, lerp(accent, 0xFFFFFFFF, 0.12f));
+		if (cfg.animations) {
+			c.enableScissor(x, y, x + fw, y + h);
+			float t = (System.currentTimeMillis() % 1400L) / 1400f;
+			int bx = x - 30 + (int) (t * (fw + 60));
+			roundedRect(c, bx, y, bx + 30, y + h, r, 0x44FFFFFF);
+			c.disableScissor();
+		}
+	}
+
+	// ------------------------------------------------------------------ list backgrounds & separators
+	private static boolean drawListBackground(DrawContext c, String file, int x, int y, float v, int w, int h) {
+		boolean inWorld = file.startsWith("inworld_");
+		CoolConfig cfg = CoolConfig.get();
+		int accent = 0xFF000000 | cfg.accentColor();
+		int base = ((inWorld ? 0x8C : 0x96) << 24) | (pal(0xFF080A18) & 0xFFFFFF);
+		c.fill(x, y, x + w, y + h, base);
+		// accent-gloed onderin
+		c.fillGradient(x, y + h / 2, x + w, y + h, 0x00000000, scaleAlpha(accent, 0.07f));
+		// fijn lijnpatroon dat met de inhoud meescrolt
+		int phase = Math.floorMod((int) v, 4);
+		int line = scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.25f), 0.05f);
+		for (int yy = y - phase; yy < y + h; yy += 4) {
+			if (yy >= y) {
+				c.fill(x, yy, x + w, yy + 1, line);
+			}
+		}
+		return true;
+	}
+
+	private static boolean drawSeparator(DrawContext c, int x, int y, int w) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		int base = scaleAlpha(lerp(pal(0xFF2E3A66), accent, 0.6f), 0.75f);
+		drawSweep(c, x, y, w, 1, base, lerp(accent, 0xFFFFFFFF, 0.45f), 3200L, 90);
+		c.fill(x, y + 1, x + w, y + 2, 0x58000000);
+		return true;
+	}
+
+	// ------------------------------------------------------------------ container sprites
+	private static long glowKey = Long.MIN_VALUE;
+	private static long glowStart;
+	private static long glowSeen;
+	private static long ghostAt;
+	private static int glowX;
+	private static int glowY;
+	private static int ghostX;
+	private static int ghostY;
+
+	private static boolean drawContainerSprite(DrawContext c, String path, int x, int y, int w, int h) {
+		if (path.equals("container/slot_highlight_back")) {
+			drawSlotGlow(c, x, y);
+			return true;
+		}
+		if (path.equals("container/slot_highlight_front")) {
+			return true;
+		}
+		if (path.startsWith("container/creative_inventory/tab_")) {
+			return drawCreativeTab(c, path, x, y, w, h);
+		}
+		if (path.equals("container/creative_inventory/scroller") || path.equals("container/creative_inventory/scroller_disabled")) {
+			return drawCreativeScroller(c, path.endsWith("_disabled"), x, y, w, h);
+		}
+		if (path.equals("container/anvil/text_field") || path.equals("container/anvil/text_field_disabled")) {
+			int accent = 0xFF000000 | CoolConfig.get().accentColor();
+			boolean off = path.endsWith("_disabled");
+			pill(c, x, y, w, h, 5, off ? pal(0xFF1E2233) : lerp(pal(0xFF2E3A66), accent, 0.55f),
+				off ? pal(0xFF0C0F1A) : pal(0xFF0A0D1B));
+			return true;
+		}
+		if (path.startsWith("container/enchanting_table/enchantment_slot")) {
+			boolean off = path.endsWith("_disabled");
+			boolean hot = path.endsWith("_highlighted");
+			int accent = 0xFF000000 | CoolConfig.get().accentColor();
+			float hv = CoolAnim.approachKey(key(x, y, 6), hot ? 1f : 0f, 16f);
+			int base = pal(0xFF12162B);
+			if (!off) {
+				glow(c, x, y, w, h, 4, accent, hv);
+			}
+			pill(c, x, y, w, h, 4,
+				off ? pal(0xFF1E2233) : lerp(lerp(pal(0xFF2E3A66), accent, 0.3f), accent, hv),
+				off ? pal(0xFF0E1019) : lerp(base, lerp(base, accent, 0.5f), hv));
+			return true;
+		}
+		return false;
+	}
+
+	/** Hover op een inventarisslot: zachte accent-gloed die inzoomt, met uitfade van het vorige slot. */
+	private static void drawSlotGlow(DrawContext c, int sx, int sy) {
+		long now = System.nanoTime();
+		long k = ((long) sx << 32) ^ (sy & 0xFFFFFFFFL);
+		if (k != glowKey) {
+			if (glowKey != Long.MIN_VALUE && now - glowSeen < 150_000_000L) {
+				ghostX = glowX;
+				ghostY = glowY;
+				ghostAt = now;
+			}
+			glowKey = k;
+			glowStart = now;
+			glowX = sx;
+			glowY = sy;
+		} else if (now - glowSeen > 150_000_000L) {
+			glowStart = now;
+		}
+		glowSeen = now;
+		boolean anim = CoolAnim.enabled();
+		if (anim && ghostAt != 0 && now - ghostAt < 160_000_000L) {
+			slotGlowRect(c, ghostX, ghostY, 0.8f * (1f - (now - ghostAt) / 160_000_000f));
+		}
+		float p = anim ? CoolAnim.easeOut((now - glowStart) / 120_000_000f) : 1f;
+		slotGlowRect(c, sx, sy, p);
+	}
+
+	private static void slotGlowRect(DrawContext c, int sx, int sy, float a) {
+		if (a <= 0.02f) {
+			return;
+		}
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		roundedRect(c, sx + 1, sy + 1, sx + 23, sy + 23, 6, scaleAlpha(accent, 0.16f * a));
+		roundedRect(c, sx + 3, sy + 3, sx + 21, sy + 21, 4, scaleAlpha(accent, 0.9f * a));
+		roundedRect(c, sx + 4, sy + 4, sx + 20, sy + 20, 3, scaleAlpha(lerp(pal(0xFF0A0D1B), accent, 0.3f), a));
+	}
+
+	private static boolean drawCreativeTab(DrawContext c, String path, int x, int y, int w, int h) {
+		boolean top = path.contains("tab_top");
+		boolean selected = !path.contains("unselected");
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		int panel = pal(0xFF11152A);
+		boolean hot = !selected && mouseIn(x, y, w, h);
+		float hv = CoolAnim.approachKey(key(x, y, 5), hot ? 1f : 0f, 16f);
+		int border = selected ? lerp(pal(0xFF2E3A66), accent, 0.7f) : lerp(pal(0xFF2E3A66), accent, 0.6f * hv);
+		int fill = selected ? panel : lerp(pal(0xFF0D1022), lerp(panel, accent, 0.35f), hv);
+		int lift = Math.round(2f * hv);
+		if (selected) {
+			// geselecteerd tabblad loopt door in het paneel
+			int ty = y;
+			roundedRect(c, x, ty, x + w, ty + h, 6, border);
+			roundedRect(c, x + 1, ty + 1, x + w - 1, ty + h - 1, 5, fill);
+			if (top) {
+				c.fill(x + 1, ty + h - 8, x + w - 1, ty + h, panel);
+			} else {
+				c.fill(x + 1, ty, x + w - 1, ty + 8, panel);
+			}
+			return true;
+		}
+		// niet-geselecteerd: alleen het zichtbare deel (4px verdwijnt onder het paneel)
+		int ty = top ? y - lift : y + 4 + lift;
+		int th = h - 4 + lift;
+		roundedRect(c, x, ty, x + w, ty + th, 6, border);
+		roundedRect(c, x + 1, ty + 1, x + w - 1, ty + th - 1, 5, fill);
+		return true;
+	}
+
+	private static boolean drawCreativeScroller(DrawContext c, boolean disabled, int x, int y, int w, int h) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		boolean hot = !disabled && (mouseIn(x - 2, y, w + 4, h) || (mouseDown() && mouseIn(x - 6, y - 40, w + 12, h + 80)));
+		float hv = CoolAnim.approachKey(key(x, 0, 10), hot ? 1f : 0f, 16f);
+		if (disabled) {
+			pill(c, x, y, w, h, 5, pal(0xFF1E2233), pal(0xFF151A2E));
+		} else {
+			glow(c, x, y, w, h, 5, accent, hv * 0.8f);
+			pill(c, x, y, w, h, 5, lerp(pal(0xFF3A4A8A), accent, 0.4f + 0.6f * hv), lerp(pal(0xFF1A2240), accent, 0.35f + 0.4f * hv));
+		}
+		return true;
+	}
+
+	// ------------------------------------------------------------------ palette
+	private static final Map<Long, Integer> PALETTE = new HashMap<>();
+
+	private static float[] rgbToHsv(int rgb) {
+		float r = ((rgb >> 16) & 0xFF) / 255f;
+		float g = ((rgb >> 8) & 0xFF) / 255f;
+		float b = (rgb & 0xFF) / 255f;
+		float max = Math.max(r, Math.max(g, b));
+		float min = Math.min(r, Math.min(g, b));
+		float d = max - min;
+		float h;
+		if (d == 0) {
+			h = 0;
+		} else if (max == r) {
+			h = ((g - b) / d) % 6f;
+		} else if (max == g) {
+			h = (b - r) / d + 2f;
+		} else {
+			h = (r - g) / d + 4f;
+		}
+		h /= 6f;
+		if (h < 0) {
+			h += 1f;
+		}
+		return new float[] {h, max == 0 ? 0 : d / max, max};
+	}
+
+	private static int hsvToRgb(float h, float s, float v) {
+		float hh = (h - (float) Math.floor(h)) * 6f;
+		int i = (int) Math.floor(hh);
+		float f = hh - i;
+		float p = v * (1 - s);
+		float q = v * (1 - s * f);
+		float t = v * (1 - s * (1 - f));
+		float r;
+		float g;
+		float b;
+		switch (i % 6) {
+			case 0 -> { r = v; g = t; b = p; }
+			case 1 -> { r = q; g = v; b = p; }
+			case 2 -> { r = p; g = v; b = t; }
+			case 3 -> { r = p; g = q; b = v; }
+			case 4 -> { r = t; g = p; b = v; }
+			default -> { r = v; g = p; b = q; }
+		}
+		return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+	}
+
+	/** Re-hues one of the original blue theme colours to the selected accent colour. */
+	public static int pal(int argb) {
+		int accent = CoolConfig.get().accentColor();
+		long key = ((long) accent << 32) | (argb & 0xFFFFFFFFL);
+		Integer cached = PALETTE.get(key);
+		if (cached != null) {
+			return cached;
+		}
+		float[] a = rgbToHsv(accent);
+		float[] c = rgbToHsv(argb & 0xFFFFFF);
+		int out = (argb & 0xFF000000) | hsvToRgb(a[0], c[1], c[2]);
+		PALETTE.put(key, out);
+		return out;
+	}
+
+	// ------------------------------------------------------------------ smooth shapes
+	/** Anti-aliased triangle in real screen pixels (convex; 4 sub-rows per pixel row). */
+	private static void fillTrianglePx(DrawContext c, float ax, float ay, float bx, float by, float cx, float cy, int color) {
+		float[] xs = {ax, bx, cx};
+		float[] ys = {ay, by, cy};
+		int minY = (int) Math.floor(Math.min(ay, Math.min(by, cy)));
+		int maxY = (int) Math.ceil(Math.max(ay, Math.max(by, cy)));
+		int minX = (int) Math.floor(Math.min(ax, Math.min(bx, cx)));
+		int maxX = (int) Math.ceil(Math.max(ax, Math.max(bx, cx)));
+		int wd = maxX - minX;
+		if (wd <= 0 || maxY <= minY) {
+			return;
+		}
+		int a0 = (color >>> 24) & 0xFF;
+		final int sub = 4;
+		float[] cov = new float[wd];
+		for (int y = minY; y < maxY; y++) {
+			java.util.Arrays.fill(cov, 0f);
+			boolean any = false;
+			for (int k = 0; k < sub; k++) {
+				float yy = y + (k + 0.5f) / sub;
+				float lo = Float.MAX_VALUE;
+				float hi = -Float.MAX_VALUE;
+				for (int e = 0; e < 3; e++) {
+					int f = (e + 1) % 3;
+					float y1 = ys[e];
+					float y2 = ys[f];
+					if (y1 == y2 || yy < Math.min(y1, y2) || yy > Math.max(y1, y2)) {
+						continue;
+					}
+					float x = xs[e] + (yy - y1) / (y2 - y1) * (xs[f] - xs[e]);
+					lo = Math.min(lo, x);
+					hi = Math.max(hi, x);
+				}
+				if (hi <= lo) {
+					continue;
+				}
+				any = true;
+				for (int px = (int) Math.floor(lo); px < Math.ceil(hi); px++) {
+					float o = Math.min(hi, px + 1) - Math.max(lo, px);
+					if (o > 0 && px - minX >= 0 && px - minX < wd) {
+						cov[px - minX] += o / sub;
+					}
+				}
+			}
+			if (!any) {
+				continue;
+			}
+			int i = 0;
+			while (i < wd) {
+				int q = Math.round(Math.min(1f, cov[i]) * 32);
+				int j = i + 1;
+				while (j < wd && Math.round(Math.min(1f, cov[j]) * 32) == q) {
+					j++;
+				}
+				if (q > 0) {
+					int col = (Math.round(a0 * q / 32f) << 24) | (color & 0xFFFFFF);
+					c.fill(minX + i, y, minX + j, y + 1, col);
+				}
+				i = j;
+			}
+		}
+	}
+
+	private static int guiScale() {
+		return Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
+	}
+
+	/** Smooth right-pointing play triangle centred in a size x size box (GUI units). */
+	public static void drawPlayIcon(DrawContext c, int x, int y, int size, int color) {
+		int s = guiScale();
+		c.getMatrices().pushMatrix();
+		c.getMatrices().scale(1.0f / s, 1.0f / s);
+		float px = size * s;
+		float ox = x * s;
+		float oy = y * s;
+		fillTrianglePx(c,
+			ox + px * 0.38f, oy + px * 0.27f,
+			ox + px * 0.38f, oy + px * 0.73f,
+			ox + px * 0.76f, oy + px * 0.50f, color);
+		c.getMatrices().popMatrix();
+	}
+
+	/** Smooth arrow pointing right (GUI units), used where vanilla textures had one. */
+	public static void drawArrow(DrawContext c, int x1, int x2, int cy, int color) {
+		int s = guiScale();
+		c.getMatrices().pushMatrix();
+		c.getMatrices().scale(1.0f / s, 1.0f / s);
+		int t = Math.max(2, 3 * s);
+		int head = 7 * s;
+		int X1 = x1 * s;
+		int X2 = x2 * s;
+		int CY = cy * s;
+		roundedRectPx(c, X1, CY - t / 2, X2 - head + s, CY + t / 2, t / 2, color);
+		fillTrianglePx(c, X2 - head, CY - 5 * s, X2 - head, CY + 5 * s, X2, CY, color);
+		c.getMatrices().popMatrix();
+	}
+
+	public static void drawSlider(DrawContext c, ClickableWidget w, double value) {
+		CoolConfig cfg = CoolConfig.get();
+		int x = w.getX();
+		int y = w.getY();
+		int wd = w.getWidth();
+		int ht = w.getHeight();
+
+		float intro = CoolAnim.widgetIntro(w);
+		boolean hot = w.active && (w.isHovered() || w.isFocused());
+		float cur = anim(w, hot);
+		boolean down = w.active && w.isHovered() && mouseDown();
+		float press = CoolAnim.approach(w, 1, down ? 1f : 0f, 30f);
+
+		int accent = 0xFF000000 | cfg.accentColor();
+		int track = pal(0xFF12162B);
+		int border = w.active ? lerp(pal(0xFF2E3A66), accent, cur) : pal(0xFF1E2233);
+		float target = (float) Math.max(0.0, Math.min(1.0, value));
+		float v = CoolAnim.approach(w, 2, target, 26f); // handvat glijdt zacht mee
+		int hx = x + (int) (v * (wd - 8));
+
+		if (w.active) {
+			glow(c, x, y, wd, ht, 6, accent, cur * intro);
+		}
+		roundedRect(c, x, y, x + wd, y + ht, 6, scaleAlpha(border, intro));
+		roundedRect(c, x + 1, y + 1, x + wd - 1, y + ht - 1, 5, scaleAlpha(track, intro));
+		if (w.active) {
+			// gevuld deel tot aan het handvat
+			roundedRect(c, x + 1, y + 1, hx + 5, y + ht - 1, 5, scaleAlpha(lerp(track, accent, 0.35f + 0.1f * cur), intro));
+			// handvat: wordt breder bij hover en lichter bij indrukken
+			int grow = Math.round(cur * 1.5f);
+			int handle = lerp(accent, 0xFFFFFFFF, 0.25f * cur + 0.25f * press);
+			roundedRect(c, hx - grow, y, hx + 8 + grow, y + ht, 4 + grow / 2, scaleAlpha(handle, intro));
+		}
+		int textColor = w.active ? lerp(0xFFD6DBF2, 0xFFFFFFFF, cur) : pal(0xFF70758A);
+		drawLabel(c, w, scaleAlpha(textColor, intro));
+	}
+
+	// ------------------------------------------------------------------ containers (alle HandledScreens)
+	/** Elk inventarisscherm (kist, aambeeld, betovertafel, creative, brouwstandaard...) krijgt het eigen paneel. */
+	public static boolean isThemedContainer(Object screen) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled || !cfg.themedGuis) {
+			return false;
+		}
+		return screen instanceof HandledScreen<?>;
+	}
+
+	public static void drawContainerPanel(DrawContext c, HandledScreen<?> screen) {
+		drawContainerPanel(c, screen, null);
+	}
+
+	/** tex = bestandsnaam van de vanilla-achtergrond (om bv. creative-tabbladen te herkennen), of null. */
+	public static void drawContainerPanel(DrawContext c, HandledScreen<?> screen, String tex) {
+		CoolConfig cfg = CoolConfig.get();
+		HandledScreenAccessor a = (HandledScreenAccessor) screen;
+		int x = a.coolmenu$getX();
+		int y = a.coolmenu$getY();
+		int w = a.coolmenu$getBackgroundWidth();
+		int h = a.coolmenu$getBackgroundHeight();
+		int accent = 0xFF000000 | cfg.accentColor();
+		float intro = CoolAnim.openProgress(0f, 200f);
+		float pulse = cfg.glowAnimation && cfg.animations
+			? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 900.0) : 0.5f;
+
+		int border = lerp(pal(0xFF2E3A66), accent, 0.42f + 0.16f * pulse);
+		roundedRect(c, x, y, x + w, y + h, 8, scaleAlpha(border, intro));
+		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 7, scaleAlpha(pal(0xFF11152A), intro));
+		c.fill(x + 8, y + 1, x + w - 8, y + 2, scaleAlpha(lerp(border, 0xFFFFFFFF, 0.35f), 0.35f * intro));
+
+		drawPanelDecor(c, screen, x, y, w, h, tex, intro);
+
+		for (Slot slot : screen.getScreenHandler().slots) {
+			if (slot.x < -2 || slot.y < -2 || slot.x > w || slot.y > h) {
+				continue; // slots die buiten het paneel liggen (creative) worden overgeslagen
+			}
+			// slots verschijnen als een golfje vanuit de linkerbovenhoek
+			float si = Math.min(intro, CoolAnim.openProgress(30f + (slot.x / 18 + slot.y / 18) * 12f, 180f));
+			int sx = x + slot.x;
+			int sy = y + slot.y;
+			roundedRect(c, sx - 1, sy - 1, sx + 17, sy + 17, 3, scaleAlpha(pal(0xFF222A4A), si));
+			roundedRect(c, sx, sy, sx + 16, sy + 16, 2, scaleAlpha(pal(0xFF0A0D1B), si));
+		}
+		panelDrawn = true;
+	}
+
+	private static void recess(DrawContext c, int x1, int y1, int x2, int y2, float a) {
+		roundedRect(c, x1, y1, x2, y2, 4, scaleAlpha(pal(0xFF222A4A), a));
+		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 3, scaleAlpha(pal(0xFF0A0D1B), a));
+	}
+
+	// Posities in de vanilla-achtergronden; pas aan als iets een pixel verschoven staat.
+	private static final int[] ENCHANT_BOOK = {14, 14, 52, 45};
+	private static final int[] INV_PLAYER = {26, 8, 75, 78};
+	private static final int[] CREATIVE_PLAYER = {73, 6, 105, 49};
+	private static final int[] CREATIVE_SEARCH = {80, 4, 171, 17};
+	private static final int[] CREATIVE_TRACK = {174, 17, 188, 131};
+
+	private static void drawPanelDecor(DrawContext c, HandledScreen<?> screen, int ox, int oy, int w, int h, String tex, float a) {
+		ScreenHandler hd = screen.getScreenHandler();
+		if (screen instanceof InventoryScreen) {
+			recess(c, ox + INV_PLAYER[0], oy + INV_PLAYER[1], ox + INV_PLAYER[2], oy + INV_PLAYER[3], a);
+		}
+		if (tex != null) {
+			if (tex.endsWith("tab_inventory.png")) {
+				recess(c, ox + CREATIVE_PLAYER[0], oy + CREATIVE_PLAYER[1], ox + CREATIVE_PLAYER[2], oy + CREATIVE_PLAYER[3], a);
+			} else {
+				if (tex.endsWith("tab_item_search.png")) {
+					recess(c, ox + CREATIVE_SEARCH[0], oy + CREATIVE_SEARCH[1], ox + CREATIVE_SEARCH[2], oy + CREATIVE_SEARCH[3], a);
+				}
+				if (tex.endsWith("tab_items.png") || tex.endsWith("tab_item_search.png")) {
+					recess(c, ox + CREATIVE_TRACK[0], oy + CREATIVE_TRACK[1], ox + CREATIVE_TRACK[2], oy + CREATIVE_TRACK[3], a);
+				}
+			}
+		}
+		if (hd instanceof EnchantmentScreenHandler) {
+			recess(c, ox + ENCHANT_BOOK[0], oy + ENCHANT_BOOK[1], ox + ENCHANT_BOOK[2], oy + ENCHANT_BOOK[3], a);
+		}
+		drawPanelArrow(c, screen, ox, oy);
+	}
+
+	private static void arrowBetween(DrawContext c, int ox, int oy, Slot from, Slot to, int col) {
+		int gap = to.x - (from.x + 16);
+		int len = Math.min(24, gap - 8);
+		if (len >= 8) {
+			int x1 = from.x + 16 + (gap - len) / 2;
+			drawArrow(c, ox + x1, ox + x1 + len, oy + to.y + 8, col);
+		}
+	}
+
+	private static void drawPanelArrow(DrawContext c, HandledScreen<?> screen, int ox, int oy) {
+		ScreenHandler h = screen.getScreenHandler();
+		CoolConfig cfg = CoolConfig.get();
+		float pulse = cfg.glowAnimation && cfg.animations
+			? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 800.0) : 0.5f;
+		int col = lerp(pal(0xFF2E3A66), 0xFF000000 | cfg.accentColor(), 0.35f + 0.2f * pulse);
+		try {
+			if (h instanceof CraftingScreenHandler || h instanceof PlayerScreenHandler) {
+				int inputs = h instanceof CraftingScreenHandler ? 9 : 4;
+				Slot result = h.slots.get(0);
+				int right = 0;
+				for (int i = 1; i <= inputs; i++) {
+					right = Math.max(right, h.slots.get(i).x + 16);
+				}
+				int gap = result.x - right;
+				int len = Math.min(24, gap - 8);
+				if (len >= 8) {
+					int x1 = right + (gap - len) / 2;
+					drawArrow(c, ox + x1, ox + x1 + len, oy + result.y + 8, col);
+				}
+			} else if (h instanceof AbstractFurnaceScreenHandler) {
+				arrowBetween(c, ox, oy, h.slots.get(0), h.slots.get(2), col);
+			} else if (h instanceof AnvilScreenHandler) {
+				Slot a = h.slots.get(0);
+				Slot b = h.slots.get(1);
+				arrowBetween(c, ox, oy, b, h.slots.get(2), col);
+				// plusteken tussen de twee invoerslots
+				int cx = ox + (a.x + 16 + b.x) / 2;
+				int cy = oy + a.y + 8;
+				roundedRect(c, cx - 4, cy - 1, cx + 5, cy + 2, 1, col);
+				roundedRect(c, cx - 1, cy - 4, cx + 2, cy + 5, 1, col);
+			} else if (h instanceof SmithingScreenHandler) {
+				arrowBetween(c, ox, oy, h.slots.get(2), h.slots.get(3), col);
+			} else if (h instanceof GrindstoneScreenHandler) {
+				arrowBetween(c, ox, oy, h.slots.get(1), h.slots.get(2), col);
+			}
+		} catch (RuntimeException ignored) {
+		}
+	}
+
+	/**
+	 * Vervangt (a) de hoofdachtergrond van alle inventarisschermen, (b) de menu-lijstachtergronden en
+	 * (c) de scheidingslijnen door getekende versies die het accent volgen.
+	 */
+	public static boolean drawThemedTexture(DrawContext c, Identifier id, int x, int y, float u, float v, int w, int h) {
+		if (!"minecraft".equals(id.getNamespace())) {
+			return false;
+		}
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.enabled) {
+			return false;
+		}
+		String p = id.getPath();
+		if (p.equals("textures/gui/menu_list_background.png") || p.equals("textures/gui/inworld_menu_list_background.png")) {
+			return drawListBackground(c, p.substring("textures/gui/".length()), x, y, v, w, h);
+		}
+		if (p.equals("textures/gui/header_separator.png") || p.equals("textures/gui/footer_separator.png")
+			|| p.equals("textures/gui/inworld_header_separator.png") || p.equals("textures/gui/inworld_footer_separator.png")) {
+			return drawSeparator(c, x, y, w);
+		}
+		if (u != 0f || v != 0f || !p.startsWith("textures/gui/container/")) {
+			return false;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (!(mc.currentScreen instanceof HandledScreen<?> screen) || !isThemedContainer(screen)) {
+			return false;
+		}
+		HandledScreenAccessor a = (HandledScreenAccessor) screen;
+		if (w != a.coolmenu$getBackgroundWidth() || h != a.coolmenu$getBackgroundHeight()) {
+			return false;
+		}
+		drawContainerPanel(c, screen, p);
+		return true;
+	}
+
+	// ------------------------------------------------------------------ ambient animation
+	private static float hash01(int n) {
+		int x = n * 0x9E3779B1;
+		x ^= x >>> 15;
+		x *= 0x85EBCA6B;
+		x ^= x >>> 13;
+		return (x & 0xFFFFFF) / (float) 0x1000000;
+	}
+
+	/** Zachte accent-deeltjes die langzaam omhoog zweven. */
+	public static void drawParticles(DrawContext c, int w, int h) {
+		CoolConfig cfg = CoolConfig.get();
+		if (!cfg.particles || !cfg.animations) {
+			return;
+		}
+		int s = guiScale();
+		long now = System.currentTimeMillis();
+		int rgb = lerp(0xFF000000 | cfg.accentColor(), 0xFFFFFFFF, 0.35f) & 0xFFFFFF;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().scale(1.0f / s, 1.0f / s);
+		for (int i = 0; i < 34; i++) {
+			float sx = hash01(i * 3 + 1);
+			float sy = hash01(i * 3 + 2);
+			float sp = 0.35f + hash01(i * 3 + 3) * 0.9f;
+			double ph = ((now % 3_600_000L) / 14000.0) * sp + sy;
+			float phase = (float) (ph - Math.floor(ph));
+			float px = (w * sx + (float) Math.sin(now / 2200.0 + i * 1.7) * 7f) * s;
+			float py = h * (1f - phase) * s;
+			int d = Math.max(2, Math.round((1f + (i % 3)) * s * 0.6f));
+			int alpha = (int) (Math.sin(phase * Math.PI) * (30 + (i % 4) * 14));
+			if (alpha < 3) {
+				continue;
+			}
+			roundedRectPx(c, (int) px, (int) py, (int) px + d, (int) py + d, d / 2, (alpha << 24) | rgb);
+		}
+		c.getMatrices().popMatrix();
+	}
+
+	/** Own smooth title instead of the pixel logo (hidden through resources), with an intro animation. */
+	public static void drawTitleLogo(DrawContext c, int screenWidth) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		TextRenderer tr = mc.textRenderer;
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+
+		float p1 = CoolAnim.openProgress(40f, 520f);
+		float p2 = CoolAnim.openProgress(260f, 500f);
+		float p3 = CoolAnim.openProgress(420f, 500f);
+
+		float scale = 4.5f;
+		String title = "MINECRAFT";
+		int tw = tr.getWidth(title);
+		int dy = Math.round((1f - p1) * -14f);
+		int ta = (int) (255 * Math.min(1f, p1 * 1.4f));
+		if (ta >= 8) {
+			c.getMatrices().pushMatrix();
+			c.getMatrices().scale(scale, scale);
+			c.drawTextWithShadow(tr, title, (int) ((screenWidth / 2f) / scale - tw / 2f), (int) ((26 + dy) / scale), (ta << 24) | 0xFFFFFF);
+			c.getMatrices().popMatrix();
+		}
+
+		int barW = (int) (56 * p2);
+		int by = 26 + (int) (9 * scale) + 4;
+		if (barW > 0) {
+			drawSweep(c, screenWidth / 2 - barW / 2, by, barW, 2, accent, lerp(accent, 0xFFFFFFFF, 0.6f), 2600L, 28);
+		}
+
+		int sa = (int) (255 * p3);
+		if (sa >= 8) {
+			String sub = "J A V A   E D I T I O N";
+			c.drawCenteredTextWithShadow(tr, Text.literal(sub), screenWidth / 2, 26 + (int) (9 * scale) + 12, (sa << 24) | (pal(0xFF8FA0D8) & 0xFFFFFF));
+		}
+	}
+}
