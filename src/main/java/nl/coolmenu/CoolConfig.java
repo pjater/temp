@@ -32,6 +32,16 @@ public class CoolConfig {
 	public int shotColumns = 4;
 	/** True: the skin preview in the wardrobe turns by itself. */
 	public boolean previewSpin = false;
+	/** Client mod "3D Skin Layers". */
+	public boolean skinLayers = true;
+	public boolean layersHat = true;
+	public boolean layersJacket = true;
+	public boolean layersSleeves = true;
+	public boolean layersPants = true;
+	/** Thickness multiplier, 1 to 2. */
+	public float layersDepth = 1f;
+	/** Blocks from the camera up to which players get 3D layers in game. */
+	public int layersDistance = 24;
 
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};

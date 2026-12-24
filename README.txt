@@ -1,8 +1,17 @@
-CoolMenu v1.9.0
+CoolMenu v1.10.0
 ============
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+
+New in 1.10.0
+- "Client mods" is now "Mods", with two tabs: Client mods and Installed (all your mods; "Settings" opens a
+  mod's own settings screen when Mod Menu is installed).
+- Client mod 3D Skin Layers: in game and in the menu, with settings. Also a switch under the skin preview.
+- Full screen player: hover the cover and press the corner button. On Windows it can show a live picture of
+  the window that plays (scroll to zoom, drag to move). Keep that window open, not minimised.
+  Protected video (Netflix and the like) stays black.
+- Gliding tab switches, more room under the play card.
 
 New in 1.9.0
 - Screenshot viewer and editor in game (also a "Screenshots" button in the pause menu). Saving makes a copy.

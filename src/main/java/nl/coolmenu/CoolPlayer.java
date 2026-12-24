@@ -22,6 +22,8 @@ final class CoolPlayer {
 
 	/** Body rotation, changed by dragging the figure. */
 	float yaw = 0.2f;
+	/** Draws the outer skin layer as blocks, when that client mod is on. */
+	boolean layers = true;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
@@ -90,7 +92,7 @@ final class CoolPlayer {
 
 		for (Part p : parts) {
 			box(c, skin, p, p.u(), p.v(), 0f, px, py - jump * unit, unit);
-			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py - jump * unit, unit);
+			outer(c, skin, p, slim, px, py - jump * unit, unit);
 		}
 	}
 
@@ -100,7 +102,53 @@ final class CoolPlayer {
 		yaw = turn;
 		for (Part p : parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f)) {
 			box(c, skin, p, p.u(), p.v(), 0f, px, py, unit);
+			outer(c, skin, p, slim, px, py, unit);
+		}
+	}
+
+	/** The second skin layer of one part: flat like vanilla, or as blocks. */
+	private void outer(DrawContext c, Identifier skin, Part p, boolean slim, float px, float py, float unit) {
+		int index = p.y0() == 24 ? CoolSkinLayers.HEAD
+			: p.y0() == 0 ? (p.x0() < -1 ? CoolSkinLayers.RIGHT_LEG : CoolSkinLayers.LEFT_LEG)
+			: p.pivotX() == 0 ? CoolSkinLayers.BODY
+			: (p.pivotX() < 0 ? CoolSkinLayers.RIGHT_ARM : CoolSkinLayers.LEFT_ARM);
+		List<CoolSkinLayers.Quad> quads = layers && CoolSkinLayers.wants(index)
+			? CoolSkinLayers.quads(skin, index, slim) : null;
+		if (quads == null) {
 			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
+			return;
+		}
+		record Flat(float depth, float x, float y, float ux, float uy, float vx, float vy, CoolSkinLayers.Quad q) {
+		}
+		List<Flat> visible = new ArrayList<>();
+		for (CoolSkinLayers.Quad q : quads) {
+			float[] v = q.p();
+			float[] a = place(p, p.x0() + v[0], p.y0() + v[1], p.z0() + v[2]);
+			float[] b = place(p, p.x0() + v[3], p.y0() + v[4], p.z0() + v[5]);
+			float[] far = place(p, p.x0() + v[6], p.y0() + v[7], p.z0() + v[8]);
+			float[] d = place(p, p.x0() + v[9], p.y0() + v[10], p.z0() + v[11]);
+			float x = px + a[0] * unit, y = py - (a[1] * cosP - a[2] * sinP) * unit;
+			float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
+			float vx = px + d[0] * unit - x, vy = py - (d[1] * cosP - d[2] * sinP) * unit - y;
+			if (ux * vy - uy * vx <= 0.01f) {
+				continue;
+			}
+			float depth = (a[2] + far[2]) * cosP + (a[1] + far[1]) * sinP;
+			visible.add(new Flat(depth, x, y, ux, uy, vx, vy, q));
+		}
+		visible.sort(Comparator.comparingDouble(Flat::depth));
+		Matrix3x2fStack m = c.getMatrices();
+		for (Flat s : visible) {
+			// sides are a bit darker than fronts, which is what makes the depth readable
+			float side = (float) (s.ux() / Math.max(0.001, Math.hypot(s.ux(), s.uy())));
+			float light = CoolAnim.clamp01(0.84f + 0.16f * side + (s.q().ny() > 0f ? 0.08f : 0f)
+				- (s.q().ny() < 0f ? 0.18f : 0f));
+			int color = 0xFF000000 | ((int) (255 * light) << 16) | ((int) (240 * light) << 8) | (int) (238 * light);
+			m.pushMatrix();
+			m.mul(new Matrix3x2f(s.ux(), s.uy(), s.vx(), s.vy(), s.x(), s.y()));
+			c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) s.q().u(), (float) s.q().v(), 1, 1, 64, 64,
+				CoolUi.a(color));
+			m.popMatrix();
 		}
 	}
 

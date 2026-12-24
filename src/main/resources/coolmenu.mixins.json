@@ -19,7 +19,9 @@
     "OptionsScreenMixin",
     "GameMenuScreenMixin",
     "EssentialMenuButtonMixin",
-    "LoadingScreenMixin"
+    "LoadingScreenMixin",
+    "LivingEntityRendererAccessor",
+    "PlayerEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 0

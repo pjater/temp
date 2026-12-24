@@ -40,10 +40,10 @@ import java.util.function.Supplier;
  * whole HUD is scaled down uniformly on small windows / high GUI scales ({@link #k}).
  */
 public class CoolTitleScreen extends Screen {
-	private static final String[] TABS = {"Play", "Wardrobe", "Screenshots", "Client mods", "News"};
+	private static final String[] TABS = {"Play", "Wardrobe", "Screenshots", "Mods", "News"};
 	private static final int TAB_WARDROBE = 1;
 	private static final int TAB_SHOTS = 2;
-	private static final int TAB_CLIENT_MODS = 3;
+	private static final int TAB_MODS = 3;
 	private static final int TAB_NEWS = 4;
 	/** Put your invite link here; the Discord button does nothing while this is empty. */
 	private static final String DISCORD_URL = "";
@@ -54,7 +54,7 @@ public class CoolTitleScreen extends Screen {
 
 	/** What the held mouse button is dragging. */
 	private enum Drag {
-		NONE, SCRUB, VOLUME, SEGMENT, NAV, PLAYER, PREVIEW, BAR
+		NONE, SCRUB, VOLUME, SEGMENT, NAV, PLAYER, PREVIEW, BAR, SETTING
 	}
 
 	private record Hit(float x, float y, float w, float h, Runnable left, Runnable right) {
@@ -107,6 +107,16 @@ public class CoolTitleScreen extends Screen {
 	private final CoolPlayer previewModel = new CoolPlayer();
 	private float previewYaw = 0.45f;
 	private float previewPitch = 0.2f;
+	// mods tab: our own client mods, and everything that is installed
+	private boolean installedMods;
+	private boolean showLibraries;
+	private String selectedMod;
+	private long modsShownAt;
+	private int shownTab = -1;
+	private java.util.function.Consumer<Float> setting;
+	private float settingX;
+	private float settingW = 1f;
+	private final Map<String, Float> pills = new HashMap<>();
 	// screenshot grid: cards glide to their new place when the number per row changes
 	private final Map<File, float[]> shotCards = new HashMap<>();
 	private long shotColumnsAt;
@@ -122,7 +132,6 @@ public class CoolTitleScreen extends Screen {
 	// account dropdown + "add account" popup
 	private boolean menuOpen;
 	private float pillRight;
-	private int placeholderTab = 1;
 	private float unmuted = 0.5f;
 	private int menuScroll;
 	private boolean popup;
@@ -233,6 +242,10 @@ public class CoolTitleScreen extends Screen {
 		hits.clear();
 		tip = null;
 		CoolUi.alpha = 1f;
+		if (tab != shownTab) {
+			shownTab = tab;
+			modsShownAt = System.currentTimeMillis();
+		}
 
 		TextRenderer tr = this.textRenderer;
 		parX = ease(parX, CoolAnim.clamp01(mouseX / (float) Math.max(1, this.width)) * 2f - 1f, 4f);
@@ -249,7 +262,7 @@ public class CoolTitleScreen extends Screen {
 		feetX = village ? CoolScene.playerX : vw / 2f;
 		feetY = village ? CoolScene.playerY : vh * 0.66f;
 		block = village ? CoolScene.block : Math.max(vw / 42f, vh / 24f);
-		if (tab != TAB_SHOTS && tab != TAB_WARDROBE && tab != TAB_NEWS) {
+		if (tab == 0) {
 			figure(c);
 		}
 		if (village) {
@@ -267,7 +280,6 @@ public class CoolTitleScreen extends Screen {
 			my = -1000f;
 		}
 
-		placeholder(c, tr);
 		nameTag(c, tr);
 		topBar(c, tr);
 		leftStack(c, tr);
@@ -279,6 +291,8 @@ public class CoolTitleScreen extends Screen {
 			wardrobePanel(c, tr);
 		} else if (tab == TAB_NEWS) {
 			newsPanel(c, tr);
+		} else if (tab == TAB_MODS) {
+			modsPanel(c, tr);
 		}
 		mx = realX;
 		my = realY;
@@ -294,26 +308,6 @@ public class CoolTitleScreen extends Screen {
 	/** Smoothly follows 0 or 1; used for everything that needs a way in AND a way out without bouncing. */
 	private float fadeTo(String id, boolean on) {
 		return CoolAnim.approach(id.intern(), on ? 1f : 0f, 14f);
-	}
-
-	private void placeholder(DrawContext c, TextRenderer tr) {
-		boolean soon = tab == TAB_CLIENT_MODS;
-		if (soon) {
-			placeholderTab = tab;
-		}
-		float open = fadeTo("cm.soon", soon);
-		if (open < 0.02f) {
-			return;
-		}
-		CoolUi.alpha = open;
-		String t = TABS[placeholderTab] + " - coming soon";
-		float tw = CoolUi.width(tr, t, 1f, false);
-		float w = tw + 26f;
-		float x = (vw - w) / 2f;
-		float y = 40f + 6f * open;
-		CoolUi.glass(c, x, y, w, 18f, 9f);
-		CoolUi.text(c, tr, t, x + 13f, y + 9f - 4.5f, CoolUi.TEXT_DIM, 1f, false, false);
-		CoolUi.alpha = 1f;
 	}
 
 	/** Your skin, standing in the world. Drag to turn it around, click to make it jump. */
@@ -414,6 +408,7 @@ public class CoolTitleScreen extends Screen {
 					tab = nearestTab(navDrag);
 				}
 			}
+			case SETTING -> setting.accept(CoolAnim.clamp01((x - settingX) / settingW));
 			case BAR -> barDrag.drag((float) click.y() / k, barGrab);
 			case PREVIEW -> {
 				previewYaw += (float) deltaX / k * 0.03f;
@@ -435,6 +430,7 @@ public class CoolTitleScreen extends Screen {
 		switch (was) {
 			case BAR, PREVIEW -> {
 			}
+			case SETTING -> CoolConfig.save();
 			case SCRUB -> seek(scrub);
 			case VOLUME -> releaseVolume();
 			// a plain click picks what was pressed, a drag picks where the handle was let go
@@ -477,7 +473,7 @@ public class CoolTitleScreen extends Screen {
 			setColumns(CoolConfig.get().shotColumns - (int) Math.signum(vertical));
 			return true;
 		}
-		if (tab == TAB_SHOTS || tab == TAB_WARDROBE || tab == TAB_NEWS) {
+		if (tab == TAB_SHOTS || tab == TAB_WARDROBE || tab == TAB_NEWS || tab == TAB_MODS) {
 			listScroll.wheel(vertical);
 			return true;
 		}
@@ -795,6 +791,7 @@ public class CoolTitleScreen extends Screen {
 			case "cm.full" -> this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
 			case "cm.quit" -> "Quit game";
 			case "cm.mute" -> "Mute / unmute";
+			case "cm.cover.full" -> "Full screen";
 			case "cm.music.prev" -> "Previous";
 			case "cm.music.next" -> "Next";
 			case "cm.music.play" -> "Play / pause";
@@ -884,6 +881,9 @@ public class CoolTitleScreen extends Screen {
 		float total = sum + 2f * pad * TABS.length;
 		float tabsX = Math.max(leftEnd, Math.min(vw / 2f - total / 2f, rx - 8f - total));
 		float tx = tabsX;
+		if (!Float.isNaN(ulX)) {
+			CoolUi.rrect(c, ulX - pad + 2f, by + 5f, ulW + 2f * pad - 4f, bh - 10f, 7f, 0x1CFFFFFF);
+		}
 		for (int i = 0; i < TABS.length; i++) {
 			float cellW = tw[i] + 2f * pad;
 			final int index = i;
@@ -904,7 +904,7 @@ public class CoolTitleScreen extends Screen {
 			}, null);
 			float on = tab == i ? 1f : 0f;
 			int col = CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, Math.max(hv, on));
-			CoolUi.text(c, tr, TABS[i], tx + pad, cy - 5f, col, 1f, false, false);
+			CoolUi.text(c, tr, TABS[i], tx + pad, cy - 5f - (tab == i ? 0f : hv), col, 1f, false, false);
 			tx += cellW;
 		}
 		float uw = tabWidth[tab];
@@ -1126,18 +1126,235 @@ public class CoolTitleScreen extends Screen {
 		return r;
 	}
 
-	/** A small segmented control; returns nothing, the pick runs with the clicked index. */
+	/** A segmented control with a pill that glides to the chosen item. */
 	private void choice(DrawContext c, TextRenderer tr, String id, String[] labels, int active, float x, float y,
 			float cell, java.util.function.IntConsumer pick) {
-		CoolUi.rrect(c, x, y, cell * labels.length + 4f, 20f, 7f, CoolUi.FIELD);
+		float w = cell * labels.length + 4f;
+		CoolUi.rrect(c, x, y, w, 20f, 10f, CoolUi.FIELD);
+		CoolUi.rrectBorder(c, x, y, w, 20f, 10f, 1f, 0x1CFFFFFF);
+		float pos = ease(pills.getOrDefault(id, (float) active), active, 14f);
+		pills.put(id, pos);
+		// the pill stretches a little while it is under way
+		float stretch = Math.min(7f, Math.abs(active - pos) * 14f);
+		float px = x + 2f + pos * cell - stretch / 2f;
+		int accent = CoolUi.accent();
+		CoolUi.rrect(c, px - 1f, y + 1f, cell + stretch + 2f, 18f, 9f, CoolUi.fade(accent, 0.22f));
+		CoolUi.rrect(c, px, y + 2f, cell + stretch, 16f, 8f, CoolUi.fade(accent, 0.8f));
+		CoolUi.rrect(c, px + 7f, y + 2.5f, cell + stretch - 14f, 1f / CoolUi.px, 0f, 0x40FFFFFF);
 		for (int i = 0; i < labels.length; i++) {
 			final int index = i;
 			float cx = x + 2f + i * cell;
 			float hv = area(id + i, cx, y + 2f, cell, 16f, () -> pick.accept(index), null);
-			CoolUi.rrect(c, cx, y + 2f, cell, 16f, 5f,
-				i == active ? CoolUi.fade(CoolUi.accent(), 0.55f) : CoolUi.fade(0x26FFFFFF, hv));
-			centered(c, tr, labels[i], cx + cell / 2f, y + 6f, i == active ? CoolUi.TEXT : CoolUi.TEXT_DIM, 0.85f, false);
+			float on = CoolAnim.clamp01(1f - Math.abs(pos - i));
+			if (on < 0.5f) {
+				CoolUi.rrect(c, cx, y + 2f, cell, 16f, 8f, CoolUi.fade(0x20FFFFFF, hv));
+			}
+			centered(c, tr, labels[i], cx + cell / 2f, y + 6f - (1f - on) * hv * 0.8f,
+				CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, Math.max(on, hv)), 0.85f, false);
 		}
+	}
+
+	// ================================================================== mods tab
+	private void modsPanel(DrawContext c, TextRenderer tr) {
+		float[] r = panel(c, tr, "Mods");
+		choice(c, tr, "cm.mods.tab", new String[] {"Client mods", "Installed"}, installedMods ? 1 : 0, r[0] + 10f,
+			r[1] + 28f, 70f, i -> {
+				if (installedMods != (i == 1)) {
+					installedMods = i == 1;
+					modsShownAt = System.currentTimeMillis();
+					listScroll.reset();
+				}
+			});
+		if (installedMods) {
+			installedPanel(c, tr, r);
+		} else {
+			clientPanel(c, tr, r);
+		}
+		CoolUi.alpha = 1f;
+	}
+
+	/** 0..1 slide-in of the n-th row after switching tabs. */
+	private float entrance(int n) {
+		if (!CoolAnim.enabled()) {
+			return 1f;
+		}
+		float t = CoolAnim.clamp01((System.currentTimeMillis() - modsShownAt - Math.min(n, 10) * 30L) / 220f);
+		return 1f - (1f - t) * (1f - t) * (1f - t);
+	}
+
+	private void toggle(DrawContext c, String id, float x, float y, boolean on) {
+		float k = CoolAnim.approach(id.intern(), on ? 1f : 0f, 16f);
+		CoolUi.rrect(c, x, y, 22f, 11f, 5.5f, CoolRender.lerp(0xFF3A4052, CoolUi.accent(), k));
+		CoolUi.disc(c, x + 5.5f + 11f * k, y + 5.5f, 4f, 0xFFFFFFFF);
+	}
+
+	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
+		CoolConfig cfg = CoolConfig.get();
+		float top = r[1] + 54f;
+		float listW = Math.max(130f, r[2] * 0.42f);
+		float in = entrance(0);
+		float x = r[0] + 10f - (1f - in) * 12f;
+		float hv = area("cm.client.layers", x, top, listW - 16f, 38f, () -> { }, null);
+		CoolUi.rrect(c, x, top, listW - 16f, 38f, 9f, CoolUi.fade(0x40FFFFFF, 0.45f + 0.35f * hv));
+		CoolUi.rrectBorder(c, x, top, listW - 16f, 38f, 9f, 1f, CoolUi.fade(CoolUi.accent(), 0.8f));
+		CoolUi.text(c, tr, fit(tr, "3D Skin Layers", listW - 56f, 1f), x + 9f, top + 9f, CoolUi.TEXT, 1f, true, false);
+		CoolUi.text(c, tr, cfg.skinLayers ? "On" : "Off", x + 9f, top + 23f, CoolUi.TEXT_DIM, 0.8f, false, false);
+		float tx = x + listW - 46f;
+		area("cm.client.layers.on", tx - 4f, top + 8f, 30f, 22f, () -> {
+			cfg.skinLayers = !cfg.skinLayers;
+			CoolConfig.save();
+		}, null);
+		toggle(c, "cm.client.layers.knob", tx, top + 13.5f, cfg.skinLayers);
+
+		// settings of the selected mod
+		float sx = r[0] + listW + 2f;
+		float sw = r[2] - listW - 10f;
+		CoolUi.rrect(c, sx, r[1] + 8f, sw, r[3] - 16f, 10f, CoolUi.FIELD);
+		CoolUi.text(c, tr, "Settings", sx + 10f, r[1] + 17f, CoolUi.TEXT, 1f, true, false);
+		float view = r[3] - 48f;
+		float y0 = r[1] + 34f;
+		listScroll.update(6 * 20f, view, dt);
+		beginList(c, sx + 2f, y0, sw - 4f, view);
+		float y = y0 - listScroll.pos;
+		y = settingSlider(c, tr, "cm.layers.depth", "Thickness", Math.round(cfg.layersDepth * 100) + "%", sx, y, sw,
+			cfg.layersDepth - 1f, v -> cfg.layersDepth = 1f + Math.round(v * 10f) / 10f);
+		y = settingSlider(c, tr, "cm.layers.range", "Distance", cfg.layersDistance + " blocks", sx, y, sw,
+			(cfg.layersDistance - 8) / 56f, v -> cfg.layersDistance = 8 + Math.round(v * 56f));
+		y = settingSwitch(c, tr, "cm.layers.hat", "Hat", sx, y, sw, cfg.layersHat, () -> cfg.layersHat = !cfg.layersHat);
+		y = settingSwitch(c, tr, "cm.layers.jacket", "Jacket", sx, y, sw, cfg.layersJacket,
+			() -> cfg.layersJacket = !cfg.layersJacket);
+		y = settingSwitch(c, tr, "cm.layers.sleeves", "Sleeves", sx, y, sw, cfg.layersSleeves,
+			() -> cfg.layersSleeves = !cfg.layersSleeves);
+		settingSwitch(c, tr, "cm.layers.pants", "Pants", sx, y, sw, cfg.layersPants,
+			() -> cfg.layersPants = !cfg.layersPants);
+		endList(c);
+		scrollBar(c, listScroll, sx + sw - 5f, y0, view);
+	}
+
+	private float settingSlider(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
+			float w, float frac, java.util.function.Consumer<Float> set) {
+		CoolUi.text(c, tr, label, x + 10f, y + 6f, CoolUi.TEXT, 0.85f, false, false);
+		float bx = x + 66f;
+		float bw = Math.max(20f, w - 122f);
+		CoolUi.text(c, tr, value, bx + bw + 8f, y + 6f, CoolUi.TEXT_DIM, 0.75f, false, false);
+		slider(c, id, bx, y + 10f, bw, CoolAnim.clamp01(frac), drag == Drag.SETTING, () -> {
+			drag = Drag.SETTING;
+			setting = set;
+			settingX = bx;
+			settingW = bw;
+			set.accept(CoolAnim.clamp01((mx - bx) / bw));
+		});
+		return y + 20f;
+	}
+
+	private float settingSwitch(DrawContext c, TextRenderer tr, String id, String label, float x, float y, float w,
+			boolean on, Runnable flip) {
+		float hv = area(id, x + 5f, y + 1f, w - 14f, 18f, () -> {
+			flip.run();
+			CoolConfig.save();
+		}, null);
+		CoolUi.rrect(c, x + 5f, y + 1f, w - 14f, 18f, 6f, CoolUi.fade(0x20FFFFFF, hv));
+		CoolUi.text(c, tr, label, x + 10f, y + 6f, CoolUi.TEXT, 0.85f, false, false);
+		toggle(c, id + ".knob", x + w - 36f, y + 4.5f, on);
+		return y + 20f;
+	}
+
+	private void modIcon(DrawContext c, TextRenderer tr, CoolMods.Info mod, float x, float y, float size) {
+		CoolMods.Icon icon = CoolMods.icon(mod.id());
+		if (icon != null) {
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(x, y);
+			c.getMatrices().scale(size / icon.width(), size / icon.height());
+			c.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, icon.id(), 0, 0, 0f, 0f, icon.width(),
+				icon.height(), icon.width(), icon.height(), CoolUi.a(0xFFFFFFFF));
+			c.getMatrices().popMatrix();
+			return;
+		}
+		CoolUi.rrect(c, x, y, size, size, 5f, CoolUi.fade(CoolUi.accent(), 0.45f));
+		centered(c, tr, mod.name().isEmpty() ? "?" : mod.name().substring(0, 1), x + size / 2f, y + size / 2f - 4.5f,
+			CoolUi.TEXT, 1f, true);
+	}
+
+	private void installedPanel(DrawContext c, TextRenderer tr, float[] r) {
+		List<CoolMods.Info> mods = CoolMods.list().stream().filter(m -> showLibraries || !m.library()).toList();
+		float listW = Math.max(150f, r[2] * 0.54f);
+		float top = r[1] + 54f;
+		float view = r[1] + r[3] - 6f - top;
+		float bx = r[0] + 162f;
+		float bv = area("cm.mods.libs", bx, r[1] + 30f, 72f, 16f, () -> {
+			showLibraries = !showLibraries;
+			listScroll.reset();
+		}, null);
+		CoolUi.rrect(c, bx, r[1] + 30f, 72f, 16f, 8f,
+			showLibraries ? CoolUi.fade(CoolUi.accent(), 0.5f) : CoolUi.fade(0x30FFFFFF, 0.5f + 0.5f * bv));
+		centered(c, tr, "Libraries", bx + 36f, r[1] + 34f, CoolUi.TEXT, 0.75f, false);
+
+		CoolMods.Info picked = mods.stream().filter(m -> m.id().equals(selectedMod)).findFirst()
+			.orElse(mods.isEmpty() ? null : mods.get(0));
+		listScroll.update(mods.size() * 29f, view, dt);
+		beginList(c, r[0] + 6f, top, listW - 12f, view);
+		for (int i = 0; i < mods.size(); i++) {
+			CoolMods.Info mod = mods.get(i);
+			float y = top + i * 29f - listScroll.pos;
+			if (y + 29f < top || y > top + view) {
+				continue;
+			}
+			float in = entrance(i);
+			float x = r[0] + 10f - (1f - in) * 14f;
+			float w = listW - 24f;
+			float hv = area("cm.mod." + mod.id(), x, y + 1f, w, 26f, () -> selectedMod = mod.id(), null);
+			boolean on = mod == picked;
+			CoolUi.rrect(c, x, y + 1f, w, 26f, 8f,
+				on ? CoolUi.fade(CoolUi.accent(), 0.35f * in) : CoolUi.fade(0x40FFFFFF, (0.35f + 0.4f * hv) * in));
+			modIcon(c, tr, mod, x + 4f, y + 4f, 20f);
+			float nudge = 2f * hv;
+			CoolUi.text(c, tr, fit(tr, mod.name(), w - 36f, 0.9f), x + 30f + nudge, y + 5f, CoolUi.TEXT, 0.9f, false, false);
+			CoolUi.text(c, tr, fit(tr, mod.version(), w - 36f, 0.7f), x + 30f + nudge, y + 17f, CoolUi.TEXT_DIM, 0.7f,
+				false, false);
+		}
+		endList(c);
+		scrollBar(c, listScroll, r[0] + listW - 9f, top, view);
+
+		float dx = r[0] + listW + 2f;
+		float dw = r[2] - listW - 10f;
+		CoolUi.rrect(c, dx, r[1] + 8f, dw, r[3] - 16f, 10f, CoolUi.FIELD);
+		if (picked == null) {
+			centered(c, tr, "No mods to show", dx + dw / 2f, r[1] + r[3] / 2f, CoolUi.TEXT_DIM, 0.85f, false);
+			return;
+		}
+		modIcon(c, tr, picked, dx + 10f, r[1] + 18f, 30f);
+		CoolUi.text(c, tr, fit(tr, picked.name(), dw - 54f, 1f), dx + 46f, r[1] + 22f, CoolUi.TEXT, 1f, true, false);
+		CoolUi.text(c, tr, fit(tr, picked.authors(), dw - 54f, 0.75f), dx + 46f, r[1] + 36f, CoolUi.TEXT_DIM, 0.75f,
+			false, false);
+		float ty = r[1] + 56f;
+		float max = r[1] + r[3] - 36f;
+		StringBuilder line = new StringBuilder();
+		for (String word : picked.description().split("\\s+")) {
+			if (line.length() > 0 && CoolUi.width(tr, line + " " + word, 0.8f, false) > dw - 20f) {
+				if (ty > max) {
+					break;
+				}
+				CoolUi.text(c, tr, line.toString(), dx + 10f, ty, CoolUi.TEXT_DIM, 0.8f, false, false);
+				ty += 11f;
+				line.setLength(0);
+			}
+			line.append(line.length() > 0 ? " " : "").append(word);
+		}
+		if (ty <= max) {
+			CoolUi.text(c, tr, fit(tr, line.toString(), dw - 20f, 0.8f), dx + 10f, ty, CoolUi.TEXT_DIM, 0.8f, false, false);
+		}
+		popupButton(c, tr, "cm.mods.config", "Settings", dx + 10f, r[1] + r[3] - 32f, dw - 20f, true, () -> {
+			if (picked.id().equals("coolmenu")) {
+				openCoolSettings();
+				return;
+			}
+			Screen screen = CoolMods.config(picked.id(), this);
+			if (screen != null) {
+				this.client.setScreen(screen);
+			} else {
+				say("No settings screen (most mods need Mod Menu for this)");
+			}
+		});
 	}
 
 	private float[] columnsArea;
@@ -1362,6 +1579,7 @@ public class CoolTitleScreen extends Screen {
 				CoolUi.rrect(c, x, y, cellW, cellH, 8f, CoolUi.fade(0x30FFFFFF, 0.4f + 0.6f * hv));
 				Identifier skinId = CoolWardrobe.texture(look);
 				if (skinId != null) {
+					cardModel.layers = false;
 					cardModel.model(c, skinId, look.slim(), x + cellW / 2f, y + cellH - 19f - 2f * hv, 2.15f + 0.1f * hv,
 						0.45f + 0.25f * hv, 0.2f);
 					if (skinId.equals(wornNow)) {
@@ -1408,7 +1626,7 @@ public class CoolTitleScreen extends Screen {
 		if (cfg.previewSpin && drag != Drag.PREVIEW) {
 			previewYaw = (previewYaw + dt * 0.9f) % ((float) Math.PI * 2f);
 		}
-		float stageH = h - 46f;
+		float stageH = h - 64f;
 		area("cm.ward.turn", x + 2f, y + 18f, w - 4f, stageH, () -> {
 			drag = Drag.PREVIEW;
 			ownSound = true;
@@ -1431,7 +1649,9 @@ public class CoolTitleScreen extends Screen {
 		} catch (Throwable t) {
 			skin = null;
 		}
-		// auto rotate switch
+		// 3D layers and auto rotate switches
+		settingSwitch(c, tr, "cm.ward.layers", "3D layers", x + 1f, y + h - 42f, w + 3f, cfg.skinLayers,
+			() -> cfg.skinLayers = !cfg.skinLayers);
 		float sy = y + h - 22f;
 		float hv = area("cm.ward.spin", x + 6f, sy, w - 12f, 16f, () -> {
 			cfg.previewSpin = !cfg.previewSpin;
@@ -1547,6 +1767,24 @@ public class CoolTitleScreen extends Screen {
 		}
 		CoolUi.iconScale = 1f;
 		CoolUi.rrectBorder(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, 1f, 0x30FFFFFF);
+
+		// small button in the corner of the cover: full screen player
+		float shown = fadeTo("cm.cover.expand", over(tx - 2f, ty - 2f, 30f, 30f));
+		if (shown > 0.02f) {
+			float ex = tx + 15f;
+			float ey = ty + 15f;
+			hint("cm.cover.full", ex, ey, 13f, 13f);
+			float eh = area("cm.cover.full", ex, ey, 13f, 13f,
+				() -> this.client.setScreen(new CoolMediaScreen(this)), null);
+			float before = CoolUi.alpha;
+			CoolUi.alpha = before * shown;
+			CoolUi.rrect(c, ex - eh, ey - eh, 13f + 2 * eh, 13f + 2 * eh, 4f,
+				CoolRender.lerp(0xE0151821, 0xFF000000 | accent, eh));
+			for (int s = -1; s <= 1; s += 2) {
+				roundCorner(c, ex + 6.5f + s * 3.2f, ey + 6.5f - s * 3.2f, -s * 2.8f, s * 2.8f, 0.6f, 1.1f, CoolUi.TEXT);
+			}
+			CoolUi.alpha = before;
+		}
 
 		float textX = x + 40f;
 		float maxW = x + w - 8f - textX;
@@ -1682,7 +1920,7 @@ public class CoolTitleScreen extends Screen {
 
 		int accent = CoolUi.accent();
 		float cardW = 176f;
-		float cardH = 164f;
+		float cardH = 172f;
 		float x = vw - 10f - cardW;
 		float y = vh - 10f - cardH;
 		CoolUi.glass(c, x, y, cardW, cardH, 10f);
