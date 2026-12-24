@@ -29,10 +29,10 @@ public abstract class OptionsScreenMixin extends Screen {
 
 	@Inject(method = "init()V", at = @At("TAIL"), require = 0)
 	private void coolmenu$add(CallbackInfo ci) {
-		TextIconButtonWidget button = TextIconButtonWidget.builder(Text.literal("CoolMenu Settings"),
+		TextIconButtonWidget button = TextIconButtonWidget.builder(Text.literal("Ember Settings"),
 				b -> this.client.setScreen(new CoolSettingsScreen(this)), true)
 			.width(20).texture(Identifier.of("coolmenu", "icon/settings"), 12, 12).build();
-		button.setTooltip(Tooltip.of(Text.literal("CoolMenu Settings")));
+		button.setTooltip(Tooltip.of(Text.literal("Ember Settings")));
 		this.coolmenu$button = this.addDrawableChild(button);
 		coolmenu$place();
 	}

@@ -11,6 +11,10 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,6 +80,143 @@ final class CoolMods {
 	}
 
 	private static Map<String, Object> factories;
+
+	private static final Map<String, Boolean> HAS_CONFIG = new HashMap<>();
+
+	static boolean modMenu() {
+		return FabricLoader.getInstance().isModLoaded("modmenu");
+	}
+
+	/**
+	 * Whether this mod really has a settings screen. Mod Menu hands out an empty factory for mods without
+	 * one, so the screen is made once to see, and the answer is kept.
+	 */
+	static boolean hasConfig(String id, Screen parent) {
+		if (id.equals("coolmenu")) {
+			return true;
+		}
+		Boolean known = HAS_CONFIG.get(id);
+		if (known == null) {
+			known = config(id, parent) != null;
+			HAS_CONFIG.put(id, known);
+		}
+		return known;
+	}
+
+	/** The website or source page of a mod, or null. */
+	static String website(String id) {
+		try {
+			var contact = FabricLoader.getInstance().getModContainer(id).orElseThrow().getMetadata().getContact();
+			String url = contact.get("homepage").orElse(contact.get("sources").orElse(null));
+			return url != null && url.startsWith("https://") ? url : null;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	// ------------------------------------------------------------------ icon tiles
+	private static final Map<String, Optional<CoolImages.Tex>> TILES = new HashMap<>();
+	private static final Map<String, Integer> COLORS = new HashMap<>();
+
+	private static BufferedImage picture(String id) throws Exception {
+		ModContainer mod = FabricLoader.getInstance().getModContainer(id).orElseThrow();
+		Path path = mod.findPath(mod.getMetadata().getIconPath(64).orElseThrow()).orElseThrow();
+		try (InputStream in = Files.newInputStream(path)) {
+			BufferedImage image = ImageIO.read(in);
+			if (image == null) {
+				throw new IllegalStateException("no picture");
+			}
+			return CoolImages.copy(image);
+		}
+	}
+
+	/** The colour the icon has most of, preferring real colours over grey; the accent colour without an icon. */
+	static int color(String id) {
+		Integer found = COLORS.get(id);
+		if (found != null) {
+			return found;
+		}
+		int color = CoolUi.accent();
+		try {
+			BufferedImage img = picture(id);
+			float[] weight = new float[512];
+			float[][] sum = new float[512][3];
+			int step = Math.max(1, Math.max(img.getWidth(), img.getHeight()) / 64);
+			for (int y = 0; y < img.getHeight(); y += step) {
+				for (int x = 0; x < img.getWidth(); x += step) {
+					int p = img.getRGB(x, y);
+					if ((p >>> 24) < 128) {
+						continue;
+					}
+					int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+					int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
+					float w = 0.08f + (max - min) / 255f;
+					int bucket = (r >> 5) << 6 | (g >> 5) << 3 | (b >> 5);
+					weight[bucket] += w;
+					sum[bucket][0] += r * w;
+					sum[bucket][1] += g * w;
+					sum[bucket][2] += b * w;
+				}
+			}
+			int best = 0;
+			for (int i = 1; i < 512; i++) {
+				if (weight[i] > weight[best]) {
+					best = i;
+				}
+			}
+			if (weight[best] > 0f) {
+				color = 0xFF000000 | (int) (sum[best][0] / weight[best]) << 16 | (int) (sum[best][1] / weight[best]) << 8
+					| (int) (sum[best][2] / weight[best]);
+			}
+		} catch (Exception ignored) {
+		}
+		COLORS.put(id, color);
+		return color;
+	}
+
+	/**
+	 * The icon as a square of exactly px screen pixels with its two left corners rounded, so it can fill the
+	 * left end of a card from edge to edge. See-through parts get a dark shade of the icon's own colour.
+	 */
+	static CoolImages.Tex tile(String id, int px, int radius) {
+		String key = id + ":" + px + ":" + radius;
+		Optional<CoolImages.Tex> found = TILES.get(key);
+		if (found != null) {
+			return found.orElse(null);
+		}
+		CoolImages.Tex tex = null;
+		try {
+			BufferedImage in = picture(id);
+			int color = color(id);
+			BufferedImage out = new BufferedImage(px, px, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = out.createGraphics();
+			g.setColor(new java.awt.Color(((color >> 16) & 255) / 3, ((color >> 8) & 255) / 3, (color & 255) / 3));
+			g.fillRect(0, 0, px, px);
+			if (in.getWidth() < px) {
+				// pixel art stays crisp when it is made larger
+				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+					RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+				g.drawImage(in, 0, 0, px, px, null);
+			} else {
+				g.drawImage(CoolImages.scale(in, px, px), 0, 0, null);
+			}
+			g.dispose();
+			int r = Math.min(radius, px / 2);
+			for (int y = 0; y < r; y++) {
+				for (int x = 0; x < r; x++) {
+					float cover = CoolAnim.clamp01(r - (float) Math.hypot(r - x - 0.5f, r - y - 0.5f) + 0.5f);
+					for (int yy : new int[] {y, px - 1 - y}) {
+						int p = out.getRGB(x, yy);
+						out.setRGB(x, yy, (Math.round((p >>> 24) * cover) << 24) | (p & 0xFFFFFF));
+					}
+				}
+			}
+			tex = CoolImages.texture(out);
+		} catch (Exception ignored) {
+		}
+		TILES.put(key, Optional.ofNullable(tex));
+		return tex;
+	}
 
 	/** The settings screen of a mod, or null when it has none (or Mod Menu is not installed). */
 	static Screen config(String id, Screen parent) {

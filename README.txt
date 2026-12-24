@@ -1,8 +1,19 @@
-CoolMenu v1.10.1
-============
+Ember v1.11.0 (was CoolMenu)
+============================
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
-2. Wait for the green build under Actions, download "coolmenu-jar", replace the old jar in your mods folder.
+2. Wait for the green build under Actions, download "ember-jar". Delete the old coolmenu jar from your mods folder first
+   (two copies stop the game from starting), then add the new one. Your settings and skins stay.
+
+New in 1.11.0
+- New name (Ember) and logo.
+- Installed mods: icons fill their cards, new detail card, clear "Open settings" / "No settings" button.
+- Wardrobe: add skins by file, URL or username; edit (name, classic/slim), download, delete (also by
+  right-click). Essential import only adds skins that are not in the list yet.
+- Sharper 3D layers in menu previews, reset button for the preview, fixed refresh icon.
+- Notifications (bell) work; the Discord button is gone.
+- Tabs slide; the box around them stays in place.
+- Screenshot viewer and editor have margins. Save replaces the screenshot; the arrow offers a copy.
 
 New in 1.10.0
 - "Client mods" is now "Mods", with two tabs: Client mods and Installed (all your mods; "Settings" opens a

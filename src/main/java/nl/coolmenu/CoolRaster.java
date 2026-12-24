@@ -2,6 +2,7 @@ package nl.coolmenu;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * A tiny software renderer with a depth buffer for the menu figure. Drawing hundreds of little blocks far to
@@ -20,6 +21,14 @@ final class CoolRaster {
 			float originY, float scale) {
 		Arrays.fill(out, 0);
 		Arrays.fill(depth, -Float.MAX_VALUE);
+		// horizontal bands on all processor cores: every band only touches its own rows
+		int bands = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+		IntStream.range(0, bands).parallel().forEach(band -> band(out, depth, w, band * h / bands,
+			(band + 1) * h / bands, skin, faces, originX, originY, scale));
+	}
+
+	private static void band(int[] out, float[] depth, int w, int top, int bottom, int[] skin, List<Face> faces,
+			float originX, float originY, float scale) {
 		for (Face f : faces) {
 			float ax = originX + f.x() * scale, ay = originY + f.y() * scale;
 			float ux = f.ux() * scale, uy = f.uy() * scale, vx = f.vx() * scale, vy = f.vy() * scale;
@@ -29,8 +38,8 @@ final class CoolRaster {
 			}
 			int minX = Math.max(0, (int) Math.floor(ax + Math.min(0, ux) + Math.min(0, vx)));
 			int maxX = Math.min(w - 1, (int) Math.ceil(ax + Math.max(0, ux) + Math.max(0, vx)));
-			int minY = Math.max(0, (int) Math.floor(ay + Math.min(0, uy) + Math.min(0, vy)));
-			int maxY = Math.min(h - 1, (int) Math.ceil(ay + Math.max(0, uy) + Math.max(0, vy)));
+			int minY = Math.max(top, (int) Math.floor(ay + Math.min(0, uy) + Math.min(0, vy)));
+			int maxY = Math.min(bottom - 1, (int) Math.ceil(ay + Math.max(0, uy) + Math.max(0, vy)));
 			for (int y = minY; y <= maxY; y++) {
 				for (int x = minX; x <= maxX; x++) {
 					float dx = x + 0.5f - ax, dy = y + 0.5f - ay;
@@ -42,7 +51,8 @@ final class CoolRaster {
 					}
 					float z = f.z() + s * f.uz() + t * f.vz();
 					int i = y * w + x;
-					if (z <= depth[i]) {
+					// the margin stops two surfaces in the same place from speckling through each other
+					if (z <= depth[i] + 0.003f) {
 						continue;
 					}
 					int tu = f.u() + Math.max(0, Math.min(f.tw() - 1, (int) (s * f.tw())));

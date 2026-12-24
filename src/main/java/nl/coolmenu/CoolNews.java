@@ -8,6 +8,13 @@ final class CoolNews {
 	}
 
 	static final List<Item> ITEMS = List.of(
+		new Item("1.11.0", "CoolMenu is now Ember", List.of(
+			"New name and logo.",
+			"Add skins from a file, a link or a username; edit and delete them.",
+			"Importing from Essential again only adds new skins.",
+			"Sharper 3D skin layers and a reset button for the preview.",
+			"New mod cards, working notifications and smoother tabs.",
+			"Screenshot editor: Save, or Save as a copy.")),
 		new Item("1.9.0", "Screenshot editor and 3D wardrobe", List.of(
 			"View screenshots in game, also from the pause menu.",
 			"Edit them: draw, arrows, blur, text, crop and colours.",
@@ -15,7 +22,7 @@ final class CoolNews {
 			"Launcher skins show up again.",
 			"Icons next to the mod buttons.")),
 		new Item("1.8.0", "Wardrobe and news", List.of(
-			"New wardrobe: your launcher skins and your own CoolMenu skins.",
+			"New wardrobe: your launcher skins and your own Ember skins.",
 			"Copy your saved Essential skins over with one click.",
 			"Screenshots: sharper, rounded, 3 to 6 per row.",
 			"Click the album cover to jump to where it is playing.",

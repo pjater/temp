@@ -42,7 +42,7 @@ public class CoolSettingsScreen extends Screen {
 	private float my;
 
 	public CoolSettingsScreen(Screen parent) {
-		super(Text.literal("CoolMenu Settings"));
+		super(Text.literal("Ember Settings"));
 		this.parent = parent;
 	}
 
@@ -50,7 +50,7 @@ public class CoolSettingsScreen extends Screen {
 		CoolConfig c = CoolConfig.get();
 		return switch (category) {
 			case 0 -> List.of(
-				new Option("CoolMenu", "The whole theme", () -> c.enabled, v -> c.enabled = v),
+				new Option("Ember", "The whole theme", () -> c.enabled, v -> c.enabled = v),
 				new Option("Custom main menu", "The village title screen", () -> c.customTitle, v -> c.customTitle = v),
 				new Option("Custom font", "Poppins instead of pixels", () -> c.customFont, v -> c.customFont = v),
 				new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof, v -> c.packProof = v));

@@ -156,8 +156,8 @@ final class CoolPlayer {
 				add(faces, a, b, d, q.u(), q.v(), 1, 1, q.ny() > 0f ? 0.08f : (q.ny() < 0f ? -0.18f : 0f));
 			}
 		}
-		// pixels per skin pixel; capped so that redrawing stays cheap
-		float scale = Math.min(12f, unit * CoolUi.px);
+		// one texture pixel per screen pixel, so the blocks are as sharp as the flat figure
+		float scale = Math.min(34f, unit * CoolUi.px);
 		int w = (int) Math.ceil(40f * scale);
 		int h = (int) Math.ceil(52f * scale);
 		if (canvas == null || w != canvasW || h != canvasH) {
@@ -186,7 +186,9 @@ final class CoolPlayer {
 		}
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
-		m.translate(px - 20f * unit, py - 44f * unit);
+		// on whole screen pixels, otherwise the edges shimmer
+		m.translate(Math.round((px - 20f * unit) * CoolUi.px) / CoolUi.px,
+			Math.round((py - 44f * unit) * CoolUi.px) / CoolUi.px);
 		m.scale(unit / scale, unit / scale);
 		c.drawTexture(RenderPipelines.GUI_TEXTURED, canvasId, 0, 0, 0f, 0f, w, h, w, h, CoolUi.a(0xFFFFFFFF));
 		m.popMatrix();

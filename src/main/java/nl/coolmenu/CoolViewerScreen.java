@@ -35,6 +35,11 @@ final class CoolViewerScreen extends CoolPanelScreen {
 	private long confirmUntil;
 	private String message = "";
 	private long messageUntil;
+	/** Where the picture is shown, for zooming around the cursor. */
+	private float viewX;
+	private float viewY;
+	private float viewW = 1f;
+	private float viewH = 1f;
 
 	CoolViewerScreen(Screen parent, File start) {
 		super(parent, "Screenshots");
@@ -121,13 +126,17 @@ final class CoolViewerScreen extends CoolPanelScreen {
 
 	@Override
 	protected void content(DrawContext c) {
-		float top = 30f;
-		float bottom = 46f;
-		float viewX = 8f;
-		float viewY = top;
-		float viewW = vw - 16f;
-		float viewH = vh - top - bottom;
+		float m = 14f;
+		float barH = 32f;
+		float stripH = files.size() > 1 ? 44f : 0f;
+		float stageY = 12f + barH + 8f;
+		float stageH = vh - stageY - 12f - (stripH > 0f ? stripH + 8f : 0f);
+		viewX = m + 8f;
+		viewY = stageY + 8f;
+		viewW = vw - 2f * m - 16f;
+		viewH = stageH - 16f;
 
+		CoolUi.glass(c, m, stageY, vw - 2f * m, stageH, 12f, 0xFF12151D, 0x1CFFFFFF);
 		if (current == null) {
 			centered(c, "No screenshots yet. Press F2 in a world to take one.", vw / 2f, vh / 2f - 4f, CoolUi.TEXT_DIM, 1f);
 		} else if (picture == null) {
@@ -138,57 +147,63 @@ final class CoolViewerScreen extends CoolPanelScreen {
 		}
 
 		// ---- top bar
-		iconButton(c, "view.back", BACK, "Back", 8f, 6f, 24f, false, this::close);
+		CoolUi.glass(c, m, 12f, vw - 2f * m, barH, 11f, 0xFF161A23, 0x24FFFFFF);
+		float by = 12f + 7f;
+		iconButton(c, "view.back", BACK, "Back", m + 8f, by, 26f, false, this::close);
 		if (current != null) {
 			String info = (index + 1) + " / " + files.size()
 				+ (picture != null ? "   " + picture.getWidth() + " x " + picture.getHeight() : "")
 				+ (zoom > 1.01f ? "   " + Math.round(zoom * 100) + "%" : "");
 			String name = current.getName();
-			if (textWidth(name, 0.9f) > vw - 220f) {
+			if (textWidth(name, 0.9f) > vw - 260f) {
 				name = name.substring(0, Math.min(name.length(), 16)) + "...";
 			}
-			text(c, name, 40f, 7f, CoolUi.TEXT, 0.9f);
-			text(c, info, 40f, 18f, CoolUi.TEXT_DIM, 0.72f);
+			text(c, name, m + 42f, 18f, CoolUi.TEXT, 0.9f);
+			text(c, info, m + 42f, 30f, CoolUi.TEXT_DIM, 0.72f);
 			boolean sure = System.currentTimeMillis() < confirmUntil;
 			// asking "Sure?" needs words, and a little more room
-			float shift = sure ? 20f : 0f;
+			float shift = sure ? 18f : 0f;
+			float right = vw - m - 8f;
 			if (sure) {
-				button(c, "view.delete", "Sure?", vw - 52f, 6f, 44f, true, this::delete);
+				button(c, "view.delete", "Sure?", right - 44f, by, 44f, true, this::delete);
 			} else {
-				iconButton(c, "view.delete", TRASH, "Delete", vw - 32f, 6f, 24f, false, this::delete);
+				iconButton(c, "view.delete", TRASH, "Delete", right - 26f, by, 26f, false, this::delete);
 			}
-			iconButton(c, "view.folder", FOLDER, "Open folder", vw - 60f - shift, 6f, 24f, false,
+			iconButton(c, "view.folder", FOLDER, "Open folder", right - 58f - shift, by, 26f, false,
 				() -> Util.getOperatingSystem().open(CoolShots.folder()));
-			iconButton(c, "view.open", OPEN, "Open file", vw - 88f - shift, 6f, 24f, false,
+			iconButton(c, "view.open", OPEN, "Open file", right - 90f - shift, by, 26f, false,
 				() -> Util.getOperatingSystem().open(current));
 			if (picture != null) {
-				iconButton(c, "view.edit", PENCIL, "Edit", vw - 116f - shift, 6f, 24f, true, this::edit);
+				iconButton(c, "view.edit", PENCIL, "Edit", right - 130f - shift, by, 32f, true, this::edit);
 			}
 		}
 
 		// ---- arrows and strip
 		if (files.size() > 1) {
-			arrow(c, "view.prev", viewX + 4f, viewY + viewH / 2f - 16f, -1);
-			arrow(c, "view.next", viewX + viewW - 24f, viewY + viewH / 2f - 16f, 1);
+			arrow(c, "view.prev", viewX + 2f, viewY + viewH / 2f - 16f, -1);
+			arrow(c, "view.next", viewX + viewW - 22f, viewY + viewH / 2f - 16f, 1);
 			float cellW = 56f;
 			float cellH = cellW * 9f / 16f;
-			int shown = Math.max(1, Math.min(files.size(), (int) ((vw - 16f) / (cellW + 4f))));
+			int shown = Math.max(1, Math.min(files.size(), (int) ((vw - 2f * m - 12f) / (cellW + 5f))));
 			int first = Math.max(0, Math.min(files.size() - shown, index - shown / 2));
-			float x = (vw - shown * (cellW + 4f) + 4f) / 2f;
+			float stripW = shown * (cellW + 5f) - 5f + 14f;
+			float stripY = vh - 12f - stripH;
+			CoolUi.glass(c, (vw - stripW) / 2f, stripY, stripW, stripH, 11f, 0xFF161A23, 0x24FFFFFF);
+			float x = (vw - stripW) / 2f + 7f;
 			for (int i = first; i < first + shown; i++) {
 				final int pick = i;
-				float y = vh - 38f;
+				float y = stripY + (stripH - cellH) / 2f;
 				float hv = area("view.strip." + i, x, y, cellW, cellH, () -> open(pick));
-				CoolShots.draw(c, files.get(i), x, y, cellW, cellH, 4f);
-				CoolUi.rrectBorder(c, x, y, cellW, cellH, 4f, i == index ? 2f : 1f,
+				CoolShots.draw(c, files.get(i), x, y, cellW, cellH, 5f);
+				CoolUi.rrectBorder(c, x, y, cellW, cellH, 5f, i == index ? 2f : 1f,
 					i == index ? CoolUi.accent() : CoolUi.fade(0xFFFFFFFF, 0.12f + 0.6f * hv));
-				x += cellW + 4f;
+				x += cellW + 5f;
 			}
 		}
 		if (System.currentTimeMillis() < messageUntil) {
 			float w = textWidth(message, 0.85f) + 20f;
-			CoolUi.glass(c, (vw - w) / 2f, top + 6f, w, 16f, 8f, 0xF0151821, 0x30FFFFFF);
-			centered(c, message, vw / 2f, top + 10f, CoolUi.TEXT, 0.85f);
+			CoolUi.glass(c, (vw - w) / 2f, viewY + 4f, w, 16f, 8f, 0xF0151821, 0x30FFFFFF);
+			centered(c, message, vw / 2f, viewY + 8f, CoolUi.TEXT, 0.85f);
 		}
 	}
 
@@ -300,8 +315,8 @@ final class CoolViewerScreen extends CoolPanelScreen {
 		float before = zoom;
 		zoom = Math.max(1f, Math.min(8f, zoom * (float) Math.pow(1.2, vertical)));
 		// keep the point under the cursor where it is
-		float cx = (float) x / k - vw / 2f;
-		float cy = (float) y / k - (30f + (vh - 76f) / 2f);
+		float cx = (float) x / k - (viewX + viewW / 2f);
+		float cy = (float) y / k - (viewY + viewH / 2f);
 		panX = cx - (cx - panX) * zoom / before;
 		panY = cy - (cy - panY) * zoom / before;
 		return true;

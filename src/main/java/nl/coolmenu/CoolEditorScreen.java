@@ -17,6 +17,8 @@ import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -24,7 +26,7 @@ import java.util.List;
 
 /**
  * Screenshot editor: pen, marker, line, arrow, box, blur, text, crop, rotate, mirror and light/colour
- * sliders, with undo and redo. Saving always writes a new file; the original stays as it is.
+ * sliders, with undo and redo. Save writes over the screenshot; the arrow next to it saves a copy instead.
  */
 final class CoolEditorScreen extends CoolPanelScreen {
 	private enum Tool {
@@ -57,6 +59,7 @@ final class CoolEditorScreen extends CoolPanelScreen {
 	private String typed = "";
 	private boolean changed;
 	private boolean saving;
+	private boolean saveMenu;
 	private long leaveUntil;
 	private String message = "";
 	private long messageUntil;
@@ -106,33 +109,38 @@ final class CoolEditorScreen extends CoolPanelScreen {
 	// ================================================================== drawing the screen
 	@Override
 	protected void content(DrawContext c) {
-		float left = 62f;
-		float right = 118f;
-		float top = 30f;
-		float bottom = 26f;
+		float m = 12f;
+		float left = m + 52f;
+		float right = m + 124f;
+		float top = m + 40f;
+		float bottom = m + 20f;
 		picture(c, left, top, vw - left - right, vh - top - bottom);
+		CoolUi.glass(c, m, m, vw - 2f * m, 32f, 11f, 0xFF161A23, 0x24FFFFFF);
+		CoolUi.glass(c, m, top, 42f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
+		CoolUi.glass(c, vw - m - 116f, top, 116f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
 
 		// ---- top bar
 		boolean leaving = System.currentTimeMillis() < leaveUntil;
+		float by = m + 7f;
 		if (leaving) {
-			button(c, "edit.back", "Discard?", 8f, 6f, 50f, true, this::leave);
+			button(c, "edit.back", "Discard?", m + 8f, by, 50f, true, this::leave);
 		} else {
-			iconButton(c, "edit.back", BACK, "Back", 8f, 6f, 24f, false, this::leave);
+			iconButton(c, "edit.back", BACK, "Back", m + 8f, by, 24f, false, this::leave);
 		}
-		float bx = leaving ? 66f : 40f;
-		iconButton(c, "edit.undo", UNDO, "Undo", bx, 6f, 24f, false, this::undo);
-		iconButton(c, "edit.redo", REDO, "Redo", bx + 28f, 6f, 24f, false, this::redo);
-		iconButton(c, "edit.rotate", ROTATE, "Rotate", bx + 62f, 6f, 24f, false, this::rotate);
-		iconButton(c, "edit.flip", MIRROR, "Mirror", bx + 90f, 6f, 24f, false, this::mirror);
-		if (saving) {
-			button(c, "edit.save", "Saving...", vw - 74f, 6f, 66f, true, this::save);
-		} else {
-			iconButton(c, "edit.save", SAVE, "Save copy", vw - 40f, 6f, 32f, true, this::save);
-		}
+		float bx = m + (leaving ? 66f : 42f);
+		iconButton(c, "edit.undo", UNDO, "Undo", bx, by, 24f, false, this::undo);
+		iconButton(c, "edit.redo", REDO, "Redo", bx + 28f, by, 24f, false, this::redo);
+		iconButton(c, "edit.rotate", ROTATE, "Rotate", bx + 62f, by, 24f, false, this::rotate);
+		iconButton(c, "edit.flip", MIRROR, "Mirror", bx + 90f, by, 24f, false, this::mirror);
+		// Save, with an arrow that offers the other way of saving
+		float sx = vw - m - 8f - 74f;
+		button(c, "edit.save", saving ? "Saving..." : "Save", sx, by, 54f, true, () -> save(false));
+		iconButton(c, "edit.savemore", saveMenu ? CHEVRON_UP : CHEVRON_DOWN, "More ways to save", sx + 56f, by, 18f, true,
+			() -> saveMenu = !saveMenu);
 
 		// ---- tools
 		Tool[] tools = Tool.values();
-		float step = Math.min(21f, (vh - top - 6f) / tools.length);
+		float step = Math.min(21f, (vh - top - m - 9f) / tools.length);
 		for (int i = 0; i < tools.length; i++) {
 			Tool t = tools[i];
 			float[][] icon = switch (t) {
@@ -145,26 +153,26 @@ final class CoolEditorScreen extends CoolPanelScreen {
 				case TEXT -> CoolPanelScreen.TEXT;
 				case CROP -> CoolPanelScreen.CROP;
 			};
-			iconButton(c, "edit.tool." + i, icon, t.label, 16f, top + i * step, 30f, t == tool, () -> {
+			iconButton(c, "edit.tool." + i, icon, t.label, m + 6f, top + 6f + i * step, 30f, t == tool, () -> {
 				tool = t;
 				crop = null;
 			});
 		}
 
 		// ---- colours, thickness and sliders
-		float px = vw - right + 8f;
-		float pw = right - 16f;
+		float px = vw - m - 108f;
+		float pw = 100f;
 		for (int i = 0; i < COLORS.length; i++) {
 			final int index = i;
 			float cx = px + 12f + (i % 4) * (pw - 24f) / 3f;
-			float cy = top + 10f + (i / 4) * 22f;
+			float cy = top + 16f + (i / 4) * 22f;
 			float hv = area("edit.color." + i, cx - 10f, cy - 10f, 20f, 20f, () -> color = index);
 			if (i == color) {
 				CoolUi.circleRing(c, cx, cy, 10f, 1.4f, 0xFFFFFFFF);
 			}
 			CoolUi.disc(c, cx, cy, 7f + hv, COLORS[i]);
 		}
-		float sy = top + 54f;
+		float sy = top + 60f;
 		for (int i = 0; i < SIZES.length; i++) {
 			final int index = i;
 			float cx = px + 12f + i * (pw - 24f) / 3f;
@@ -206,9 +214,21 @@ final class CoolEditorScreen extends CoolPanelScreen {
 		} else if (tool == Tool.BLUR) {
 			hint = "Drag over names or chat to hide them";
 		} else {
-			hint = "Saving makes a new file, the original stays";
+			hint = "Save replaces this screenshot. Use the arrow to keep the original";
 		}
-		centered(c, hint, left + (vw - left - right) / 2f, vh - 17f, CoolUi.TEXT_DIM, 0.85f);
+		centered(c, hint, left + (vw - left - right) / 2f, vh - m - 11f, CoolUi.TEXT_DIM, 0.85f);
+
+		// last, so it lies on top of everything
+		if (saveMenu) {
+			area("edit.savemenu.away", 0f, 0f, vw, vh, () -> saveMenu = false);
+			float mw = 104f;
+			float mx0 = vw - m - 8f - mw;
+			CoolUi.glass(c, mx0, m + 36f, mw, 26f, 9f, 0xFA151821, 0x38FFFFFF);
+			button(c, "edit.savecopy", "Save as a copy", mx0 + 4f, m + 40f, mw - 8f, false, () -> {
+				saveMenu = false;
+				save(true);
+			});
+		}
 	}
 
 	private void picture(DrawContext c, float x, float y, float w, float h) {
@@ -506,8 +526,8 @@ final class CoolEditorScreen extends CoolPanelScreen {
 	}
 
 	private void slide() {
-		float pw = 118f - 16f;
-		float px = vw - 118f + 8f;
+		float pw = 100f;
+		float px = vw - 12f - 108f;
 		float v = CoolAnim.clamp01((mx - px) / pw) * 2f - 1f;
 		// snaps to the middle, so "unchanged" is easy to find
 		if (Math.abs(v) < 0.06f) {
@@ -525,11 +545,12 @@ final class CoolEditorScreen extends CoolPanelScreen {
 		messageUntil = System.currentTimeMillis() + 3000L;
 	}
 
-	private void save() {
+	private void save(boolean copy) {
 		if (saving || before != null) {
 			return;
 		}
 		saving = true;
+		saveMenu = false;
 		BufferedImage out = CoolImages.copy(work);
 		int[] row = new int[out.getWidth()];
 		for (int y = 0; y < out.getHeight(); y++) {
@@ -537,16 +558,24 @@ final class CoolEditorScreen extends CoolPanelScreen {
 			adjust(row);
 			out.setRGB(0, y, row.length, 1, row, 0, row.length);
 		}
-		String name = source.getName().replaceAll("(?i)\\.png$", "").replaceAll("_edit\\d*$", "");
-		File file = new File(source.getParentFile(), name + "_edit.png");
-		for (int i = 2; file.exists(); i++) {
-			file = new File(source.getParentFile(), name + "_edit" + i + ".png");
+		File file = source;
+		if (copy) {
+			String name = source.getName().replaceAll("(?i)\\.png$", "").replaceAll("_edit\\d*$", "");
+			file = new File(source.getParentFile(), name + "_edit.png");
+			for (int i = 2; file.exists(); i++) {
+				file = new File(source.getParentFile(), name + "_edit" + i + ".png");
+			}
 		}
 		File target = file;
 		Thread t = new Thread(() -> {
 			boolean ok = false;
 			try {
-				ok = ImageIO.write(out, "png", target);
+				// written next to it first, so a failed save never damages the screenshot
+				File part = new File(target.getPath() + ".part");
+				ok = ImageIO.write(out, "png", part);
+				if (ok) {
+					Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				}
 			} catch (Exception e) {
 				System.err.println("[CoolMenu] Could not save the picture: " + e);
 			}
@@ -559,7 +588,7 @@ final class CoolEditorScreen extends CoolPanelScreen {
 				}
 				changed = false;
 				if (this.client.currentScreen == this) {
-					viewer.show(target, "Saved as " + target.getName());
+					viewer.show(target, copy ? "Saved as " + target.getName() : "Saved");
 					close();
 				}
 			});
@@ -665,7 +694,7 @@ final class CoolEditorScreen extends CoolPanelScreen {
 			switch (input.key()) {
 				case GLFW.GLFW_KEY_Z -> undo();
 				case GLFW.GLFW_KEY_Y -> redo();
-				case GLFW.GLFW_KEY_S -> save();
+				case GLFW.GLFW_KEY_S -> save(false);
 				default -> {
 					return super.keyPressed(input);
 				}

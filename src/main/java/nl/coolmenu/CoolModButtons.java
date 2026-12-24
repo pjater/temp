@@ -83,7 +83,7 @@ final class CoolModButtons {
 				}
 				String label = w.getMessage().getString().trim();
 				// our own button, and Essential's empty stand-ins (added properly below)
-				if (label.equals("CoolMenu") || label.startsWith("<essential_")) {
+				if (label.equals("CoolMenu") || label.startsWith("Ember") || label.startsWith("<essential_")) {
 					continue;
 				}
 				boolean iconButton = w.getWidth() <= 24 && w.getHeight() <= 24;

@@ -1,5 +1,6 @@
 package nl.coolmenu;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -8,19 +9,26 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -30,14 +38,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Two wardrobes: the skins saved in the Minecraft Launcher (launcher_skins.json) and CoolMenu's own
  * folder of PNG files (config/coolmenu/wardrobe), which Essential's saved skins can be copied into.
  */
 final class CoolWardrobe {
-	record Look(String name, boolean slim, byte[] png) {
+	/** file is null for skins of the launcher, which cannot be changed here. */
+	record Look(String name, boolean slim, byte[] png, File file) {
 	}
+
+	enum Added {
+		ADDED, DUPLICATE, INVALID
+	}
+
+	/** Remembers where skins came from, so an import never brings the same one in twice. */
+	private static final class Index {
+		Map<String, String> sources = new HashMap<>();
+		long essentialImported;
+	}
+
+	private static Index index;
 
 	private static final Map<String, Identifier> TEXTURES = new HashMap<>();
 	private static int next;
@@ -77,7 +100,7 @@ final class CoolWardrobe {
 				if (slim) {
 					name = name.substring(0, name.length() - 5);
 				}
-				list.add(new Look(name.replaceAll("_[0-9a-f]{6}$", ""), slim, Files.readAllBytes(f.toPath())));
+				list.add(new Look(name.replaceAll("_[0-9a-f]{6}$", ""), slim, Files.readAllBytes(f.toPath()), f));
 			} catch (Exception e) {
 				System.err.println("[CoolMenu] Could not read a skin: " + e);
 			}
@@ -140,7 +163,7 @@ final class CoolWardrobe {
 								continue;
 							}
 							String name = string(o, "name");
-							list.add(new Look(name.isBlank() ? "Skin " + (list.size() + 1) : name, slim, png));
+							list.add(new Look(name.isBlank() ? "Skin " + (list.size() + 1) : name, slim, png, null));
 						} catch (Exception bad) {
 							System.err.println("[CoolMenu] Skipped a launcher skin: " + bad);
 						}
@@ -191,7 +214,262 @@ final class CoolWardrobe {
 		}
 	}
 
-	/** Copies every skin saved in Essential into the CoolMenu folder. done runs on the render thread. */
+	private static Path indexPath() {
+		return FabricLoader.getInstance().getConfigDir().resolve("coolmenu").resolve("skins.json");
+	}
+
+	private static synchronized Index index() {
+		if (index == null) {
+			try {
+				if (Files.isRegularFile(indexPath())) {
+					index = new Gson().fromJson(Files.readString(indexPath()), Index.class);
+				}
+			} catch (Exception ignored) {
+			}
+			if (index == null || index.sources == null) {
+				index = new Index();
+			}
+		}
+		return index;
+	}
+
+	private static synchronized void saveIndex() {
+		try {
+			Files.writeString(indexPath(), new Gson().toJson(index()));
+		} catch (Exception e) {
+			System.err.println("[CoolMenu] Could not save the skin index: " + e);
+		}
+	}
+
+	/** When the last Essential import ran; 0 when there never was one. */
+	static long essentialImported() {
+		return index().essentialImported;
+	}
+
+	/** The same for two files that show the same skin, however they were saved; null when it is not a skin. */
+	private static String pixelKey(byte[] png) {
+		try {
+			BufferedImage in = ImageIO.read(new ByteArrayInputStream(png));
+			if (in == null || in.getWidth() != 64 || (in.getHeight() != 64 && in.getHeight() != 32)) {
+				return null;
+			}
+			int[] px = in.getRGB(0, 0, 64, in.getHeight(), null, 0, 64);
+			ByteBuffer bytes = ByteBuffer.allocate(px.length * 4);
+			for (int p : px) {
+				// the colour of a see-through pixel does not count
+				bytes.putInt((p >>> 24) == 0 ? 0 : p);
+			}
+			return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest(bytes.array()));
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static String clean(String name) {
+		String s = name.replaceAll("[^A-Za-z0-9 #_-]", "").trim();
+		while (s.toLowerCase().endsWith("_slim")) {
+			s = s.substring(0, s.length() - 5);
+		}
+		if (s.length() > 40) {
+			s = s.substring(0, 40).trim();
+		}
+		return s.isEmpty() ? "Skin" : s;
+	}
+
+	private static File free(File dir, String base, String end) {
+		File f = new File(dir, base + end);
+		for (int i = 2; f.exists(); i++) {
+			f = new File(dir, base + " " + i + end);
+		}
+		return f;
+	}
+
+	/** Adds a skin unless the list already has one with the same pixels. */
+	static synchronized Added add(String name, byte[] png, boolean slim, String source) {
+		String key = pixelKey(png);
+		if (key == null) {
+			return Added.INVALID;
+		}
+		for (Look look : own()) {
+			if (key.equals(pixelKey(look.png()))) {
+				if (source != null) {
+					index().sources.put(look.file().getName(), source);
+					saveIndex();
+				}
+				return Added.DUPLICATE;
+			}
+		}
+		try {
+			File out = free(folder(), clean(name), (slim ? "_slim" : "") + ".png");
+			Files.write(out.toPath(), png);
+			if (source != null) {
+				index().sources.put(out.getName(), source);
+				saveIndex();
+			}
+			return Added.ADDED;
+		} catch (Exception e) {
+			System.err.println("[CoolMenu] Could not save a skin: " + e);
+			return Added.INVALID;
+		}
+	}
+
+	/** Changes the name and arm width. The skin keeps its place in the import index. */
+	static synchronized boolean edit(Look look, String name, boolean slim) {
+		File old = look.file();
+		if (old == null) {
+			return false;
+		}
+		String stem = old.getName().substring(0, old.getName().length() - 4);
+		if (stem.endsWith("_slim")) {
+			stem = stem.substring(0, stem.length() - 5);
+		}
+		Matcher hex = Pattern.compile("_[0-9a-f]{6}$").matcher(stem);
+		String suffix = hex.find() ? hex.group() : "";
+		String base = clean(name) + suffix;
+		String end = (slim ? "_slim" : "") + ".png";
+		if (old.getName().equals(base + end)) {
+			return true;
+		}
+		File out = free(old.getParentFile(), base, end);
+		if (!old.renameTo(out)) {
+			return false;
+		}
+		String source = index().sources.remove(old.getName());
+		if (source != null) {
+			index().sources.put(out.getName(), source);
+			saveIndex();
+		}
+		return true;
+	}
+
+	static synchronized boolean delete(Look look) {
+		if (look.file() == null || !look.file().delete()) {
+			return false;
+		}
+		index().sources.remove(look.file().getName());
+		saveIndex();
+		return true;
+	}
+
+	/** Saves a copy of the skin to the Downloads folder; null when that failed. */
+	static File download(Look look) {
+		try {
+			File dir = new File(System.getProperty("user.home", "."), "Downloads");
+			if (!dir.isDirectory()) {
+				dir = FabricLoader.getInstance().getConfigDir().resolve("coolmenu").resolve("downloads").toFile();
+				dir.mkdirs();
+			}
+			File out = free(dir, clean(look.name()), ".png");
+			Files.write(out.toPath(), look.png());
+			return out;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static String message(Added added) {
+		return switch (added) {
+			case ADDED -> "Skin added";
+			case DUPLICATE -> "This skin is already in your list";
+			case INVALID -> "That is not a 64x64 skin";
+		};
+	}
+
+	/** Opens the file chooser of the operating system. */
+	static void addFromFile(boolean slim, Consumer<String> done) {
+		background("CoolMenu file chooser", () -> {
+			String result;
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				PointerBuffer filters = stack.mallocPointer(1);
+				filters.put(stack.UTF8("*.png"));
+				filters.flip();
+				String chosen = TinyFileDialogs.tinyfd_openFileDialog("Choose a skin", "", filters, "PNG skin", false);
+				if (chosen == null) {
+					result = "";
+				} else {
+					Path p = Path.of(chosen);
+					String name = p.getFileName().toString().replaceAll("(?i)\\.png$", "");
+					result = message(Files.size(p) > 1_000_000L ? Added.INVALID
+						: add(name, Files.readAllBytes(p), slim || name.endsWith("_slim"), null));
+				}
+			} catch (Throwable e) {
+				System.err.println("[CoolMenu] Could not open the file: " + e);
+				result = "Could not open that file";
+			}
+			String text = result;
+			MinecraftClient.getInstance().execute(() -> done.accept(text));
+		});
+	}
+
+	static void addFromUrl(String url, boolean slim, Consumer<String> done) {
+		background("CoolMenu skin download", () -> {
+			String result;
+			try {
+				URI uri = URI.create(url.trim());
+				if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) {
+					throw new IllegalArgumentException("not a web address");
+				}
+				String path = uri.getPath() == null ? "" : uri.getPath();
+				String name = path.substring(path.lastIndexOf('/') + 1).replaceAll("(?i)\\.png$", "");
+				byte[] png = get(uri);
+				result = message(add(name.isEmpty() || name.length() > 24 ? "Web skin" : name, png, slim, null));
+			} catch (Exception e) {
+				result = "Could not download a skin from that address";
+			}
+			String text = result;
+			MinecraftClient.getInstance().execute(() -> done.accept(text));
+		});
+	}
+
+	/** Takes the skin a player is wearing right now, with their arm width. */
+	static void addFromName(String player, Consumer<String> done) {
+		background("CoolMenu skin lookup", () -> {
+			String result;
+			try {
+				String name = player.trim();
+				if (!name.matches("[A-Za-z0-9_]{1,16}")) {
+					throw new IllegalArgumentException("not a username");
+				}
+				JsonObject user = json(URI.create("https://api.mojang.com/users/profiles/minecraft/" + name));
+				JsonObject profile = json(URI.create("https://sessionserver.mojang.com/session/minecraft/profile/"
+					+ user.get("id").getAsString()));
+				String data = profile.getAsJsonArray("properties").get(0).getAsJsonObject().get("value").getAsString();
+				JsonObject skin = JsonParser.parseString(new String(Base64.getDecoder().decode(data), StandardCharsets.UTF_8))
+					.getAsJsonObject().getAsJsonObject("textures").getAsJsonObject("SKIN");
+				boolean slim = skin.has("metadata")
+					&& "slim".equals(string(skin.getAsJsonObject("metadata"), "model"));
+				byte[] png = get(URI.create(skin.get("url").getAsString().replace("http://", "https://")));
+				result = message(add(user.get("name").getAsString(), png, slim, null));
+			} catch (Exception e) {
+				result = "No skin found for that username";
+			}
+			String text = result;
+			MinecraftClient.getInstance().execute(() -> done.accept(text));
+		});
+	}
+
+	private static byte[] get(URI uri) throws Exception {
+		HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+			.connectTimeout(Duration.ofSeconds(8)).build();
+		HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+			.header("User-Agent", "Ember").build(), HttpResponse.BodyHandlers.ofInputStream());
+		try (InputStream in = r.body()) {
+			byte[] body = in.readNBytes(1_000_001);
+			if (r.statusCode() != 200 || body.length > 1_000_000) {
+				throw new IllegalStateException("HTTP " + r.statusCode());
+			}
+			return body;
+		}
+	}
+
+	private static JsonObject json(URI uri) throws Exception {
+		return JsonParser.parseString(new String(get(uri), StandardCharsets.UTF_8)).getAsJsonObject();
+	}
+
+	/**
+	 * Copies the Essential skins that are not in the list yet. Skins that were imported before, also when they
+	 * were renamed or changed since, are left alone. done runs on the render thread.
+	 */
 	static void importEssential(Consumer<String> done) {
 		List<CoolEssential.Saved> saved;
 		try {
@@ -205,34 +483,51 @@ final class CoolWardrobe {
 			done.accept("No skins yet: open Essential's wardrobe once");
 			return;
 		}
-		File dir = folder();
 		background("CoolMenu skin import", () -> {
-			HttpClient http = HttpClient.newHttpClient();
+			Set<String> sources = new HashSet<>();
+			List<String> names = new ArrayList<>();
+			synchronized (CoolWardrobe.class) {
+				for (Look look : own()) {
+					String file = look.file().getName();
+					names.add(file);
+					String source = index().sources.get(file);
+					if (source != null) {
+						sources.add(source);
+					}
+				}
+			}
 			int added = 0;
+			int kept = 0;
 			int failed = 0;
 			for (CoolEssential.Saved s : saved) {
+				String source = "essential:" + s.hash();
+				// files of earlier versions carry the start of the hash in their name
+				String old = "_" + s.hash().substring(0, Math.min(6, s.hash().length()));
+				if (sources.contains(source) || names.stream().anyMatch(n -> n.contains(old))) {
+					kept++;
+					continue;
+				}
 				try {
-					String name = s.name().replaceAll("[^A-Za-z0-9 #_-]", "").trim();
-					File out = new File(dir, (name.isEmpty() ? "Skin" : name) + "_"
-						+ s.hash().substring(0, Math.min(6, s.hash().length())) + (s.slim() ? "_slim" : "") + ".png");
-					if (out.exists()) {
-						continue;
-					}
-					HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(
-						URI.create("https://textures.minecraft.net/texture/" + s.hash())).build(),
-						HttpResponse.BodyHandlers.ofByteArray());
-					if (r.statusCode() != 200) {
+					byte[] png = get(URI.create("https://textures.minecraft.net/texture/" + s.hash()));
+					Added result = add(s.name(), png, s.slim(), source);
+					if (result == Added.ADDED) {
+						added++;
+						sources.add(source);
+					} else if (result == Added.DUPLICATE) {
+						kept++;
+					} else {
 						failed++;
-						continue;
 					}
-					Files.write(out.toPath(), r.body());
-					added++;
 				} catch (Exception e) {
 					failed++;
 				}
 			}
-			String message = (added == 0 && failed == 0 ? "Your Essential skins are already here"
-				: "Imported " + added + " skins") + (failed > 0 ? ", " + failed + " failed" : "");
+			if (added > 0 || kept > 0) {
+				index().essentialImported = System.currentTimeMillis();
+				saveIndex();
+			}
+			String message = (added == 0 ? "No new skins" : "Added " + added + (added == 1 ? " new skin" : " new skins"))
+				+ (kept > 0 ? ", " + kept + " already in your list" : "") + (failed > 0 ? ", " + failed + " failed" : "");
 			MinecraftClient.getInstance().execute(() -> done.accept(message));
 		});
 	}
