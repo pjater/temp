@@ -1244,12 +1244,9 @@ public class CoolTitleScreen extends Screen {
 					listScroll.reset();
 				}
 			});
-		beginContent(c, r[0] + 1f, r[1] + 50f, r[2] - 2f, r[3] - 51f);
 		if (!installedMods) {
 			clientPanel(c, tr, r);
-		}
-		endContent(c);
-		if (installedMods) {
+		} else {
 			installedPanel(c, tr, r);
 		}
 		CoolUi.alpha = 1f;
@@ -1264,8 +1261,9 @@ public class CoolTitleScreen extends Screen {
 	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
 		CoolConfig cfg = CoolConfig.get();
 		float top = r[1] + 54f;
-		float listW = Math.max(130f, r[2] * 0.42f);
+		float listW = Math.max(160f, r[2] * 0.42f);
 		float x = r[0] + 10f;
+		beginContent(c, r[0] + 1f, r[1] + 50f, listW - 2f, r[3] - 51f);
 		float hv = area("cm.client.layers", x, top, listW - 16f, 38f, () -> { }, null);
 		CoolUi.rrect(c, x, top, listW - 16f, 38f, 9f, CoolUi.fade(0x40FFFFFF, 0.45f + 0.35f * hv));
 		CoolUi.rrectBorder(c, x, top, listW - 16f, 38f, 9f, 1f, CoolUi.fade(CoolUi.accent(), 0.8f));
@@ -1278,9 +1276,12 @@ public class CoolTitleScreen extends Screen {
 		}, null);
 		toggle(c, "cm.client.layers.knob", tx, top + 13.5f, cfg.skinLayers);
 
-		// settings of the selected mod
+		endContent(c);
+
+		// settings of the selected mod; its own clip, so the rounded top stays whole
 		float sx = r[0] + listW + 2f;
 		float sw = r[2] - listW - 10f;
+		beginContent(c, sx, r[1] + 8f, sw, r[3] - 16f);
 		CoolUi.rrect(c, sx, r[1] + 8f, sw, r[3] - 16f, 10f, CoolUi.FIELD);
 		CoolUi.text(c, tr, "Settings", sx + 10f, r[1] + 17f, CoolUi.TEXT, 1f, true, false);
 		float view = r[3] - 48f;
@@ -1301,6 +1302,7 @@ public class CoolTitleScreen extends Screen {
 			() -> cfg.layersPants = !cfg.layersPants);
 		endList(c);
 		scrollBar(c, listScroll, sx + sw - 5f, y0, view);
+		endContent(c);
 	}
 
 	private float settingSlider(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
@@ -1394,7 +1396,7 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.rrect(c, x, y, w, h, 7f, CoolUi.fade(0x40FFFFFF, 0.3f + 0.35f * hv));
 		float strength = on ? 0.62f : 0.32f + 0.14f * hv;
 		fadeRight(c, x + h, y, (w - h) * (on ? 0.92f : 0.75f), h, color, strength);
-		modTile(c, tr, mod, x, y, h, 7f);
+		modTile(c, tr, mod, x, y, h, 7f, false);
 		float nudge = 2f * hv;
 		CoolUi.text(c, tr, fit(tr, mod.name(), w - h - 12f, 0.9f), x + h + 7f + nudge, y + 5f, CoolUi.TEXT, 0.9f, on, false);
 		CoolUi.text(c, tr, fit(tr, mod.version(), w - h - 12f, 0.7f), x + h + 7f + nudge, y + 18f,
@@ -1415,9 +1417,10 @@ public class CoolTitleScreen extends Screen {
 		}
 	}
 
-	private void modTile(DrawContext c, TextRenderer tr, CoolMods.Info mod, float x, float y, float size, float radius) {
+	private void modTile(DrawContext c, TextRenderer tr, CoolMods.Info mod, float x, float y, float size, float radius,
+			boolean all) {
 		CoolImages.Tex tile = CoolMods.tile(mod.id(),
-			Math.max(8, Math.round(size * CoolUi.px)), Math.round(radius * CoolUi.px));
+			Math.max(8, Math.round(size * CoolUi.px)), Math.round(radius * CoolUi.px), all);
 		if (tile != null) {
 			tile.draw(c, x, y, size, size);
 			return;
@@ -1435,8 +1438,7 @@ public class CoolTitleScreen extends Screen {
 		float head = 62f;
 		CoolUi.topFade(c, x, y, w, head, 10f, 0xAA000000 | color);
 		float icon = 40f;
-		CoolUi.rrect(c, x + 9f, y + 12f, icon + 2f, icon + 2f, 9f, 0x55000000);
-		modTile(c, tr, mod, x + 9f, y + 10f, icon, 0f);
+		modTile(c, tr, mod, x + 9f, y + 10f, icon, 9f, true);
 		float tx = x + 9f + icon + 9f;
 		float tw = x + w - 8f - tx;
 		CoolUi.text(c, tr, fit(tr, mod.name(), tw, 1.15f), tx, y + 17f, CoolUi.TEXT, 1.15f, true, false);
@@ -1474,7 +1476,8 @@ public class CoolTitleScreen extends Screen {
 		float bw = w - 16f - (site != null ? 28f : 0f);
 		settingsButton(c, tr, mod, x + 8f, by, bw);
 		if (site != null) {
-			CoolUi.rrect(c, x + w - 30f, by, 22f, 22f, 7f, CoolUi.FIELD);
+			float g = grow("cm.mods.web.bg", x + w - 30f, by, 22f, 22f);
+			CoolUi.rrect(c, x + w - 30f - g, by - g, 22f + 2f * g, 22f + 2f * g, 7f + g, CoolUi.FIELD);
 			iconButton(c, "cm.mods.web", x + w - 30f, by, 22f, () -> Util.getOperatingSystem().open(URI.create(site)), null,
 				(d, ix, iy, col) -> CoolUi.iconGlobe(d, ix, iy, 6f, col), CoolUi.TEXT);
 		}
@@ -1505,7 +1508,9 @@ public class CoolTitleScreen extends Screen {
 			}
 		}, null) : 0f;
 		if (has) {
-			CoolUi.rrect(c, x, y, w, 22f, 7f, CoolRender.lerp(CoolUi.accent(), 0xFFFFFFFF, 0.14f * hv));
+			float g = grow("cm.mods.config", x, y, w, 22f);
+			CoolUi.rrect(c, x - g, y - g, w + 2f * g, 22f + 2f * g, 7f + g,
+				CoolRender.lerp(CoolUi.accent(), 0xFFFFFFFF, 0.14f * hv));
 		} else {
 			CoolUi.rrect(c, x, y, w, 22f, 7f, 0x14FFFFFF);
 			CoolUi.rrectBorder(c, x, y, w, 22f, 7f, 1f, 0x2AFFFFFF);

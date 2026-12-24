@@ -1,5 +1,14 @@
 package nl.coolmenu;
 
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.option.GameOptionsScreen;
+import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
+import net.minecraft.client.gui.screen.world.SelectWorldScreen;
+import net.minecraft.text.TranslatableTextContent;
+import java.util.Set;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -161,14 +170,14 @@ public final class CoolRender {
 		Text msg = w.getMessage();
 		int max = w.getWidth() - 10;
 		if (tr.getWidth(msg) <= max) {
-			c.drawCenteredTextWithShadow(tr, msg, cx, ty, color);
+			c.drawText(tr, msg, cx - tr.getWidth(msg) / 2, ty, color, false);
 		} else {
 			// shrink long labels of other mods instead of cutting them off
 			float s = max / (float) tr.getWidth(msg);
 			c.getMatrices().pushMatrix();
 			c.getMatrices().translate(cx, ty + 4f);
 			c.getMatrices().scale(s, s);
-			c.drawCenteredTextWithShadow(tr, msg, 0, -4, color);
+			c.drawText(tr, msg, -tr.getWidth(msg) / 2, -4, color, false);
 			c.getMatrices().popMatrix();
 		}
 	}
@@ -286,6 +295,52 @@ public final class CoolRender {
 		return false;
 	}
 
+	private static final Set<String> PRIMARY = Set.of("gui.done", "menu.returnToGame", "selectWorld.select",
+		"selectWorld.create", "selectServer.select");
+
+	private static boolean isPrimary(ClickableWidget w) {
+		return w.getMessage().getContent() instanceof TranslatableTextContent t && PRIMARY.contains(t.getKey());
+	}
+
+	/** A glass top bar with the logo on list and settings screens, and a card behind the pause menu. */
+	public static void drawChrome(DrawContext c, Screen screen) {
+		if (!CoolConfig.get().themedGuis) {
+			return;
+		}
+		glassUnits();
+		CoolUi.alpha = CoolAnim.openProgress(0f, 240f);
+		if (screen instanceof GameMenuScreen) {
+			int left = screen.width;
+			int top = screen.height;
+			int right = 0;
+			int bottom = 0;
+			for (Element e : screen.children()) {
+				// only the middle column: corner buttons stay outside the card
+				if (e instanceof ClickableWidget w && w.visible
+					&& Math.abs(w.getX() + w.getWidth() / 2 - screen.width / 2) < 120) {
+					left = Math.min(left, w.getX());
+					top = Math.min(top, w.getY());
+					right = Math.max(right, w.getX() + w.getWidth());
+					bottom = Math.max(bottom, w.getY() + w.getHeight());
+				}
+			}
+			if (right > left) {
+				CoolUi.glass(c, left - 10, top - 10, right - left + 20, bottom - top + 20, 10f);
+			}
+		} else if (screen instanceof OptionsScreen || screen instanceof GameOptionsScreen
+			|| screen instanceof MultiplayerScreen || screen instanceof SelectWorldScreen) {
+			// the world list has its search field close under the title, so its bar is lower
+			boolean small = screen instanceof SelectWorldScreen;
+			int y = small ? 3 : 4;
+			int h = small ? 16 : 22;
+			CoolUi.glass(c, 6, y, screen.width - 12, h, small ? 7f : 10f);
+			CoolLogo.draw(c, 12, y + 3, h - 6);
+			drawSweep(c, 20, y + h, screen.width - 40, 1, CoolUi.a(CoolUi.fade(CoolUi.accent(), 0.35f)),
+				CoolUi.a(CoolUi.fade(0xFFFFFFFF, 0.55f)), 5200L, 120);
+		}
+		CoolUi.alpha = 1f;
+	}
+
 	/** Draws only the rounded frame; the icon/label is drawn afterwards by vanilla. */
 	public static void drawButtonFrame(DrawContext c, ClickableWidget w) {
 		int x = w.getX();
@@ -301,9 +356,6 @@ public final class CoolRender {
 		// grows a little on hover, squeezes while pressed
 		float g = CoolAnim.spring(w, down ? -0.6f : (hot ? 0.8f : 0f));
 
-		int fill = w.active ? lerp(CoolUi.GLASS, (0xD0 << 24) | (lerp(0xFF14161C, accent, 0.5f) & 0xFFFFFF), cur)
-			: 0x8C14161C;
-		int border = w.active ? lerp(CoolUi.BORDER, scaleAlpha(accent, 0.95f), cur) : 0x16FFFFFF;
 		glassUnits();
 		CoolUi.alpha = intro;
 		c.getMatrices().pushMatrix();
@@ -312,7 +364,20 @@ public final class CoolRender {
 			float nudge = 2f / CoolUi.px;
 			c.getMatrices().translate(nudge, nudge);
 		}
-		CoolUi.glass(c, x - g, y - g, wd + 2 * g, ht + 2 * g, Math.min(8f, ht / 2f), fill, border);
+		float bx = x - g;
+		float by = y - g;
+		float bw = wd + 2 * g;
+		float bh = ht + 2 * g;
+		float r = Math.min(7f, ht / 2f);
+		if (w.active) {
+			// the same flat tiles as the main menu: glass, a light layer, accent for the main choice
+			CoolUi.rrect(c, bx, by, bw, bh, r, CoolUi.GLASS);
+			CoolUi.rrect(c, bx, by, bw, bh, r, isPrimary(w) ? lerp(accent, 0xFFFFFFFF, 0.14f * cur)
+				: CoolUi.fade(0x40FFFFFF, 0.45f + 0.5f * cur));
+		} else {
+			CoolUi.rrect(c, bx, by, bw, bh, r, 0x8C14161C);
+			CoolUi.rrectBorder(c, bx, by, bw, bh, r, 1f, 0x2AFFFFFF);
+		}
 		c.getMatrices().popMatrix();
 		CoolUi.alpha = 1f;
 	}
@@ -454,12 +519,8 @@ public final class CoolRender {
 		int x2 = sx + sw - 9;
 		int y2 = sy + sh - 9;
 		int accent = 0xFF000000 | cfg.accentColor();
-		float pulse = cfg.glowAnimation && cfg.animations
-			? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 700.0) : 0.5f;
-		roundedRect(c, x1 - 2, y1 - 1, x2 + 2, y2 + 3, 7, 0x34000000);
-		roundedRect(c, x1, y1, x2, y2, 5, lerp(pal(0xFF2E3A66), accent, 0.45f + 0.25f * pulse));
-		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, (0xF4 << 24) | (pal(0xFF0A0D1D) & 0xFFFFFF));
-		c.fill(x1 + 4, y1 + 1, x2 - 4, y1 + 2, scaleAlpha(lerp(accent, 0xFFFFFFFF, 0.4f), 0.35f));
+		roundedRect(c, x1, y1, x2, y2, 5, 0x34FFFFFF);
+		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, 0xF6151821);
 	}
 
 	// ------------------------------------------------------------------ misc widgets
@@ -1006,25 +1067,20 @@ public final class CoolRender {
 		float press = CoolAnim.approach(w, 1, down ? 1f : 0f, 30f);
 
 		int accent = 0xFF000000 | cfg.accentColor();
-		int track = pal(0xFF12162B);
-		int border = w.active ? lerp(pal(0xFF2E3A66), accent, cur) : pal(0xFF1E2233);
 		float target = (float) Math.max(0.0, Math.min(1.0, value));
-		float v = CoolAnim.approach(w, 2, target, 26f); // handvat glijdt zacht mee
-		int hx = x + (int) (v * (wd - 8));
+		float v = CoolAnim.approach(w, 2, target, 26f); // the handle glides along
+		float hx = x + v * (wd - 8);
 
+		glassUnits();
+		CoolUi.alpha = intro;
+		CoolUi.rrect(c, x, y, wd, ht, 7f, CoolUi.GLASS);
+		CoolUi.rrect(c, x, y, wd, ht, 7f, CoolUi.fade(0x40FFFFFF, 0.3f + 0.3f * cur));
 		if (w.active) {
-			glow(c, x, y, wd, ht, 6, accent, cur * intro);
+			CoolUi.rrect(c, x, y, hx - x + 8, ht, 7f, CoolUi.fade(accent, 0.5f + 0.15f * cur));
+			float grow = cur * 0.8f + press * 0.5f;
+			CoolUi.rrect(c, hx + 2 - grow, y + 3 - grow, 4 + 2 * grow, ht - 6 + 2 * grow, 2f + grow, 0xFFFFFFFF);
 		}
-		roundedRect(c, x, y, x + wd, y + ht, 6, scaleAlpha(border, intro));
-		roundedRect(c, x + 1, y + 1, x + wd - 1, y + ht - 1, 5, scaleAlpha(track, intro));
-		if (w.active) {
-			// gevuld deel tot aan het handvat
-			roundedRect(c, x + 1, y + 1, hx + 5, y + ht - 1, 5, scaleAlpha(lerp(track, accent, 0.35f + 0.1f * cur), intro));
-			// handvat: wordt breder bij hover en lichter bij indrukken
-			int grow = Math.round(cur * 1.5f);
-			int handle = lerp(accent, 0xFFFFFFFF, 0.25f * cur + 0.25f * press);
-			roundedRect(c, hx - grow, y, hx + 8 + grow, y + ht, 4 + grow / 2, scaleAlpha(handle, intro));
-		}
+		CoolUi.alpha = 1f;
 		int textColor = w.active ? lerp(0xFFD6DBF2, 0xFFFFFFFF, cur) : pal(0xFF70758A);
 		drawLabel(c, w, scaleAlpha(textColor, intro));
 	}
@@ -1053,13 +1109,9 @@ public final class CoolRender {
 		int h = a.coolmenu$getBackgroundHeight();
 		int accent = 0xFF000000 | cfg.accentColor();
 		float intro = CoolAnim.openProgress(0f, 200f);
-		float pulse = cfg.glowAnimation && cfg.animations
-			? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 900.0) : 0.5f;
 
-		int border = lerp(pal(0xFF2E3A66), accent, 0.42f + 0.16f * pulse);
-		roundedRect(c, x, y, x + w, y + h, 8, scaleAlpha(border, intro));
-		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 7, scaleAlpha(pal(0xFF11152A), intro));
-		c.fill(x + 8, y + 1, x + w - 8, y + 2, scaleAlpha(lerp(border, 0xFFFFFFFF, 0.35f), 0.35f * intro));
+		roundedRect(c, x, y, x + w, y + h, 10, scaleAlpha(0xFF33363F, intro));
+		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 9, scaleAlpha(0xFF171920, intro));
 
 		drawPanelDecor(c, screen, x, y, w, h, tex, intro);
 

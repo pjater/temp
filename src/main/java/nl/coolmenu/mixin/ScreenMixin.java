@@ -45,6 +45,7 @@ public abstract class ScreenMixin {
 		float fade = CoolAnim.openProgress(0f, 240f);
 		context.fillGradient(0, 0, this.width, this.height, (int) (0x40 + 0x40 * fade) << 24 | 0x0A0C14,
 			(int) (0x50 + 0x50 * fade) << 24 | 0x0A0C14);
+		CoolRender.drawChrome(context, (Screen) (Object) this);
 		ci.cancel();
 	}
 
@@ -68,6 +69,7 @@ public abstract class ScreenMixin {
 			|| (Object) this instanceof ReconfiguringScreen;
 		boolean inWorld = client.world != null && !loading;
 		if (inWorld && !((Object) this instanceof GameMenuScreen)) {
+			CoolRender.drawChrome(context, (Screen) (Object) this);
 			return;
 		}
 
@@ -80,5 +82,6 @@ public abstract class ScreenMixin {
 		}
 
 		CoolRender.drawParticles(context, this.width, this.height);
+		CoolRender.drawChrome(context, (Screen) (Object) this);
 	}
 }

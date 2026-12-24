@@ -178,8 +178,8 @@ final class CoolMods {
 	 * The icon as a square of exactly px screen pixels with its two left corners rounded, so it can fill the
 	 * left end of a card from edge to edge. See-through parts get a dark shade of the icon's own colour.
 	 */
-	static CoolImages.Tex tile(String id, int px, int radius) {
-		String key = id + ":" + px + ":" + radius;
+	static CoolImages.Tex tile(String id, int px, int radius, boolean all) {
+		String key = id + ":" + px + ":" + radius + ":" + all;
 		Optional<CoolImages.Tex> found = TILES.get(key);
 		if (found != null) {
 			return found.orElse(null);
@@ -208,6 +208,10 @@ final class CoolMods {
 					for (int yy : new int[] {y, px - 1 - y}) {
 						int p = out.getRGB(x, yy);
 						out.setRGB(x, yy, (Math.round((p >>> 24) * cover) << 24) | (p & 0xFFFFFF));
+						if (all) {
+							int q = out.getRGB(px - 1 - x, yy);
+							out.setRGB(px - 1 - x, yy, (Math.round((q >>> 24) * cover) << 24) | (q & 0xFFFFFF));
+						}
 					}
 				}
 			}
