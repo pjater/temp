@@ -45,6 +45,15 @@ final class CoolSkinDialogs {
 	private File armed;
 	private long armedUntil;
 
+	private long menuAt;
+	private float fromX;
+	private float fromY;
+	private long editAt;
+	private CoolWardrobe.Look ghost;
+	private long ghostAt;
+	private String savedName;
+	private long savedAt;
+
 	CoolSkinDialogs(CoolTitleScreen screen) {
 		this.s = screen;
 	}
@@ -63,6 +72,10 @@ final class CoolSkinDialogs {
 		mode = Mode.EDIT;
 		menu = null;
 		editing = look;
+		editAt = System.currentTimeMillis();
+		// the window grows out of the spot you clicked
+		fromX = s.mx;
+		fromY = s.my;
 		editName = look.name();
 		editSlim = look.slim();
 		yaw = 0.45f;
@@ -72,6 +85,7 @@ final class CoolSkinDialogs {
 		menu = look;
 		menuX = x;
 		menuY = y;
+		menuAt = System.currentTimeMillis();
 		armed = null;
 	}
 
@@ -84,6 +98,41 @@ final class CoolSkinDialogs {
 		return look.file() != null && look.file().equals(armed) && System.currentTimeMillis() < armedUntil;
 	}
 
+	/** 0..1 since a moment; always done when animations are off. */
+	private static float since(long at, float ms) {
+		return CoolAnim.enabled() ? CoolAnim.clamp01((System.currentTimeMillis() - at) / ms) : 1f;
+	}
+
+	boolean menuFor(CoolWardrobe.Look look) {
+		return menu != null && look.file() != null && look.file().equals(menu.file());
+	}
+
+	/** How much of the three seconds to confirm is left, 1..0. */
+	float armedLeft() {
+		return CoolAnim.clamp01((armedUntil - System.currentTimeMillis()) / 3000f);
+	}
+
+	/** Sideways shake right after the first delete click. */
+	float shake() {
+		float t = since(armedUntil - 3000L, 380f);
+		return (float) Math.sin(t * Math.PI * 7) * 2.5f * (1f - t);
+	}
+
+	/** The skin that was just deleted, while it is still falling apart. */
+	CoolWardrobe.Look ghost() {
+		return ghost != null && since(ghostAt, 450f) < 1f ? ghost : null;
+	}
+
+	float ghostProgress() {
+		return since(ghostAt, 450f);
+	}
+
+	/** 1..0 after saving this skin, for a flash on its card. */
+	float savedFlash(CoolWardrobe.Look look) {
+		return savedName != null && look.file() != null && look.name().equalsIgnoreCase(savedName)
+			? 1f - since(savedAt, 800f) : 0f;
+	}
+
 	/** Two clicks, so a skin is never lost by accident; true when it is gone. */
 	boolean delete(CoolWardrobe.Look look) {
 		if (!armed(look)) {
@@ -93,6 +142,10 @@ final class CoolSkinDialogs {
 		}
 		armed = null;
 		boolean gone = CoolWardrobe.delete(look);
+		if (gone) {
+			ghost = look;
+			ghostAt = System.currentTimeMillis();
+		}
 		s.say(gone ? "Skin deleted" : "Could not delete this skin");
 		s.loadLooks();
 		return gone;
@@ -142,6 +195,10 @@ final class CoolSkinDialogs {
 		} else {
 			s.say(ok ? "Skin saved" : "Could not save the skin");
 		}
+		if (ok) {
+			savedName = editName.trim();
+			savedAt = System.currentTimeMillis();
+		}
 		s.loadLooks();
 		mode = Mode.NONE;
 	}
@@ -174,7 +231,16 @@ final class CoolSkinDialogs {
 		float y = (s.vh - h) / 2f + (1f - open) * 14f;
 		float size = 0.9f + 0.1f * CoolAnim.easeOut(open);
 		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(s.vw / 2f, s.vh / 2f);
+		float cx = s.vw / 2f;
+		float cy = s.vh / 2f;
+		if (shown == Mode.EDIT) {
+			float t = mode == Mode.NONE ? open : since(editAt, 340f);
+			float travel = CoolAnim.easeOut(t);
+			cx = fromX + (cx - fromX) * travel;
+			cy = fromY + (cy - fromY) * travel;
+			size = 0.15f + 0.85f * (mode == Mode.NONE ? t : CoolAnim.easeOutBack(t));
+		}
+		c.getMatrices().translate(cx, cy);
 		c.getMatrices().scale(size, size);
 		c.getMatrices().translate(-s.vw / 2f, -s.vh / 2f);
 		CoolUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
@@ -283,29 +349,32 @@ final class CoolSkinDialogs {
 		if (open < 0.02f || menuShown == null) {
 			return;
 		}
-		float w = 104f;
-		float h = 3 * 18f + 8f;
-		float x = Math.min(menuX, s.vw - w - 4f);
-		float y = Math.min(menuY, s.vh - h - 4f);
+		float w = 112f;
+		float h = 3 * 20f + 8f;
+		float x = Math.max(4f, Math.min(menuX, s.vw - w - 4f));
+		float y = Math.max(4f, Math.min(menuY, s.vh - h - 4f));
 		if (menu != null) {
 			s.block(0, 0, s.vw, s.vh, this::closeMenu);
 			s.block(x, y, w, h, () -> { });
 		}
 		s.inert = menu == null;
-		float size = 0.82f + 0.18f * CoolAnim.easeOut(open);
+		// pops out of the cursor with a little bounce, and shrinks back when it closes
+		float size = menu != null ? 0.45f + 0.55f * CoolAnim.easeOutBack(since(menuAt, 260f)) : 0.85f + 0.15f * open;
+		float ax = Math.max(x, Math.min(menuX, x + w));
+		float ay = Math.max(y, Math.min(menuY, y + h));
 		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(x, y);
+		c.getMatrices().translate(ax, ay);
 		c.getMatrices().scale(size, size);
-		c.getMatrices().translate(-x, -y);
+		c.getMatrices().translate(-ax, -ay);
 		CoolUi.alpha = open;
-		CoolUi.glass(c, x, y, w, h, 9f, 0xFA151821, 0x38FFFFFF);
+		CoolUi.glass(c, x, y, w, h, 10f, 0xFA151821, 0x38FFFFFF);
 		CoolWardrobe.Look look = menuShown;
 		item(c, tr, 0, open, "cm.ctx.edit", "Edit", x, y + 4f, w, CoolUi.TEXT, () -> openEdit(look));
-		item(c, tr, 1, open, "cm.ctx.down", "Download", x, y + 22f, w, CoolUi.TEXT, () -> {
+		item(c, tr, 1, open, "cm.ctx.down", "Download", x, y + 24f, w, CoolUi.TEXT, () -> {
 			closeMenu();
 			download(look);
 		});
-		item(c, tr, 2, open, "cm.ctx.del", armed(look) ? "Click again" : "Delete", x, y + 40f, w, CoolUi.RED, () -> {
+		item(c, tr, 2, open, "cm.ctx.del", armed(look) ? "Click again" : "Delete", x, y + 44f, w, CoolUi.RED, () -> {
 			if (delete(look)) {
 				closeMenu();
 			}
@@ -317,12 +386,42 @@ final class CoolSkinDialogs {
 
 	private void item(DrawContext c, TextRenderer tr, int row, float open, String id, String label, float x, float y,
 			float w, int color, Runnable action) {
-		float hv = s.area(id, x + 4f, y, w - 8f, 17f, action, null);
-		float in = CoolAnim.easeOut(open * 1.6f - row * 0.2f);
-		float slide = (1f - in) * -10f;
-		CoolUi.alpha = open * in;
-		CoolUi.rrect(c, x + 4f, y, w - 8f, 17f, 6f, CoolUi.fade(0x30FFFFFF, hv));
-		CoolUi.text(c, tr, label, x + 11f + slide + 3f * hv, y + 4.5f, color, 0.85f, false, false);
+		float hv = s.area(id, x + 4f, y, w - 8f, 19f, action, null);
+		float t = menu != null ? since(menuAt + 30L + row * 50L, 240f) : 1f;
+		float slide = (1f - CoolAnim.easeOutBack(t)) * -16f;
+		boolean waiting = row == 2 && menuShown != null && armed(menuShown);
+		if (waiting) {
+			slide += shake();
+		}
+		CoolUi.alpha = open * CoolAnim.easeOut(t);
+		int back = row == 2 ? 0x55F87171 : 0x30FFFFFF;
+		CoolUi.rrect(c, x + 4f, y, w - 8f, 19f, 6f, CoolUi.fade(back, waiting ? 1f : hv));
+		if (waiting) {
+			// runs out with the time you have to confirm
+			CoolUi.rrect(c, x + 8f, y + 16.5f, (w - 16f) * armedLeft(), 1.5f, 0.75f, CoolUi.RED);
+		}
+		float ix = x + 14f + slide;
+		float iy = y + 9.5f;
+		if (row == 0) {
+			float lift = 1.2f * hv;
+			CoolUi.line(c, ix - 3f + lift, iy + 3f - lift, ix + 2.5f + lift, iy - 2.5f - lift, 1.8f, color);
+			CoolUi.line(c, ix - 3.5f, iy + 4.5f, ix - 3.5f + 7f * hv, iy + 4.5f, 0.9f, color);
+		} else if (row == 1) {
+			float drop = 1.5f * hv;
+			CoolUi.line(c, ix, iy - 4f + drop, ix, iy + 1f + drop, 1.2f, color);
+			CoolUi.line(c, ix - 2.5f, iy - 1.5f + drop, ix, iy + 1f + drop, 1.2f, color);
+			CoolUi.line(c, ix + 2.5f, iy - 1.5f + drop, ix, iy + 1f + drop, 1.2f, color);
+			CoolUi.line(c, ix - 3.5f, iy + 4.5f, ix + 3.5f, iy + 4.5f, 1.2f, color);
+		} else {
+			// the lid lifts
+			float lid = waiting ? 2f : 1.8f * hv;
+			CoolUi.line(c, ix - 3.5f, iy - 2f - lid, ix + 3.5f, iy - 2f - lid * 1.4f, 1f, color);
+			CoolUi.line(c, ix - 1.2f, iy - 3.5f - lid, ix + 1.2f, iy - 3.5f - lid * 1.2f, 1f, color);
+			CoolUi.line(c, ix - 2.5f, iy - 1f, ix - 2f, iy + 4f, 1f, color);
+			CoolUi.line(c, ix - 2f, iy + 4f, ix + 2f, iy + 4f, 1f, color);
+			CoolUi.line(c, ix + 2f, iy + 4f, ix + 2.5f, iy - 1f, 1f, color);
+		}
+		CoolUi.text(c, tr, label, x + 23f + slide + 2f * hv, y + 5.5f, color, 0.85f, false, false);
 		CoolUi.alpha = open;
 	}
 

@@ -91,6 +91,8 @@ public class CoolTitleScreen extends Screen {
 	private List<CoolModButtons.Entry> modButtons = List.of();
 	private List<File> shots = List.of();
 	private List<CoolWardrobe.Look> looks = List.of();
+	/** Where each skin card is drawn right now: {x, y, pop-in}. */
+	private final java.util.Map<String, float[]> cardAt = new java.util.HashMap<>();
 	private boolean ownWardrobe;
 	private String looksSignature = "";
 	private long looksChecked;
@@ -161,8 +163,8 @@ public class CoolTitleScreen extends Screen {
 	boolean inert;
 	float vw;
 	float vh;
-	private float mx;
-	private float my;
+	float mx;
+	float my;
 	float dt = 0.016f;
 	private long lastFrame = System.nanoTime();
 
@@ -1431,10 +1433,7 @@ public class CoolTitleScreen extends Screen {
 		CoolUi.rrect(c, x, y, w, h, 10f, CoolUi.FIELD);
 		// header: fades downwards, following the rounded top corners
 		float head = 62f;
-		for (int i = 0; i < (int) head; i++) {
-			float in = i < 10 ? 10f - (float) Math.sqrt(100f - (9.5f - i) * (9.5f - i)) : 0f;
-			CoolUi.rrect(c, x + in, y + i, w - 2f * in, 1f, 0f, ((int) (170 * (1f - i / head)) << 24) | color);
-		}
+		CoolUi.topFade(c, x, y, w, head, 10f, 0xAA000000 | color);
 		float icon = 40f;
 		CoolUi.rrect(c, x + 9f, y + 12f, icon + 2f, icon + 2f, 9f, 0x55000000);
 		modTile(c, tr, mod, x + 9f, y + 10f, icon, 0f);
@@ -1693,6 +1692,7 @@ public class CoolTitleScreen extends Screen {
 					changeContent(i == 1 ? 1 : -1);
 					ownWardrobe = i == 1;
 					listScroll.reset();
+					cardAt.clear();
 					loadLooks();
 				}
 			});
@@ -1783,6 +1783,9 @@ public class CoolTitleScreen extends Screen {
 				: "Save a skin in the launcher, it shows up here";
 			centered(c, tr, fit(tr, first, listW - 16f, 0.95f), cx, top + view / 2f - 12f, CoolUi.TEXT, 0.95f, false);
 			centered(c, tr, fit(tr, second, listW - 16f, 0.8f), cx, top + view / 2f + 2f, CoolUi.TEXT_DIM, 0.8f, false);
+			float cw = (listW - 22f - 5f * Math.max(0, (int) ((listW - 18f) / 60f) - 1))
+				/ Math.max(1, (int) ((listW - 18f) / 60f));
+			deletedCard(c, r[0] + 8f, top + 1f, cw, 98f);
 			return;
 		}
 		int cols = Math.max(1, (int) ((listW - 18f) / 60f));
@@ -1793,16 +1796,44 @@ public class CoolTitleScreen extends Screen {
 		Identifier wornNow = CoolWardrobe.worn(username);
 		beginList(c, r[0] + 6f, top, listW - 14f, view);
 		for (int i = 0; i < looks.size(); i++) {
-			float x = r[0] + 8f + (i % cols) * (cellW + 5f);
-			float y = top + 1f + (i / cols) * (cellH + 5f) - listScroll.pos;
+			CoolWardrobe.Look look = looks.get(i);
+			float tx = (i % cols) * (cellW + 5f);
+			float ty = (i / cols) * (cellH + 5f);
+			// cards glide to their new place; a new one pops in
+			boolean first = cardAt.isEmpty();
+			float[] at = cardAt.computeIfAbsent(cardKey(look, i), key -> new float[] {tx, ty, first ? 1f : 0f});
+			at[0] = ease(at[0], tx, 12f);
+			at[1] = ease(at[1], ty, 12f);
+			at[2] = ease(at[2], 1f, 9f);
+			float x = r[0] + 8f + at[0];
+			float y = top + 1f + at[1] - listScroll.pos;
 			if (y + cellH < top || y > top + view) {
 				continue;
 			}
-			CoolWardrobe.Look look = looks.get(i);
 			boolean editable = look.file() != null;
 			float hv = area("cm.look." + i, x, y, cellW, cellH, () -> CoolWardrobe.wear(look, this::say),
 				editable ? () -> skins.openMenu(look, mx, my) : null);
-			CoolUi.rrect(c, x, y, cellW, cellH, 8f, CoolUi.fade(0x30FFFFFF, 0.4f + 0.6f * hv));
+			float picked = CoolAnim.approach(("cm.look.pick." + i).intern(), skins.menuFor(look) ? 1f : 0f, 14f);
+			float flash = skins.savedFlash(look);
+			boolean armed = skins.armed(look);
+			float size = (0.5f + 0.5f * CoolAnim.easeOutBack(at[2]))
+				* (1f + 0.06f * picked + 0.08f * (float) Math.sin(flash * Math.PI));
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(x + cellW / 2f + (armed ? skins.shake() : 0f), y + cellH / 2f);
+			c.getMatrices().scale(size, size);
+			c.getMatrices().translate(-x - cellW / 2f, -y - cellH / 2f);
+			CoolUi.rrect(c, x, y, cellW, cellH, 8f, CoolUi.fade(0x30FFFFFF, 0.4f + 0.6f * Math.max(hv, picked)));
+			if (armed) {
+				CoolUi.rrect(c, x, y, cellW, cellH, 8f, 0x40F87171);
+				CoolUi.rrectBorder(c, x, y, cellW, cellH, 8f, 1.5f, CoolUi.RED);
+			}
+			if (picked > 0.01f) {
+				CoolUi.rrectBorder(c, x, y, cellW, cellH, 8f, 1.5f, CoolUi.fade(0xFFFFFFFF, picked));
+			}
+			if (flash > 0f) {
+				CoolUi.rrect(c, x, y, cellW, cellH, 8f, CoolUi.fade(0x664ADE80, flash));
+				CoolUi.rrectBorder(c, x, y, cellW, cellH, 8f, 2f, CoolUi.fade(CoolUi.GREEN, flash));
+			}
 			Identifier skinId = CoolWardrobe.texture(look);
 			if (skinId != null) {
 				cardModel.layers = false;
@@ -1821,11 +1852,49 @@ public class CoolTitleScreen extends Screen {
 				if (skins.armed(look)) {
 					CoolUi.rrect(c, x + 3f, y + 19f, cellW - 6f, 12f, 5f, 0xE6B42828);
 					centered(c, tr, "Click again", x + cellW / 2f, y + 22f, 0xFFFFFFFF, 0.65f, true);
+					CoolUi.rrect(c, x + 5f, y + 33f, (cellW - 10f) * skins.armedLeft(), 1.5f, 0.75f, CoolUi.RED);
 				}
 			}
+			c.getMatrices().popMatrix();
 		}
+		deletedCard(c, r[0] + 8f, top + 1f - listScroll.pos, cellW, cellH);
 		endList(c);
 		scrollBar(c, listScroll, r[0] + listW - 5f, top, view);
+	}
+
+	private static String cardKey(CoolWardrobe.Look look, int i) {
+		return look.file() != null ? look.file().getName() : "launcher." + i;
+	}
+
+	/** A deleted skin spins, shrinks away and bursts into red dots. */
+	private void deletedCard(DrawContext c, float left, float top, float w, float h) {
+		CoolWardrobe.Look gone = skins.ghost();
+		float[] at = gone == null ? null : cardAt.get(cardKey(gone, 0));
+		if (at == null) {
+			return;
+		}
+		float t = skins.ghostProgress();
+		float cx = left + at[0] + w / 2f;
+		float cy = top + at[1] + h / 2f;
+		float size = 1f - t * t;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(cx, cy);
+		c.getMatrices().rotate(t * t * 0.5f);
+		c.getMatrices().scale(size, size);
+		c.getMatrices().translate(-cx, -cy);
+		CoolUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 8f, CoolUi.fade(0x80F87171, 1f - t));
+		Identifier skinId = CoolWardrobe.texture(gone);
+		if (skinId != null) {
+			cardModel.layers = false;
+			cardModel.model(c, skinId, gone.slim(), cx, cy + h / 2f - 19f, 2.15f, 0.45f + t * 3f, 0.2f);
+		}
+		c.getMatrices().popMatrix();
+		float out = CoolAnim.easeOut(t);
+		for (int i = 0; i < 10; i++) {
+			double angle = i * Math.PI / 5;
+			CoolUi.disc(c, cx + (float) Math.cos(angle) * 36f * out, cy + (float) Math.sin(angle) * 46f * out,
+				2.5f * (1f - t), CoolUi.fade(CoolUi.RED, 1f - t));
+		}
 	}
 
 	/** The small pencil and bin in the corner of a skin card. */

@@ -115,6 +115,8 @@ final class CoolNotify {
 		Data d = data();
 		CoolNews.Item latest = CoolNews.ITEMS.get(0);
 		if (!latest.version().equals(d.news)) {
+			// notes about versions from before 1.0 no longer mean anything
+			d.notes.removeIf(note -> note.title.startsWith("New in "));
 			d.news = latest.version();
 			add("news:" + latest.version(), "New in Pane " + latest.version(), latest.title(), newsTab);
 		}

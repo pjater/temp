@@ -192,6 +192,31 @@ public final class CoolUi {
 		fillPx(c, 0, rows, w, h - rows, color);
 	}
 
+	/** Rounded top corners, fading out downwards; rasterised per screen pixel so the corners stay smooth. */
+	public static void topFade(DrawContext c, float x, float y, float w, float h, float r, int color) {
+		color = a(color);
+		if ((color >>> 24) == 0 || w <= 0 || h <= 0) {
+			return;
+		}
+		begin(c);
+		int x0 = Math.round(x * px);
+		int y0 = Math.round(y * px);
+		int wd = Math.round((x + w) * px) - x0;
+		int ht = Math.round((y + h) * px) - y0;
+		float rad = Math.min(r * px, Math.min(wd / 2f, ht));
+		CoolShapes.draw(c, "t:" + wd + ":" + ht + ":" + rad, x0, y0, wd, ht, color, () -> {
+			for (int i = 0; i < ht; i++) {
+				for (int q = 0; q < SUB; q++) {
+					float ins = inset(i + (q + 0.5f) / SUB, rad);
+					add(ins, wd - ins);
+				}
+				int al = Math.round(255f * (1f - (i + 0.5f) / ht));
+				row(c, i, (al << 24) | 0xFFFFFF);
+			}
+		});
+		end(c);
+	}
+
 	/** Rounded outline of the given thickness in real pixels. */
 	public static void rrectBorder(DrawContext c, float x, float y, float w, float h, float r, float thickPx, int color) {
 		color = a(color);
