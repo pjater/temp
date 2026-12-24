@@ -69,7 +69,7 @@ abstract class CoolPanelScreen extends Screen {
 			Runnable action) {
 		float hv = area(id, x, y, w, 18f, action);
 		int fill = on ? CoolUi.fade(CoolUi.accent(), 0.75f + 0.25f * hv) : CoolUi.fade(0x40FFFFFF, 0.4f + 0.6f * hv);
-		CoolUi.rrect(c, x, y, w, 18f, 6f, fill);
+		CoolUi.rrect(c, x - hv, y - hv, w + 2f * hv, 18f + 2f * hv, 6f + hv, fill);
 		centered(c, label, x + w / 2f, y + 5f, CoolUi.TEXT, 0.85f);
 	}
 
@@ -109,7 +109,7 @@ abstract class CoolPanelScreen extends Screen {
 			boolean on, Runnable action) {
 		float hv = area(id, x, y, w, 18f, action);
 		int fill = on ? CoolUi.fade(CoolUi.accent(), 0.75f + 0.25f * hv) : CoolUi.fade(0x40FFFFFF, 0.4f + 0.6f * hv);
-		CoolUi.rrect(c, x, y, w, 18f, 6f, fill);
+		CoolUi.rrect(c, x - hv, y - hv, w + 2f * hv, 18f + 2f * hv, 6f + hv, fill);
 		float size = 0.9f + 0.1f * hv;
 		for (float[] stroke : icon) {
 			for (int i = 0; i + 3 < stroke.length; i += 2) {
@@ -131,8 +131,13 @@ abstract class CoolPanelScreen extends Screen {
 		float w = textWidth(tip, 0.8f) + 10f;
 		float x = Math.max(2f, Math.min(vw - w - 2f, tipX - w / 2f));
 		float y = tipY + 36f > vh ? tipY - 17f : tipY + 21f;
+		float in = CoolAnim.appear(("tip:" + tip).hashCode(), 14f);
+		y += (1f - in) * 4f;
+		float alpha = CoolUi.alpha;
+		CoolUi.alpha = in;
 		CoolUi.rrect(c, x, y, w, 14f, 5f, 0xF0151821);
 		centered(c, tip, x + w / 2f, y + 3.5f, CoolUi.TEXT, 0.8f);
+		CoolUi.alpha = alpha;
 	}
 
 	protected float textWidth(String s, float scale) {

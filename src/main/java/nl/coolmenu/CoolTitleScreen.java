@@ -109,6 +109,7 @@ public class CoolTitleScreen extends Screen {
 	private boolean installedMods;
 	private boolean showLibraries;
 	private String selectedMod;
+	private long detailAt;
 	/** When and in which direction the content of the panel last changed. */
 	private long contentAt;
 	private int contentDir = 1;
@@ -874,8 +875,12 @@ public class CoolTitleScreen extends Screen {
 		float w = CoolUi.width(tr, tip, 0.8f, false) + 10f;
 		float x = Math.max(2f, Math.min(vw - w - 2f, tipX - w / 2f));
 		float y = tipY + 16f > vh ? tipY - 36f : tipY + 5f;
+		float in = CoolAnim.appear(("tip:" + tip).hashCode(), 14f);
+		y += (1f - in) * -4f;
+		CoolUi.alpha = in;
 		CoolUi.rrect(c, x, y, w, 14f, 5f, 0xF0151821);
 		centered(c, tr, tip, x + w / 2f, y + 3.5f, CoolUi.TEXT, 0.8f, false);
+		CoolUi.alpha = 1f;
 	}
 
 	private void iconButton(DrawContext c, String id, float x, float y, float size, Runnable left, Runnable right,
@@ -1362,7 +1367,14 @@ public class CoolTitleScreen extends Screen {
 			CoolUi.rrect(c, dx, r[1] + 8f, dw, r[3] - 16f, 10f, CoolUi.FIELD);
 			centered(c, tr, "No mods to show", dx + dw / 2f, r[1] + r[3] / 2f, CoolUi.TEXT_DIM, 0.85f, false);
 		} else {
+			float in = CoolAnim.enabled() ? CoolAnim.easeOut((System.currentTimeMillis() - detailAt) / 260f) : 1f;
+			float alpha = CoolUi.alpha;
+			CoolUi.alpha = alpha * in;
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(0f, (1f - in) * 14f);
 			modDetails(c, tr, picked, dx, r[1] + 8f, dw, r[3] - 16f);
+			c.getMatrices().popMatrix();
+			CoolUi.alpha = alpha;
 		}
 		endContent(c);
 	}
@@ -1370,7 +1382,12 @@ public class CoolTitleScreen extends Screen {
 	/** A row whose icon fills its whole left end, with the icon's colour fading out towards the right. */
 	private void modRow(DrawContext c, TextRenderer tr, CoolMods.Info mod, float x, float y, float w, boolean on) {
 		float h = 28f;
-		float hv = area("cm.mod." + mod.id(), x, y, w, h, () -> selectedMod = mod.id(), null);
+		float hv = area("cm.mod." + mod.id(), x, y, w, h, () -> {
+			if (!mod.id().equals(selectedMod)) {
+				detailAt = System.currentTimeMillis();
+			}
+			selectedMod = mod.id();
+		}, null);
 		int color = CoolMods.color(mod.id()) & 0xFFFFFF;
 		CoolUi.rrect(c, x, y, w, h, 7f, CoolUi.fade(0x40FFFFFF, 0.3f + 0.35f * hv));
 		float strength = on ? 0.62f : 0.32f + 0.14f * hv;
@@ -1814,8 +1831,13 @@ public class CoolTitleScreen extends Screen {
 	/** The small pencil and bin in the corner of a skin card. */
 	private void cardButton(DrawContext c, String id, float x, float y, boolean bin, Runnable action) {
 		float hv = area(id, x, y, 13f, 13f, action, null);
+		float in = CoolAnim.appear(id.hashCode(), 16f);
+		float alpha = CoolUi.alpha;
+		CoolUi.alpha = alpha * in;
+		y -= (1f - in) * 5f;
+		float g = 1.2f * hv;
 		int back = bin ? CoolRender.lerp(0xE0151821, CoolUi.RED, hv) : CoolRender.lerp(0xE0151821, CoolUi.accent(), hv);
-		CoolUi.rrect(c, x, y, 13f, 13f, 4f, back);
+		CoolUi.rrect(c, x - g, y - g, 13f + 2f * g, 13f + 2f * g, 4f + g, back);
 		float cx = x + 6.5f;
 		float cy = y + 6.5f;
 		if (bin) {
@@ -1828,6 +1850,7 @@ public class CoolTitleScreen extends Screen {
 			CoolUi.line(c, cx - 3f, cy + 3f, cx + 2.5f, cy - 2.5f, 2f, CoolUi.TEXT);
 			CoolUi.line(c, cx - 3.5f, cy + 3.5f, cx - 2.5f, cy + 2.5f, 0.8f, CoolUi.TEXT);
 		}
+		CoolUi.alpha = alpha;
 	}
 
 	private void refreshButton(DrawContext c, float x, float y) {

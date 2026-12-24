@@ -36,6 +36,9 @@ final class CoolSkinDialogs {
 	float yaw = 0.45f;
 
 	private CoolWardrobe.Look menu;
+	/** Kept while the menu fades out. */
+	private CoolWardrobe.Look menuShown;
+	private long addTabAt;
 	private float menuX;
 	private float menuY;
 
@@ -169,12 +172,18 @@ final class CoolSkinDialogs {
 		float h = shown == Mode.ADD ? 156f : 178f;
 		float x = Math.round((s.vw - w) / 2f);
 		float y = (s.vh - h) / 2f + (1f - open) * 14f;
+		float size = 0.9f + 0.1f * CoolAnim.easeOut(open);
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(s.vw / 2f, s.vh / 2f);
+		c.getMatrices().scale(size, size);
+		c.getMatrices().translate(-s.vw / 2f, -s.vh / 2f);
 		CoolUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
 		if (shown == Mode.ADD) {
 			addPopup(c, tr, x, y, w, h);
 		} else {
 			editPopup(c, tr, x, y, w, h);
 		}
+		c.getMatrices().popMatrix();
 		CoolUi.alpha = 1f;
 		s.inert = false;
 	}
@@ -182,9 +191,17 @@ final class CoolSkinDialogs {
 	private void addPopup(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
 		CoolUi.text(c, tr, "Add a skin", x + 14f, y + 12f, CoolUi.TEXT, 1.15f, true, false);
 		s.choice(c, tr, "cm.skin.from", ADD_TABS, addTab, x + 14f, y + 30f, (w - 40f) / 3f, i -> {
+			if (addTab != i) {
+				addTabAt = System.currentTimeMillis();
+			}
 			addTab = i;
 			busy = false;
 		});
+		float in = CoolAnim.enabled() ? CoolAnim.easeOut((System.currentTimeMillis() - addTabAt) / 220f) : 1f;
+		float alpha = CoolUi.alpha;
+		CoolUi.alpha = alpha * in;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate((1f - in) * 16f, 0f);
 		float fy = y + 58f;
 		if (addTab == 0) {
 			s.centered(c, tr, "Pick a 64x64 PNG from your computer", x + w / 2f, fy + 7f, CoolUi.TEXT_DIM, 0.85f, false);
@@ -199,6 +216,8 @@ final class CoolSkinDialogs {
 			s.choice(c, tr, "cm.skin.addslim", new String[] {"Classic", "Slim"}, addSlim ? 1 : 0, x + w - 118f, y + 86f,
 				50f, i -> addSlim = i == 1);
 		}
+		c.getMatrices().popMatrix();
+		CoolUi.alpha = alpha;
 		float half = (w - 34f) / 2f;
 		s.popupButton(c, tr, "cm.skin.cancel", "Cancel", x + 14f, y + h - 30f, half, false, () -> mode = Mode.NONE);
 		s.popupButton(c, tr, "cm.skin.ok", busy ? "Working..." : (addTab == 0 ? "Choose file" : "Add skin"),
@@ -257,35 +276,54 @@ final class CoolSkinDialogs {
 	}
 
 	private void contextMenu(DrawContext c, TextRenderer tr) {
-		if (menu == null) {
+		float open = CoolAnim.approach("cm.ctx", menu != null ? 1f : 0f, 18f);
+		if (menu != null) {
+			menuShown = menu;
+		}
+		if (open < 0.02f || menuShown == null) {
 			return;
 		}
 		float w = 104f;
 		float h = 3 * 18f + 8f;
 		float x = Math.min(menuX, s.vw - w - 4f);
 		float y = Math.min(menuY, s.vh - h - 4f);
-		s.block(0, 0, s.vw, s.vh, this::closeMenu);
-		s.block(x, y, w, h, () -> { });
-		CoolUi.alpha = 1f;
+		if (menu != null) {
+			s.block(0, 0, s.vw, s.vh, this::closeMenu);
+			s.block(x, y, w, h, () -> { });
+		}
+		s.inert = menu == null;
+		float size = 0.82f + 0.18f * CoolAnim.easeOut(open);
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(x, y);
+		c.getMatrices().scale(size, size);
+		c.getMatrices().translate(-x, -y);
+		CoolUi.alpha = open;
 		CoolUi.glass(c, x, y, w, h, 9f, 0xFA151821, 0x38FFFFFF);
-		CoolWardrobe.Look look = menu;
-		item(c, tr, "cm.ctx.edit", "Edit", x, y + 4f, w, CoolUi.TEXT, () -> openEdit(look));
-		item(c, tr, "cm.ctx.down", "Download", x, y + 22f, w, CoolUi.TEXT, () -> {
+		CoolWardrobe.Look look = menuShown;
+		item(c, tr, 0, open, "cm.ctx.edit", "Edit", x, y + 4f, w, CoolUi.TEXT, () -> openEdit(look));
+		item(c, tr, 1, open, "cm.ctx.down", "Download", x, y + 22f, w, CoolUi.TEXT, () -> {
 			closeMenu();
 			download(look);
 		});
-		item(c, tr, "cm.ctx.del", armed(look) ? "Click again" : "Delete", x, y + 40f, w, CoolUi.RED, () -> {
+		item(c, tr, 2, open, "cm.ctx.del", armed(look) ? "Click again" : "Delete", x, y + 40f, w, CoolUi.RED, () -> {
 			if (delete(look)) {
 				closeMenu();
 			}
 		});
+		c.getMatrices().popMatrix();
+		CoolUi.alpha = 1f;
+		s.inert = false;
 	}
 
-	private void item(DrawContext c, TextRenderer tr, String id, String label, float x, float y, float w, int color,
-			Runnable action) {
+	private void item(DrawContext c, TextRenderer tr, int row, float open, String id, String label, float x, float y,
+			float w, int color, Runnable action) {
 		float hv = s.area(id, x + 4f, y, w - 8f, 17f, action, null);
+		float in = CoolAnim.easeOut(open * 1.6f - row * 0.2f);
+		float slide = (1f - in) * -10f;
+		CoolUi.alpha = open * in;
 		CoolUi.rrect(c, x + 4f, y, w - 8f, 17f, 6f, CoolUi.fade(0x30FFFFFF, hv));
-		CoolUi.text(c, tr, label, x + 11f, y + 4.5f, color, 0.85f, false, false);
+		CoolUi.text(c, tr, label, x + 11f + slide + 3f * hv, y + 4.5f, color, 0.85f, false, false);
+		CoolUi.alpha = open;
 	}
 
 	// ================================================================== keyboard

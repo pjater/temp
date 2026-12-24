@@ -123,11 +123,12 @@ final class CoolEditorScreen extends CoolPanelScreen {
 		boolean leaving = System.currentTimeMillis() < leaveUntil;
 		float by = m + 7f;
 		if (leaving) {
-			button(c, "edit.back", "Discard?", m + 8f, by, 50f, true, this::leave);
+			button(c, "edit.back", "Discard?", m + 8f, by, CoolAnim.approach("edit.backw", 50f, 18f), true, this::leave);
 		} else {
+			CoolAnim.approach("edit.backw", 24f, 18f);
 			iconButton(c, "edit.back", BACK, "Back", m + 8f, by, 24f, false, this::leave);
 		}
-		float bx = m + (leaving ? 66f : 42f);
+		float bx = m + CoolAnim.approach("edit.backshift", leaving ? 66f : 42f, 18f);
 		iconButton(c, "edit.undo", UNDO, "Undo", bx, by, 24f, false, this::undo);
 		iconButton(c, "edit.redo", REDO, "Redo", bx + 28f, by, 24f, false, this::redo);
 		iconButton(c, "edit.rotate", ROTATE, "Rotate", bx + 62f, by, 24f, false, this::rotate);
@@ -135,8 +136,14 @@ final class CoolEditorScreen extends CoolPanelScreen {
 		// Save, with an arrow that offers the other way of saving
 		float sx = vw - m - 8f - 74f;
 		button(c, "edit.save", saving ? "Saving..." : "Save", sx, by, 54f, true, () -> save(false));
-		iconButton(c, "edit.savemore", saveMenu ? CHEVRON_UP : CHEVRON_DOWN, "More ways to save", sx + 56f, by, 18f, true,
+		float unfold = CoolAnim.approach("edit.savemenu", saveMenu ? 1f : 0f, 16f);
+		iconButton(c, "edit.savemore", new float[0][], "More ways to save", sx + 56f, by, 18f, true,
 			() -> saveMenu = !saveMenu);
+		float ax = sx + 65f;
+		float ay = by + 9f;
+		float point = 2f - 4f * unfold;
+		CoolUi.line(c, ax - 3f, ay - point / 2f, ax, ay + point / 2f, 1.2f, CoolUi.TEXT);
+		CoolUi.line(c, ax, ay + point / 2f, ax + 3f, ay - point / 2f, 1.2f, CoolUi.TEXT);
 
 		// ---- tools
 		Tool[] tools = Tool.values();
@@ -219,15 +226,24 @@ final class CoolEditorScreen extends CoolPanelScreen {
 		centered(c, hint, left + (vw - left - right) / 2f, vh - m - 11f, CoolUi.TEXT_DIM, 0.85f);
 
 		// last, so it lies on top of everything
+		float out = CoolAnim.approach("edit.savemenu", saveMenu ? 1f : 0f, 16f);
 		if (saveMenu) {
 			area("edit.savemenu.away", 0f, 0f, vw, vh, () -> saveMenu = false);
+		}
+		if (out > 0.02f) {
 			float mw = 104f;
 			float mx0 = vw - m - 8f - mw;
-			CoolUi.glass(c, mx0, m + 36f, mw, 26f, 9f, 0xFA151821, 0x38FFFFFF);
-			button(c, "edit.savecopy", "Save as a copy", mx0 + 4f, m + 40f, mw - 8f, false, () -> {
-				saveMenu = false;
-				save(true);
+			float y0 = m + 36f - (1f - out) * 10f;
+			CoolUi.alpha = out;
+			CoolUi.glass(c, mx0, y0, mw, 26f, 9f, 0xFA151821, 0x38FFFFFF);
+			button(c, "edit.savecopy", "Save as a copy", mx0 + 4f, y0 + 4f, mw - 8f, false, () -> {
+				// while it fades away it is only a picture
+				if (saveMenu) {
+					saveMenu = false;
+					save(true);
+				}
 			});
+			CoolUi.alpha = 1f;
 		}
 	}
 

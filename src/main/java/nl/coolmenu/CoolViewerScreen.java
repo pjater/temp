@@ -26,6 +26,9 @@ final class CoolViewerScreen extends CoolPanelScreen {
 	private CoolImages.Tex full;
 	private CoolImages.Tex fitted;
 	private File loading;
+	/** When the picture on screen appeared, and from which side. */
+	private long shownAt;
+	private int side;
 	private boolean failed;
 
 	private float zoom = 1f;
@@ -62,6 +65,7 @@ final class CoolViewerScreen extends CoolPanelScreen {
 	}
 
 	private void open(int i) {
+		side = Integer.compare(i, index);
 		if (files.isEmpty()) {
 			current = null;
 			release();
@@ -98,6 +102,7 @@ final class CoolViewerScreen extends CoolPanelScreen {
 					return;
 				}
 				picture = result;
+				shownAt = System.currentTimeMillis();
 				failed = result == null;
 				loading = null;
 			});
@@ -162,11 +167,13 @@ final class CoolViewerScreen extends CoolPanelScreen {
 			text(c, info, m + 42f, 30f, CoolUi.TEXT_DIM, 0.72f);
 			boolean sure = System.currentTimeMillis() < confirmUntil;
 			// asking "Sure?" needs words, and a little more room
-			float shift = sure ? 18f : 0f;
+			float shift = CoolAnim.approach("view.shift", sure ? 18f : 0f, 18f);
 			float right = vw - m - 8f;
 			if (sure) {
-				button(c, "view.delete", "Sure?", right - 44f, by, 44f, true, this::delete);
+				float sw = CoolAnim.approach("view.surew", 44f, 18f);
+				button(c, "view.delete", "Sure?", right - sw, by, sw, true, this::delete);
 			} else {
+				CoolAnim.approach("view.surew", 26f, 18f);
 				iconButton(c, "view.delete", TRASH, "Delete", right - 26f, by, 26f, false, this::delete);
 			}
 			iconButton(c, "view.folder", FOLDER, "Open folder", right - 58f - shift, by, 26f, false,
@@ -233,8 +240,11 @@ final class CoolViewerScreen extends CoolPanelScreen {
 			}
 			use = full;
 		}
+		float in = CoolAnim.enabled() ? CoolAnim.easeOut((System.currentTimeMillis() - shownAt) / 280f) : 1f;
 		c.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
-		use.draw(c, dx, dy, dw, dh);
+		CoolUi.alpha = in;
+		use.draw(c, dx + (1f - in) * 40f * side, dy, dw, dh);
+		CoolUi.alpha = 1f;
 		c.disableScissor();
 	}
 

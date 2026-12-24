@@ -1,9 +1,13 @@
-Pane v1.11.0 (was CoolMenu)
+Pane v1.11.1 (was CoolMenu)
 ===========================
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
 2. Wait for the green build under Actions, download "pane-jar". Delete the old coolmenu jar from your mods folder first
    (two copies stop the game from starting), then add the new one. Your settings and skins stay.
+
+New in 1.11.1
+- Animations for the right-click menu, Save menu, pop-ups, tooltips, skin buttons, mod cards and
+  screenshots.
 
 New in 1.11.0
 - New name (Pane) and logo.
