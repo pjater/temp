@@ -8,7 +8,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** The Ember logo, scaled to exactly the number of screen pixels it is shown at so it stays smooth. */
+/** The Pane logo, scaled to exactly the number of screen pixels it is shown at so it stays smooth. */
 final class CoolLogo {
 	private static final Map<Integer, CoolImages.Tex> SIZES = new HashMap<>();
 	private static BufferedImage source;
@@ -37,7 +37,7 @@ final class CoolLogo {
 		if (tex != null) {
 			tex.draw(c, x, y, size, size);
 		} else {
-			CoolUi.rrect(c, x, y, size, size, size / 3f, 0xFFEC4232);
+			CoolUi.rrect(c, x, y, size, size, size / 3f, 0xFF7AA2FF);
 		}
 	}
 }

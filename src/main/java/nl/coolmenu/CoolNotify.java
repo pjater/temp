@@ -116,7 +116,7 @@ final class CoolNotify {
 		CoolNews.Item latest = CoolNews.ITEMS.get(0);
 		if (!latest.version().equals(d.news)) {
 			d.news = latest.version();
-			add("news:" + latest.version(), "New in Ember " + latest.version(), latest.title(), newsTab);
+			add("news:" + latest.version(), "New in Pane " + latest.version(), latest.title(), newsTab);
 		}
 		Set<String> now = new HashSet<>();
 		for (File f : shots) {

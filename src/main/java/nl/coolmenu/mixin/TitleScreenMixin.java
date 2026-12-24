@@ -18,7 +18,7 @@ public abstract class TitleScreenMixin extends Screen {
 
 	@Inject(method = "init()V", at = @At("TAIL"), require = 0)
 	private void coolmenu$addSettingsButton(CallbackInfo ci) {
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Ember"),
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Pane"),
 			b -> this.client.setScreen(new CoolSettingsScreen(this)))
 			.dimensions(6, 6, 70, 20).build());
 	}

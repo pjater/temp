@@ -179,7 +179,7 @@ public class CoolTitleScreen extends Screen {
 	private float ulW = Float.NaN;
 
 	public CoolTitleScreen() {
-		super(Text.literal("Ember"));
+		super(Text.literal("Pane"));
 		if (resumeWardrobe) {
 			resumeWardrobe = false;
 			tab = TAB_WARDROBE;
@@ -839,7 +839,7 @@ public class CoolTitleScreen extends Screen {
 		return switch (id) {
 			case "cm.bell" -> "Notifications";
 			case "cm.mods" -> "Mod buttons";
-			case "cm.settings" -> "Options (right-click: Ember)";
+			case "cm.settings" -> "Options (right-click: Pane)";
 			case "cm.full" -> this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
 			case "cm.quit" -> "Quit game";
 			case "cm.mute" -> "Mute / unmute";
@@ -909,7 +909,7 @@ public class CoolTitleScreen extends Screen {
 		float lx = bx + 8f;
 		CoolLogo.draw(c, lx, cy - 10f, 20f);
 		float brandX = lx + 20f + 6f;
-		float brandW = CoolUi.text(c, tr, "Ember", brandX, cy - 5f, CoolUi.TEXT, 1.15f, true, false);
+		float brandW = CoolUi.text(c, tr, "Pane", brandX, cy - 5f, CoolUi.TEXT, 1.15f, true, false);
 		float leftEnd = brandX + brandW + 14f;
 
 		// ---- right cluster geometry
@@ -1670,7 +1670,7 @@ public class CoolTitleScreen extends Screen {
 		float[] r = panel(c, tr, "Wardrobe");
 		float previewW = Math.max(130f, Math.min(230f, r[2] * 0.42f));
 		float listW = r[2] - previewW - 8f;
-		choice(c, tr, "cm.ward.tab", new String[] {"Launcher", "Ember"}, ownWardrobe ? 1 : 0, r[0] + 10f, r[1] + 28f,
+		choice(c, tr, "cm.ward.tab", new String[] {"Launcher", "Pane"}, ownWardrobe ? 1 : 0, r[0] + 10f, r[1] + 28f,
 			48f, i -> {
 				if (ownWardrobe != (i == 1)) {
 					changeContent(i == 1 ? 1 : -1);

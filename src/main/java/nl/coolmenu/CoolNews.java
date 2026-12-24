@@ -8,7 +8,7 @@ final class CoolNews {
 	}
 
 	static final List<Item> ITEMS = List.of(
-		new Item("1.11.0", "CoolMenu is now Ember", List.of(
+		new Item("1.11.0", "CoolMenu is now Pane", List.of(
 			"New name and logo.",
 			"Add skins from a file, a link or a username; edit and delete them.",
 			"Importing from Essential again only adds new skins.",
@@ -22,7 +22,7 @@ final class CoolNews {
 			"Launcher skins show up again.",
 			"Icons next to the mod buttons.")),
 		new Item("1.8.0", "Wardrobe and news", List.of(
-			"New wardrobe: your launcher skins and your own Ember skins.",
+			"New wardrobe: your launcher skins and your own Pane skins.",
 			"Copy your saved Essential skins over with one click.",
 			"Screenshots: sharper, rounded, 3 to 6 per row.",
 			"Click the album cover to jump to where it is playing.",

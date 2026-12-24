@@ -47,7 +47,7 @@ final class CoolMediaScreen extends Screen {
 	private float barX, barW = 1f, volX, volW = 1f, scrub;
 
 	CoolMediaScreen(Screen parent) {
-		super(Text.literal("Ember player"));
+		super(Text.literal("Pane player"));
 		this.parent = parent;
 	}
 

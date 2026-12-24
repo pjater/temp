@@ -452,7 +452,7 @@ final class CoolWardrobe {
 		HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
 			.connectTimeout(Duration.ofSeconds(8)).build();
 		HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
-			.header("User-Agent", "Ember").build(), HttpResponse.BodyHandlers.ofInputStream());
+			.header("User-Agent", "Pane").build(), HttpResponse.BodyHandlers.ofInputStream());
 		try (InputStream in = r.body()) {
 			byte[] body = in.readNBytes(1_000_001);
 			if (r.statusCode() != 200 || body.length > 1_000_000) {
