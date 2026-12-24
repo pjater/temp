@@ -159,6 +159,10 @@ public final class CoolRender {
 		if (w.getWidth() <= 24) {
 			return false;
 		}
+		// the recipe book's "show craftable" toggle is an icon; its label would become unreadably small
+		if (w instanceof CyclingButtonWidget && w.getWidth() == 26 && w.getHeight() == 16) {
+			return false;
+		}
 		return !w.getMessage().getString().isEmpty();
 	}
 
@@ -449,6 +453,9 @@ public final class CoolRender {
 			}
 			drawModPreview(c, x, y, w, h, color);
 			return true;
+		}
+		if (path.startsWith("hud/hotbar")) {
+			return cfg.themedGuis && drawHotbarSprite(c, path, x, y, w, h, color);
 		}
 		if (path.startsWith("recipe_book/")) {
 			return cfg.themedGuis && drawRecipeSprite(c, path.substring("recipe_book/".length()), x, y, w, h);
@@ -801,20 +808,20 @@ public final class CoolRender {
 		int panel = pal(0xFF11152A);
 		if (name.startsWith("button")) {
 			pill(c, x, y, w, h, 5, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
-			// a small open book
-			int cx = x + w / 2;
-			int cy = y + h / 2;
-			int ink = hi ? 0xFFFFFFFF : 0xFFB4BCDC;
-			roundedRect(c, cx - 6, cy - 4, cx - 1, cy + 4, 1, ink);
-			roundedRect(c, cx + 1, cy - 4, cx + 6, cy + 4, 1, ink);
-			c.fill(cx - 5, cy - 2, cx - 2, cy - 1, dark);
-			c.fill(cx + 2, cy - 2, cx + 5, cy - 1, dark);
+			// a closed book: cover, spine, page edge and a gold bookmark
+			int cover = lerp(accent, 0xFFFFFFFF, hi ? 0.35f : 0.15f);
+			int shade = lerp(accent, 0xFF000000, 0.45f);
+			int gold = 0xFFFFD35A;
+			roundedRect(c, x + 4, y + 2, x + 16, y + 16, 2, cover);
+			c.fill(x + 6, y + 3, x + 7, y + 12, shade);
+			c.fill(x + 5, y + 12, x + 15, y + 14, 0xFFF4EEDC);
+			c.fill(x + 10, y + 2, x + 13, y + 8, gold);
+			c.fill(x + 10, y + 8, x + 11, y + 9, gold);
+			c.fill(x + 12, y + 8, x + 13, y + 9, gold);
 			return true;
 		}
 		if (name.startsWith("tab")) {
-			boolean selected = name.equals("tab_selected");
-			roundedRect(c, x + 1, y + 1, x + w - 3, y + h - 1, 6, selected ? accent : line);
-			roundedRect(c, x + 2, y + 2, x + w - 4, y + h - 2, 5, selected ? lerp(panel, accent, 0.3f) : dark);
+			drawRecipeTab(c, name.equals("tab_selected"), x, y, h);
 			return true;
 		}
 		if (name.startsWith("slot_")) {
@@ -870,9 +877,87 @@ public final class CoolRender {
 		return false;
 	}
 
+	private static long recipeSwitch;
+	private static long recipeSeen;
+	private static int recipeTabY = Integer.MIN_VALUE;
+
+	/** 0..1: how far the recipe book is through its open or tab-switch transition. */
+	public static float recipeTransition() {
+		if (!CoolAnim.enabled()) {
+			return 1f;
+		}
+		return CoolAnim.easeOut((System.nanoTime() - recipeSwitch) / 220_000_000f);
+	}
+
+	/** A side tab that is attached to the book; the selected one slides out and merges with it. */
+	private static void drawRecipeTab(DrawContext c, boolean selected, int x, int y, int h) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		// vanilla draws the selected tab 2px further left; the book itself starts here
+		int edge = x + (selected ? 32 : 30);
+		if (selected && y != recipeTabY) {
+			recipeTabY = y;
+			recipeSwitch = System.nanoTime();
+		}
+		float sel = CoolAnim.approachKey(key(edge, y, 12), selected ? 1f : 0f, 16f);
+		float hv = CoolAnim.approachKey(key(edge, y, 13), mouseIn(x, y, edge - x, h) ? 1f : 0f, 18f);
+		int left = edge - Math.round((27f + 5f * sel + 2f * hv * (1f - sel)) * (0.6f + 0.4f * recipeTransition()));
+		int bookBorder = lerp(pal(0xFF2E3A66), accent, 0.5f);
+		int border = lerp(lerp(pal(0xFF2E3A66), accent, 0.5f * hv), bookBorder, sel);
+		int fill = lerp(lerp(pal(0xFF0A0D1B), accent, 0.2f * hv), pal(0xFF11152A), sel);
+		// the selected tab covers the book's border, so both become one shape
+		int end = selected ? edge + 1 : edge;
+		c.enableScissor(left, y + 1, end, y + h - 1);
+		roundedRect(c, left, y + 1, end + 8, y + h - 1, 6, border);
+		roundedRect(c, left + 1, y + 2, end + 8, y + h - 2, 5, fill);
+		c.disableScissor();
+		if (sel > 0.02f) {
+			int half = Math.round(8f * sel);
+			c.fill(left + 2, y + h / 2 - half, left + 4, y + h / 2 + half, accent);
+		}
+	}
+
+	// ------------------------------------------------------------------ hotbar
+	private static boolean drawHotbarSprite(DrawContext c, String path, int x, int y, int w, int h, int color) {
+		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		float a = ((color >>> 24) & 0xFF) / 255f;
+		int edge = scaleAlpha(lerp(pal(0xFF2E3A66), accent, 0.5f), a);
+		int back = scaleAlpha(pal(0xD011152A), a);
+		int slot = scaleAlpha(pal(0x900A0D1B), a);
+		if (path.equals("hud/hotbar")) {
+			roundedRect(c, x, y, x + w, y + h, 6, edge);
+			roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 5, back);
+			for (int i = 0; i < 9; i++) {
+				roundedRect(c, x + 2 + i * 20, y + 2, x + 20 + i * 20, y + h - 2, 4, slot);
+			}
+			return true;
+		}
+		if (path.equals("hud/hotbar_selection")) {
+			// glides to the newly chosen slot
+			float sx = CoolAnim.approachKey(key(0, y, 14), x, 22f);
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(sx - x, 0f);
+			roundedRect(c, x, y, x + w, y + h, 6, accent);
+			roundedRect(c, x + 2, y + 2, x + w - 2, y + h - 2, 4, scaleAlpha(lerp(pal(0xFF11152A), accent, 0.3f), a));
+			c.getMatrices().popMatrix();
+			return true;
+		}
+		if (path.startsWith("hud/hotbar_offhand_")) {
+			int left = path.endsWith("left") ? x : x + 7;
+			roundedRect(c, left, y + 1, left + 22, y + 23, 6, edge);
+			roundedRect(c, left + 1, y + 2, left + 21, y + 22, 5, back);
+			return true;
+		}
+		return false;
+	}
+
 	/** The paper of the recipe book, including the magnifying glass next to the search field. */
 	private static void drawRecipeBook(DrawContext c, int x, int y, int w, int h) {
 		int accent = 0xFF000000 | CoolConfig.get().accentColor();
+		long now = System.nanoTime();
+		if (now - recipeSeen > 250_000_000L) {
+			recipeSwitch = now; // the book has just been opened
+		}
+		recipeSeen = now;
 		pill(c, x, y, w, h, 8, lerp(pal(0xFF2E3A66), accent, 0.5f), pal(0xFF11152A));
 		glassUnits();
 		CoolUi.circleRing(c, x + 15f, y + 18.5f, 4f, 1.2f, 0xFFB4BCDC);
