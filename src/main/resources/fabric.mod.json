@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "id": "coolmenu",
+  "id": "pane",
   "version": "${version}",
   "name": "Pane",
-  "icon": "assets/coolmenu/icon.png",
+  "icon": "assets/pane/icon.png",
   "description": "A calm, modern client menu: wardrobe, screenshots, mods and themed inventories.",
   "authors": ["jij"],
   "license": "MIT",
   "environment": "client",
-  "mixins": ["coolmenu.mixins.json"],
+  "mixins": ["pane.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.11"

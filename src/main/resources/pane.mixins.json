@@ -1,0 +1,29 @@
+{
+  "required": true,
+  "package": "nl.pane.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ScreenMixin",
+    "RecipeBookResultsMixin",
+    "SpriteContentsAccessor",
+    "PressableWidgetMixin",
+    "SliderWidgetMixin",
+    "HandledScreenAccessor",
+    "HandledScreenMixin",
+    "ContainerBackgroundMixin",
+    "DrawContextMixin",
+    "LevelLoadingScreenMixin",
+    "MinecraftClientMixin",
+    "ClickableWidgetMixin",
+    "CreativeScreenMixin",
+    "TextRendererMixin",
+    "OptionsScreenMixin",
+    "EssentialMenuButtonMixin",
+    "LoadingScreenMixin",
+    "LivingEntityRendererAccessor",
+    "PlayerEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

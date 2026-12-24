@@ -1,0 +1,1 @@
+{"providers": [{"type": "ttf", "file": "pane:poppins-semibold.ttf", "shift": [0, 0.14286], "size": 9.5, "oversample": 3.5}, {"type": "reference", "id": "minecraft:include/space"}, {"type": "reference", "id": "minecraft:include/default"}, {"type": "reference", "id": "minecraft:include/unifont"}]}

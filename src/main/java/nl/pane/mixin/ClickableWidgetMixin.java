@@ -1,0 +1,58 @@
+package nl.pane.mixin;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import nl.pane.PaneAnim;
+import nl.pane.PaneConfig;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/** Intro-transitie: knoppen en velden schuiven gestaffeld (van boven naar beneden) op hun plek. */
+@Mixin(ClickableWidget.class)
+public abstract class ClickableWidgetMixin {
+	@Unique
+	private boolean pane$pushed;
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"), require = 0)
+	private void pane$introIn(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		this.pane$pushed = false;
+		if (!PaneAnim.enabled() || !PaneConfig.get().enabled) {
+			return;
+		}
+		ClickableWidget w = (ClickableWidget) (Object) this;
+		if (w.getHeight() > 48 || PaneAnim.msSinceOpen() > 600f) {
+			return; // lijsten en grote widgets blijven staan; na de intro kost dit niets
+		}
+		float p = PaneAnim.widgetIntro(w);
+		if (p >= 0.999f) {
+			return;
+		}
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(0f, (1f - p) * 9f);
+		this.pane$pushed = true;
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("RETURN"), require = 0)
+	private void pane$introOut(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		if (this.pane$pushed) {
+			this.pane$pushed = false;
+			context.getMatrices().popMatrix();
+		}
+	}
+
+	/** A mouse click leaves a widget focused; only keyboard focus may look like hover. */
+	@Inject(method = "isSelected()Z", at = @At("HEAD"), cancellable = true, require = 0)
+	private void pane$selected(CallbackInfoReturnable<Boolean> cir) {
+		if (!PaneConfig.get().enabled) {
+			return;
+		}
+		ClickableWidget w = (ClickableWidget) (Object) this;
+		cir.setReturnValue(w.isHovered()
+			|| w.isFocused() && MinecraftClient.getInstance().getNavigationType().isKeyboard());
+	}
+}
