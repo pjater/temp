@@ -1,5 +1,5 @@
 # CoolMenu media bridge. Reports what Windows says is playing (one line per second on stdout) and
-# executes the commands it reads on stdin: toggle | next | prev | focus | seek <seconds> | vol <0..1> | video on|off
+# executes the commands it reads on stdin: toggle | next | prev | seek <seconds> | vol <0..1>
 # It exits as soon as stdin closes, so it never outlives the game.
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -237,72 +237,8 @@ function Focus-Media($session) {
     if ($null -ne $main) { Show-Window $main.MainWindowHandle }
 }
 
-# Live picture for the full screen player: the window of the playing program, also when it is behind the game.
-Add-Type -AssemblyName System.Drawing
-Add-Type -Namespace CoolMenu -Name Shot -MemberDefinition @'
-[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
-[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
-[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-'@
-$null = [CoolMenu.Shot]::SetProcessDPIAware()
-$script:video = $false
-$script:window = [IntPtr]::Zero
-$script:windowAt = [DateTime]::MinValue
-$script:frameNumber = 0
-
-function Find-Window {
-    $session = $manager.GetCurrentSession()
-    if ($null -eq $session) { return [IntPtr]::Zero }
-    $media = Await ($session.TryGetMediaPropertiesAsync()) $propertiesType
-    $title = [string]$media.Title
-    $app = ([string]$session.SourceAppUserModelId).ToLowerInvariant()
-    if ($app -match '^[0-9a-f]{8,}$') { $app = 'firefox' }
-    $found = @(Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and
-        $_.ProcessName.Length -ge 3 -and $app.Contains($_.ProcessName.ToLowerInvariant()) })
-    $best = $found | Where-Object { $title -ne '' -and
-        $_.MainWindowTitle.IndexOf($title, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -First 1
-    if ($null -eq $best) { $best = $found | Select-Object -First 1 }
-    if ($null -eq $best) { return [IntPtr]::Zero }
-    return $best.MainWindowHandle
-}
-
-function Frame {
-    if ([DateTime]::UtcNow -ge $script:windowAt) {
-        $script:window = Find-Window
-        $script:windowAt = [DateTime]::UtcNow.AddSeconds(3)
-    }
-    $handle = $script:window
-    if ($handle -eq [IntPtr]::Zero -or [CoolMenu.Win]::IsIconic($handle)) { [Console]::Out.WriteLine("V`t"); return }
-    $rect = New-Object CoolMenu.Shot+RECT
-    $null = [CoolMenu.Shot]::GetWindowRect($handle, [ref]$rect)
-    $w = $rect.Right - $rect.Left
-    $h = $rect.Bottom - $rect.Top
-    if ($w -lt 50 -or $h -lt 50) { return }
-    $full = New-Object System.Drawing.Bitmap $w, $h
-    $g = [System.Drawing.Graphics]::FromImage($full)
-    $dc = $g.GetHdc()
-    # 2 = PW_RENDERFULLCONTENT, needed for browsers that draw on the graphics card
-    $ok = [CoolMenu.Shot]::PrintWindow($handle, $dc, 2)
-    $g.ReleaseHdc($dc)
-    $g.Dispose()
-    if ($ok) {
-        $scale = [Math]::Min(1.0, 1280.0 / $w)
-        $small = New-Object System.Drawing.Bitmap $full, ([int]($w * $scale)), ([int]($h * $scale))
-        $script:frameNumber = ($script:frameNumber + 1) % 4
-        $path = Join-Path $PSScriptRoot "frame-$($script:frameNumber).jpg"
-        try {
-            $small.Save($path, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-            [Console]::Out.WriteLine("V`t$path")
-        } catch { }
-        $small.Dispose()
-    }
-    $full.Dispose()
-}
-
 function Run($line) {
     $parts = $line.Trim() -split ' '
-    if ($parts[0] -eq 'video') { $script:video = $parts[1] -eq 'on'; $script:windowAt = [DateTime]::MinValue; return }
     $session = $manager.GetCurrentSession()
     if ($null -eq $session) { return }
     switch ($parts[0]) {
@@ -319,17 +255,11 @@ $stdin = New-Object System.IO.StreamReader ([Console]::OpenStandardInput())
 $read = $stdin.ReadLineAsync()
 $next = [DateTime]::UtcNow
 while ($true) {
-    $wait = 100
-    if ($script:video) { $wait = 60 }
-    if ($read.Wait($wait)) {
+    if ($read.Wait(100)) {
         if ($null -eq $read.Result) { break }
         Run $read.Result
         $read = $stdin.ReadLineAsync()
         $next = [DateTime]::UtcNow.AddMilliseconds(300)
-    }
-    if ($script:video) {
-        Frame
-        [Console]::Out.Flush()
     }
     if ([DateTime]::UtcNow -ge $next) {
         Report

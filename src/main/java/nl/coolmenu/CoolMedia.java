@@ -35,28 +35,6 @@ public final class CoolMedia {
 	private static volatile OutputStream commands;
 	private static long startedAt;
 	private static boolean linux;
-	private static volatile String frame = "";
-	private static volatile int frameNumber;
-	private static boolean videoWanted;
-
-	/** Live pictures of the playing window are only available through the Windows helper. */
-	public static boolean canShowVideo() {
-		return !linux && commands != null;
-	}
-
-	/** Turns the live picture on or off; safe to call every frame. */
-	public static void video(boolean on) {
-		if (on != videoWanted && canShowVideo()) {
-			videoWanted = on;
-			frame = "";
-			send("video " + (on ? "on" : "off"));
-		}
-	}
-
-	/** File of the newest picture followed by "?number", or empty. */
-	public static String frame() {
-		return frame;
-	}
 
 	private CoolMedia() {
 	}
@@ -188,9 +166,7 @@ public final class CoolMedia {
 	/** M, status, position, length, volume, app, title, artist (tab separated), or N for nothing. */
 	private static void parse(String line) {
 		String[] f = line.split("\t", -1);
-		if (f[0].equals("V")) {
-			frame = f.length > 1 && !f[1].isEmpty() ? f[1] + "?" + (++frameNumber) : "";
-		} else if (f[0].equals("N")) {
+		if (f[0].equals("N")) {
 			current = null;
 			reported = true;
 		} else if (f[0].equals("M") && f.length >= 8) {

@@ -1,7 +1,10 @@
 package nl.coolmenu;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
@@ -90,9 +93,12 @@ final class CoolPlayer {
 		CoolScene.soft(c, 0f, 0f, unit * 10f * (1f - jump / 30f), 0xA0000008);
 		m.popMatrix();
 
+		if (solid(c, skin, slim, parts, px, py - jump * unit, unit)) {
+			return;
+		}
 		for (Part p : parts) {
 			box(c, skin, p, p.u(), p.v(), 0f, px, py - jump * unit, unit);
-			outer(c, skin, p, slim, px, py - jump * unit, unit);
+			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py - jump * unit, unit);
 		}
 	}
 
@@ -100,56 +106,117 @@ final class CoolPlayer {
 	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
 		camera(pitch);
 		yaw = turn;
-		for (Part p : parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f)) {
+		List<Part> still = parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f);
+		if (solid(c, skin, slim, still, px, py, unit)) {
+			return;
+		}
+		for (Part p : still) {
 			box(c, skin, p, p.u(), p.v(), 0f, px, py, unit);
-			outer(c, skin, p, slim, px, py, unit);
+			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
 		}
 	}
 
-	/** The second skin layer of one part: flat like vanilla, or as blocks. */
-	private void outer(DrawContext c, Identifier skin, Part p, boolean slim, float px, float py, float unit) {
-		int index = p.y0() == 24 ? CoolSkinLayers.HEAD
-			: p.y0() == 0 ? (p.x0() < -1 ? CoolSkinLayers.RIGHT_LEG : CoolSkinLayers.LEFT_LEG)
-			: p.pivotX() == 0 ? CoolSkinLayers.BODY
-			: (p.pivotX() < 0 ? CoolSkinLayers.RIGHT_ARM : CoolSkinLayers.LEFT_ARM);
-		List<CoolSkinLayers.Quad> quads = layers && CoolSkinLayers.wants(index)
-			? CoolSkinLayers.quads(skin, index, slim) : null;
-		if (quads == null) {
-			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
-			return;
+	// ------------------------------------------------------------------ with 3D layers
+	private static int textures;
+	private Identifier canvasId;
+	private NativeImageBackedTexture canvas;
+	private int[] out;
+	private float[] depth;
+	private int canvasW, canvasH;
+	private long drawn;
+
+	/** Draws the whole figure with a depth buffer; false when the flat drawing has to be used. */
+	private boolean solid(DrawContext c, Identifier skin, boolean slim, List<Part> parts, float px, float py,
+			float unit) {
+		if (!layers || !CoolConfig.get().skinLayers) {
+			return false;
 		}
-		record Flat(float depth, float x, float y, float ux, float uy, float vx, float vy, CoolSkinLayers.Quad q) {
+		int[] pixels = CoolSkinLayers.pixels(skin);
+		if (pixels == null) {
+			return false;
 		}
-		List<Flat> visible = new ArrayList<>();
-		for (CoolSkinLayers.Quad q : quads) {
-			float[] v = q.p();
-			float[] a = place(p, p.x0() + v[0], p.y0() + v[1], p.z0() + v[2]);
-			float[] b = place(p, p.x0() + v[3], p.y0() + v[4], p.z0() + v[5]);
-			float[] far = place(p, p.x0() + v[6], p.y0() + v[7], p.z0() + v[8]);
-			float[] d = place(p, p.x0() + v[9], p.y0() + v[10], p.z0() + v[11]);
-			float x = px + a[0] * unit, y = py - (a[1] * cosP - a[2] * sinP) * unit;
-			float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
-			float vx = px + d[0] * unit - x, vy = py - (d[1] * cosP - d[2] * sinP) * unit - y;
-			if (ux * vy - uy * vx <= 0.01f) {
+		List<CoolRaster.Face> faces = new ArrayList<>();
+		for (Part p : parts) {
+			flat(faces, p, p.u(), p.v(), 0f);
+			int index = p.y0() == 24 ? CoolSkinLayers.HEAD
+				: p.y0() == 0 ? (p.x0() < -1 ? CoolSkinLayers.RIGHT_LEG : CoolSkinLayers.LEFT_LEG)
+				: p.pivotX() == 0 ? CoolSkinLayers.BODY
+				: (p.pivotX() < 0 ? CoolSkinLayers.RIGHT_ARM : CoolSkinLayers.LEFT_ARM);
+			List<CoolSkinLayers.Quad> quads = CoolSkinLayers.wants(index)
+				? CoolSkinLayers.quads(skin, index, slim) : null;
+			if (quads == null) {
+				flat(faces, p, p.ou(), p.ov(), 0.3f);
 				continue;
 			}
-			float depth = (a[2] + far[2]) * cosP + (a[1] + far[1]) * sinP;
-			visible.add(new Flat(depth, x, y, ux, uy, vx, vy, q));
+			for (CoolSkinLayers.Quad q : quads) {
+				float[] v = q.p();
+				float[] a = place(p, p.x0() + v[0], p.y0() + v[1], p.z0() + v[2]);
+				float[] b = place(p, p.x0() + v[3], p.y0() + v[4], p.z0() + v[5]);
+				float[] d = place(p, p.x0() + v[9], p.y0() + v[10], p.z0() + v[11]);
+				add(faces, a, b, d, q.u(), q.v(), 1, 1, q.ny() > 0f ? 0.08f : (q.ny() < 0f ? -0.18f : 0f));
+			}
 		}
-		visible.sort(Comparator.comparingDouble(Flat::depth));
+		// pixels per skin pixel; capped so that redrawing stays cheap
+		float scale = Math.min(12f, unit * CoolUi.px);
+		int w = (int) Math.ceil(40f * scale);
+		int h = (int) Math.ceil(52f * scale);
+		if (canvas == null || w != canvasW || h != canvasH) {
+			canvasW = w;
+			canvasH = h;
+			out = new int[w * h];
+			depth = new float[w * h];
+			if (canvasId == null) {
+				canvasId = Identifier.of("coolmenu", "figure/" + (textures++));
+			}
+			canvas = new NativeImageBackedTexture(canvasId::toString, new NativeImage(w, h, true));
+			MinecraftClient.getInstance().getTextureManager().registerTexture(canvasId, canvas);
+			drawn = 0L;
+		}
+		long key = 31L * faces.hashCode() + pixels.hashCode();
+		if (key != drawn) {
+			drawn = key;
+			CoolRaster.render(out, depth, w, h, pixels, faces, 20f * scale, 44f * scale, scale);
+			NativeImage image = canvas.getImage();
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) {
+					image.setColorArgb(x, y, out[y * w + x]);
+				}
+			}
+			canvas.upload();
+		}
 		Matrix3x2fStack m = c.getMatrices();
-		for (Flat s : visible) {
-			// sides are a bit darker than fronts, which is what makes the depth readable
-			float side = (float) (s.ux() / Math.max(0.001, Math.hypot(s.ux(), s.uy())));
-			float light = CoolAnim.clamp01(0.84f + 0.16f * side + (s.q().ny() > 0f ? 0.08f : 0f)
-				- (s.q().ny() < 0f ? 0.18f : 0f));
-			int color = 0xFF000000 | ((int) (255 * light) << 16) | ((int) (240 * light) << 8) | (int) (238 * light);
-			m.pushMatrix();
-			m.mul(new Matrix3x2f(s.ux(), s.uy(), s.vx(), s.vy(), s.x(), s.y()));
-			c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) s.q().u(), (float) s.q().v(), 1, 1, 64, 64,
-				CoolUi.a(color));
-			m.popMatrix();
-		}
+		m.pushMatrix();
+		m.translate(px - 20f * unit, py - 44f * unit);
+		m.scale(unit / scale, unit / scale);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, canvasId, 0, 0, 0f, 0f, w, h, w, h, CoolUi.a(0xFFFFFFFF));
+		m.popMatrix();
+		return true;
+	}
+
+	/** The six faces of one box, the same as {@link #box} draws. */
+	private void flat(List<CoolRaster.Face> faces, Part p, int u, int v, float grow) {
+		float x0 = p.x0() - grow, x1 = p.x0() + p.w() + grow;
+		float y0 = p.y0() - grow, y1 = p.y0() + p.h() + grow;
+		float z0 = p.z0() - grow, z1 = p.z0() + p.d() + grow;
+		int w = (int) p.w(), h = (int) p.h(), d = (int) p.d();
+		add(faces, place(p, x0, y1, z1), place(p, x1, y1, z1), place(p, x0, y0, z1), u + d, v + d, w, h, 0f);
+		add(faces, place(p, x1, y1, z0), place(p, x0, y1, z0), place(p, x1, y0, z0), u + d + w + d, v + d, w, h, 0f);
+		add(faces, place(p, x0, y1, z0), place(p, x0, y1, z1), place(p, x0, y0, z0), u, v + d, d, h, 0f);
+		add(faces, place(p, x1, y1, z1), place(p, x1, y1, z0), place(p, x1, y0, z1), u + d + w, v + d, d, h, 0f);
+		add(faces, place(p, x0, y1, z0), place(p, x1, y1, z0), place(p, x0, y1, z1), u + d, v, w, d, 0.06f);
+		add(faces, place(p, x0, y0, z1), place(p, x1, y0, z1), place(p, x0, y0, z0), u + d + w, v, w, d, -0.14f);
+	}
+
+	/** a, b, d: texture top-left, top-right and bottom-left, in figure space. */
+	private void add(List<CoolRaster.Face> faces, float[] a, float[] b, float[] d, int u, int v, int tw, int th,
+			float shade) {
+		float x = a[0], y = -(a[1] * cosP - a[2] * sinP), z = a[2] * cosP + a[1] * sinP;
+		float ux = b[0] - x, uy = -(b[1] * cosP - b[2] * sinP) - y;
+		float vx = d[0] - x, vy = -(d[1] * cosP - d[2] * sinP) - y;
+		float side = ux / (float) Math.max(0.001, Math.hypot(ux, uy));
+		float light = CoolAnim.clamp01(0.86f + 0.14f * side + shade);
+		faces.add(new CoolRaster.Face(x, y, z, ux, uy, b[2] * cosP + b[1] * sinP - z, vx, vy,
+			d[2] * cosP + d[1] * sinP - z, u, v, tw, th, light));
 	}
 
 	private void camera(float pitch) {

@@ -881,9 +881,6 @@ public class CoolTitleScreen extends Screen {
 		float total = sum + 2f * pad * TABS.length;
 		float tabsX = Math.max(leftEnd, Math.min(vw / 2f - total / 2f, rx - 8f - total));
 		float tx = tabsX;
-		if (!Float.isNaN(ulX)) {
-			CoolUi.rrect(c, ulX - pad + 2f, by + 5f, ulW + 2f * pad - 4f, bh - 10f, 7f, 0x1CFFFFFF);
-		}
 		for (int i = 0; i < TABS.length; i++) {
 			float cellW = tw[i] + 2f * pad;
 			final int index = i;
@@ -904,7 +901,7 @@ public class CoolTitleScreen extends Screen {
 			}, null);
 			float on = tab == i ? 1f : 0f;
 			int col = CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, Math.max(hv, on));
-			CoolUi.text(c, tr, TABS[i], tx + pad, cy - 5f - (tab == i ? 0f : hv), col, 1f, false, false);
+			CoolUi.text(c, tr, TABS[i], tx + pad, cy - 5f, col, 1f, false, false);
 			tx += cellW;
 		}
 		float uw = tabWidth[tab];
@@ -1120,38 +1117,37 @@ public class CoolTitleScreen extends Screen {
 	/** The panel right of the music card; returns {x, y, w, h}. */
 	private float[] panel(DrawContext c, TextRenderer tr, String title) {
 		float[] r = {178f, 46f, vw - 188f, vh - 56f};
-		CoolUi.alpha = CoolAnim.openProgress(0f, 260f);
+		CoolUi.alpha = CoolAnim.openProgress(0f, 260f) * fadeIn();
 		CoolUi.glass(c, r[0], r[1], r[2], r[3], 10f);
 		CoolUi.text(c, tr, title, r[0] + 12f, r[1] + 12f, CoolUi.TEXT, 1.15f, true, false);
 		return r;
 	}
 
-	/** A segmented control with a pill that glides to the chosen item. */
+	/** A small segmented control; the highlight glides to the pick, which runs with the clicked index. */
 	private void choice(DrawContext c, TextRenderer tr, String id, String[] labels, int active, float x, float y,
 			float cell, java.util.function.IntConsumer pick) {
-		float w = cell * labels.length + 4f;
-		CoolUi.rrect(c, x, y, w, 20f, 10f, CoolUi.FIELD);
-		CoolUi.rrectBorder(c, x, y, w, 20f, 10f, 1f, 0x1CFFFFFF);
+		float gap = 4f;
+		CoolUi.rrect(c, x, y, cell * labels.length + gap * (labels.length - 1) + 4f, 20f, 7f, CoolUi.FIELD);
 		float pos = ease(pills.getOrDefault(id, (float) active), active, 14f);
 		pills.put(id, pos);
-		// the pill stretches a little while it is under way
-		float stretch = Math.min(7f, Math.abs(active - pos) * 14f);
-		float px = x + 2f + pos * cell - stretch / 2f;
-		int accent = CoolUi.accent();
-		CoolUi.rrect(c, px - 1f, y + 1f, cell + stretch + 2f, 18f, 9f, CoolUi.fade(accent, 0.22f));
-		CoolUi.rrect(c, px, y + 2f, cell + stretch, 16f, 8f, CoolUi.fade(accent, 0.8f));
-		CoolUi.rrect(c, px + 7f, y + 2.5f, cell + stretch - 14f, 1f / CoolUi.px, 0f, 0x40FFFFFF);
+		CoolUi.rrect(c, x + 2f + pos * (cell + gap), y + 2f, cell, 16f, 5f, CoolUi.fade(CoolUi.accent(), 0.55f));
 		for (int i = 0; i < labels.length; i++) {
 			final int index = i;
-			float cx = x + 2f + i * cell;
+			float cx = x + 2f + i * (cell + gap);
 			float hv = area(id + i, cx, y + 2f, cell, 16f, () -> pick.accept(index), null);
 			float on = CoolAnim.clamp01(1f - Math.abs(pos - i));
-			if (on < 0.5f) {
-				CoolUi.rrect(c, cx, y + 2f, cell, 16f, 8f, CoolUi.fade(0x20FFFFFF, hv));
-			}
-			centered(c, tr, labels[i], cx + cell / 2f, y + 6f - (1f - on) * hv * 0.8f,
-				CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, Math.max(on, hv)), 0.85f, false);
+			CoolUi.rrect(c, cx, y + 2f, cell, 16f, 5f, CoolUi.fade(0x26FFFFFF, hv * (1f - on)));
+			centered(c, tr, labels[i], cx + cell / 2f, y + 6f, CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, on),
+				0.85f, false);
 		}
+	}
+
+	/** 0..1 fade of the content after switching tabs. */
+	private float fadeIn() {
+		if (!CoolAnim.enabled()) {
+			return 1f;
+		}
+		return 0.15f + 0.85f * CoolAnim.clamp01((System.currentTimeMillis() - modsShownAt) / 220f);
 	}
 
 	// ================================================================== mods tab
@@ -1280,7 +1276,7 @@ public class CoolTitleScreen extends Screen {
 		float listW = Math.max(150f, r[2] * 0.54f);
 		float top = r[1] + 54f;
 		float view = r[1] + r[3] - 6f - top;
-		float bx = r[0] + 162f;
+		float bx = r[0] + 166f;
 		float bv = area("cm.mods.libs", bx, r[1] + 30f, 72f, 16f, () -> {
 			showLibraries = !showLibraries;
 			listScroll.reset();
@@ -1518,6 +1514,9 @@ public class CoolTitleScreen extends Screen {
 		float listW = r[2] - previewW - 8f;
 		choice(c, tr, "cm.ward.tab", new String[] {"Launcher", "CoolMenu"}, ownWardrobe ? 1 : 0, r[0] + 10f, r[1] + 28f,
 			48f, i -> {
+				if (ownWardrobe != (i == 1)) {
+					modsShownAt = System.currentTimeMillis();
+				}
 				ownWardrobe = i == 1;
 				listScroll.reset();
 				loadLooks();
@@ -1914,7 +1913,7 @@ public class CoolTitleScreen extends Screen {
 	// ================================================================== bottom-right play card
 	private void playCard(DrawContext c, TextRenderer tr) {
 		float p = CoolAnim.openProgress(150f, 380f);
-		CoolUi.alpha = p;
+		CoolUi.alpha = p * fadeIn();
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate((1f - p) * 26f, 0f);
 
@@ -2027,13 +2026,13 @@ public class CoolTitleScreen extends Screen {
 		// ---- footer
 		float fy = y + 148f;
 		CoolUi.rrect(c, x + 10f, fy, cardW - 20f, 1f / CoolUi.px, 0f, 0x1AFFFFFF);
-		float fcy = fy + 9f;
+		float fcy = fy + 12f;
 		String left = multiplayer ? savedServers + " saved" : "Singleplayer";
 		CoolUi.text(c, tr, left, x + 12f, fcy - 3.9f, CoolUi.TEXT_FAINT, 0.85f, false, false);
 		String all = multiplayer ? "All servers" : "All worlds";
 		float allW = CoolUi.width(tr, all, 0.85f, false);
 		float rightX = x + cardW - 12f;
-		float fh = area("cm.all", rightX - allW - 14f, fy + 2f, allW + 14f, 14f, this::play, null);
+		float fh = area("cm.all", rightX - allW - 14f, fcy - 7f, allW + 14f, 14f, this::play, null);
 		int fcol = CoolRender.lerp(CoolUi.TEXT_DIM, CoolUi.TEXT, fh);
 		CoolUi.text(c, tr, all, rightX - 11f - allW, fcy - 3.9f, fcol, 0.85f, false, false);
 		float ax1 = rightX - 8f;

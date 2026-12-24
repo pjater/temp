@@ -138,24 +138,31 @@ final class CoolViewerScreen extends CoolPanelScreen {
 		}
 
 		// ---- top bar
-		button(c, "view.back", "Back", 8f, 6f, 44f, false, this::close);
+		iconButton(c, "view.back", BACK, "Back", 8f, 6f, 24f, false, this::close);
 		if (current != null) {
 			String info = (index + 1) + " / " + files.size()
 				+ (picture != null ? "   " + picture.getWidth() + " x " + picture.getHeight() : "")
 				+ (zoom > 1.01f ? "   " + Math.round(zoom * 100) + "%" : "");
 			String name = current.getName();
-			if (textWidth(name, 0.9f) > vw - 330f) {
+			if (textWidth(name, 0.9f) > vw - 220f) {
 				name = name.substring(0, Math.min(name.length(), 16)) + "...";
 			}
-			text(c, name, 60f, 7f, CoolUi.TEXT, 0.9f);
-			text(c, info, 60f, 18f, CoolUi.TEXT_DIM, 0.72f);
+			text(c, name, 40f, 7f, CoolUi.TEXT, 0.9f);
+			text(c, info, 40f, 18f, CoolUi.TEXT_DIM, 0.72f);
 			boolean sure = System.currentTimeMillis() < confirmUntil;
-			button(c, "view.delete", sure ? "Sure?" : "Delete", vw - 52f, 6f, 44f, sure, this::delete);
-			button(c, "view.folder", "Folder", vw - 100f, 6f, 44f, false,
+			// asking "Sure?" needs words, and a little more room
+			float shift = sure ? 20f : 0f;
+			if (sure) {
+				button(c, "view.delete", "Sure?", vw - 52f, 6f, 44f, true, this::delete);
+			} else {
+				iconButton(c, "view.delete", TRASH, "Delete", vw - 32f, 6f, 24f, false, this::delete);
+			}
+			iconButton(c, "view.folder", FOLDER, "Open folder", vw - 60f - shift, 6f, 24f, false,
 				() -> Util.getOperatingSystem().open(CoolShots.folder()));
-			button(c, "view.open", "Open file", vw - 160f, 6f, 56f, false, () -> Util.getOperatingSystem().open(current));
+			iconButton(c, "view.open", OPEN, "Open file", vw - 88f - shift, 6f, 24f, false,
+				() -> Util.getOperatingSystem().open(current));
 			if (picture != null) {
-				button(c, "view.edit", "Edit", vw - 208f, 6f, 44f, true, this::edit);
+				iconButton(c, "view.edit", PENCIL, "Edit", vw - 116f - shift, 6f, 24f, true, this::edit);
 			}
 		}
 

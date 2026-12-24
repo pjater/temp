@@ -1,4 +1,4 @@
-CoolMenu v1.10.0
+CoolMenu v1.10.1
 ============
 1. Upload the folders "src" and ".github" and the files "build.gradle", "gradle.properties" and "README.txt" to your GitHub
    repository (Add file > Upload files), and commit.
@@ -8,9 +8,10 @@ New in 1.10.0
 - "Client mods" is now "Mods", with two tabs: Client mods and Installed (all your mods; "Settings" opens a
   mod's own settings screen when Mod Menu is installed).
 - Client mod 3D Skin Layers: in game and in the menu, with settings. Also a switch under the skin preview.
-- Full screen player: hover the cover and press the corner button. On Windows it can show a live picture of
-  the window that plays (scroll to zoom, drag to move). Keep that window open, not minimised.
-  Protected video (Netflix and the like) stays black.
+- Full screen player: hover the cover and press the corner button. Videos play in CoolMenu's own player
+  (muted, in step with the original sound). Needs once, in Terminal: winget install yt-dlp.yt-dlp
+  The video is found on YouTube by title and length, so other sites and private videos show the cover.
+- Screenshot viewer and editor use icons, with the name as a tooltip.
 - Gliding tab switches, more room under the play card.
 
 New in 1.9.0

@@ -62,7 +62,7 @@ public final class CoolSkinLayers {
 		if (found != null) {
 			return found;
 		}
-		int[] pixels = read(skin);
+		int[] pixels = pixels(skin);
 		if (pixels == null) {
 			return null;
 		}
@@ -109,8 +109,9 @@ public final class CoolSkinLayers {
 					continue;
 				}
 				// pixels on the rim reach past the box, so the corners close up
-				float i0 = i == 0 ? -t : i, i1 = i == tw - 1 ? tw + t : i + 1;
-				float j0 = j == 0 ? -t : j, j1 = j == th - 1 ? th + t : j + 1;
+				float e = t - 0.04f; // just inside the neighbouring face, so the two never flicker
+				float i0 = i == 0 ? -e : i, i1 = i == tw - 1 ? tw + e : i + 1;
+				float j0 = j == 0 ? -e : j, j1 = j == th - 1 ? th + e : j + 1;
 				float[][] s = new float[4][];
 				float[][] o = new float[4][];
 				float[][] at = {{i0, j0}, {i1, j0}, {i1, j1}, {i0, j1}};
@@ -148,6 +149,23 @@ public final class CoolSkinLayers {
 		}
 		out.add(new Quad(new float[] {a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]},
 			nx, ny, nz, u, v));
+	}
+
+	private static final Map<Identifier, int[]> PIXELS = new HashMap<>();
+
+	/** The 64x64 colours of a skin, or null while they cannot be read. */
+	static int[] pixels(Identifier skin) {
+		int[] found = PIXELS.get(skin);
+		if (found == null) {
+			found = read(skin);
+			if (found != null) {
+				if (PIXELS.size() > 64) {
+					PIXELS.clear();
+				}
+				PIXELS.put(skin, found);
+			}
+		}
+		return found;
 	}
 
 	private static int[] read(Identifier skin) {

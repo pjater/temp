@@ -48,7 +48,9 @@ abstract class CoolPanelScreen extends Screen {
 		hits.clear();
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
+		tip = null;
 		content(c);
+		tooltip(c);
 		c.getMatrices().popMatrix();
 		CoolUi.alpha = 1f;
 	}
@@ -69,6 +71,66 @@ abstract class CoolPanelScreen extends Screen {
 		int fill = on ? CoolUi.fade(CoolUi.accent(), 0.75f + 0.25f * hv) : CoolUi.fade(0x40FFFFFF, 0.4f + 0.6f * hv);
 		CoolUi.rrect(c, x, y, w, 18f, 6f, fill);
 		centered(c, label, x + w / 2f, y + 5f, CoolUi.TEXT, 0.85f);
+	}
+
+	// ------------------------------------------------------------------ icon buttons
+	/** Icons as lines on a grid from -6 to 6: {x1, y1, x2, y2, ...} per stroke. */
+	protected static final float[][] BACK = {{5, 0, -5, 0}, {-1, -4, -5, 0, -1, 4}};
+	protected static final float[][] UNDO = {{-2, -5, -5, -2, -2, 1}, {-5, -2, 2, -2, 4, -1, 5, 1, 4, 4, 1, 5}};
+	protected static final float[][] REDO = {{2, -5, 5, -2, 2, 1}, {5, -2, -2, -2, -4, -1, -5, 1, -4, 4, -1, 5}};
+	protected static final float[][] ROTATE = {{4, -3, 2, -5, -2, -5, -5, -2, -5, 2, -2, 5, 2, 5, 5, 2},
+		{5, -6, 5, -2, 1, -2}};
+	protected static final float[][] MIRROR = {{0, -6, 0, -3}, {0, -1, 0, 1}, {0, 3, 0, 6}, {-2, -4, -6, 4, -2, 4, -2, -4},
+		{2, -4, 6, 4, 2, 4, 2, -4}};
+	protected static final float[][] SAVE = {{0, -6, 0, 2}, {-3, -1, 0, 2, 3, -1}, {-5, 2, -5, 5, 5, 5, 5, 2}};
+	protected static final float[][] TRASH = {{-5, -3, 5, -3}, {-2, -3, -2, -5, 2, -5, 2, -3}, {-4, -3, -3, 6, 3, 6, 4, -3},
+		{-1, 0, -1, 3}, {1, 0, 1, 3}};
+	protected static final float[][] FOLDER = {{-6, 5, -6, -4, -2, -4, 0, -2, 6, -2, 6, 5, -6, 5}};
+	protected static final float[][] OPEN = {{-1, -4, -5, -4, -5, 5, 4, 5, 4, 1}, {1, -5, 5, -5, 5, -1}, {5, -5, -1, 1}};
+	protected static final float[][] PENCIL = {{-5, 5, -4, 2, 2, -4, 4, -2, -2, 4, -5, 5}, {1, -3, 3, -1}};
+	protected static final float[][] MARKER = {{-3, 1, 2, -5, 5, -2, 0, 3, -3, 1}, {-3, 1, -5, 3, -2, 4, 0, 3},
+		{-6, 6, 4, 6}};
+	protected static final float[][] LINE = {{-5, 5, 5, -5}};
+	protected static final float[][] ARROW = {{-5, 5, 5, -5}, {-1, -5, 5, -5, 5, 1}};
+	protected static final float[][] SQUARE = {{-5, -4, 5, -4, 5, 4, -5, 4, -5, -4}};
+	protected static final float[][] BLUR = {{-4, -4, -3, -4}, {0, -4, 1, -4}, {4, -4, 5, -4}, {-4, 0, -3, 0}, {0, 0, 1, 0},
+		{4, 0, 5, 0}, {-4, 4, -3, 4}, {0, 4, 1, 4}, {4, 4, 5, 4}};
+	protected static final float[][] TEXT = {{-5, -3, -5, -5, 5, -5, 5, -3}, {0, -5, 0, 5}, {-2, 5, 2, 5}};
+	protected static final float[][] CROP = {{-3, -6, -3, 3, 6, 3}, {-6, -3, 3, -3, 3, 6}};
+
+	private String tip;
+	private float tipX;
+	private float tipY;
+
+	/** A button with a drawn icon; the name shows as a tooltip. */
+	protected void iconButton(DrawContext c, String id, float[][] icon, String name, float x, float y, float w,
+			boolean on, Runnable action) {
+		float hv = area(id, x, y, w, 18f, action);
+		int fill = on ? CoolUi.fade(CoolUi.accent(), 0.75f + 0.25f * hv) : CoolUi.fade(0x40FFFFFF, 0.4f + 0.6f * hv);
+		CoolUi.rrect(c, x, y, w, 18f, 6f, fill);
+		float size = 0.9f + 0.1f * hv;
+		for (float[] stroke : icon) {
+			for (int i = 0; i + 3 < stroke.length; i += 2) {
+				CoolUi.line(c, x + w / 2f + stroke[i] * size, y + 9f + stroke[i + 1] * size,
+					x + w / 2f + stroke[i + 2] * size, y + 9f + stroke[i + 3] * size, 1.2f, CoolUi.TEXT);
+			}
+		}
+		if (over(x, y, w, 18f)) {
+			tip = name;
+			tipX = x + w / 2f;
+			tipY = y;
+		}
+	}
+
+	private void tooltip(DrawContext c) {
+		if (tip == null) {
+			return;
+		}
+		float w = textWidth(tip, 0.8f) + 10f;
+		float x = Math.max(2f, Math.min(vw - w - 2f, tipX - w / 2f));
+		float y = tipY + 36f > vh ? tipY - 17f : tipY + 21f;
+		CoolUi.rrect(c, x, y, w, 14f, 5f, 0xF0151821);
+		centered(c, tip, x + w / 2f, y + 3.5f, CoolUi.TEXT, 0.8f);
 	}
 
 	protected float textWidth(String s, float scale) {

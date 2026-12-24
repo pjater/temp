@@ -114,19 +114,38 @@ final class CoolEditorScreen extends CoolPanelScreen {
 
 		// ---- top bar
 		boolean leaving = System.currentTimeMillis() < leaveUntil;
-		button(c, "edit.back", leaving ? "Discard?" : "Back", 8f, 6f, 50f, leaving, this::leave);
-		button(c, "edit.undo", "Undo", 62f, 6f, 38f, false, this::undo);
-		button(c, "edit.redo", "Redo", 103f, 6f, 38f, false, this::redo);
-		button(c, "edit.rotate", "Rotate", 148f, 6f, 44f, false, this::rotate);
-		button(c, "edit.flip", "Mirror", 195f, 6f, 44f, false, this::mirror);
-		button(c, "edit.save", saving ? "Saving..." : "Save copy", vw - 74f, 6f, 66f, true, this::save);
+		if (leaving) {
+			button(c, "edit.back", "Discard?", 8f, 6f, 50f, true, this::leave);
+		} else {
+			iconButton(c, "edit.back", BACK, "Back", 8f, 6f, 24f, false, this::leave);
+		}
+		float bx = leaving ? 66f : 40f;
+		iconButton(c, "edit.undo", UNDO, "Undo", bx, 6f, 24f, false, this::undo);
+		iconButton(c, "edit.redo", REDO, "Redo", bx + 28f, 6f, 24f, false, this::redo);
+		iconButton(c, "edit.rotate", ROTATE, "Rotate", bx + 62f, 6f, 24f, false, this::rotate);
+		iconButton(c, "edit.flip", MIRROR, "Mirror", bx + 90f, 6f, 24f, false, this::mirror);
+		if (saving) {
+			button(c, "edit.save", "Saving...", vw - 74f, 6f, 66f, true, this::save);
+		} else {
+			iconButton(c, "edit.save", SAVE, "Save copy", vw - 40f, 6f, 32f, true, this::save);
+		}
 
 		// ---- tools
 		Tool[] tools = Tool.values();
 		float step = Math.min(21f, (vh - top - 6f) / tools.length);
 		for (int i = 0; i < tools.length; i++) {
 			Tool t = tools[i];
-			button(c, "edit.tool." + i, t.label, 8f, top + i * step, 48f, t == tool, () -> {
+			float[][] icon = switch (t) {
+				case PEN -> PENCIL;
+				case MARKER -> CoolPanelScreen.MARKER;
+				case LINE -> CoolPanelScreen.LINE;
+				case ARROW -> CoolPanelScreen.ARROW;
+				case BOX -> SQUARE;
+				case BLUR -> CoolPanelScreen.BLUR;
+				case TEXT -> CoolPanelScreen.TEXT;
+				case CROP -> CoolPanelScreen.CROP;
+			};
+			iconButton(c, "edit.tool." + i, icon, t.label, 16f, top + i * step, 30f, t == tool, () -> {
 				tool = t;
 				crop = null;
 			});

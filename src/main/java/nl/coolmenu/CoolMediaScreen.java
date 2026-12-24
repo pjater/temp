@@ -18,12 +18,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The full screen player: the cover for audio, or a live picture of the window that plays for video.
+ * The full screen player: the cover for audio, or a the video in CoolMenu's own player.
  * The controls appear when the mouse moves and fade away again.
  */
 final class CoolMediaScreen extends Screen {
 	private static final Identifier COVER = Identifier.of("coolmenu", "media/big_cover");
-	private static final Identifier FRAME = Identifier.of("coolmenu", "media/frame");
+	private final CoolVideo player = new CoolVideo();
 
 	private record Hit(float x, float y, float w, float h, Runnable run) {
 	}
@@ -38,15 +38,10 @@ final class CoolMediaScreen extends Screen {
 
 	private String coverSource = "";
 	private int coverW, coverH;
-	private String frameSource = "";
-	private volatile boolean loadingFrame;
-	private int frameW, frameH;
-
 	/** Null: decided by the shape of the cover (wide pictures are usually videos). */
 	private Boolean video;
-	private float zoom = 1f, panX, panY;
 
-	private enum Drag { NONE, SEEK, VOLUME, PAN }
+	private enum Drag { NONE, SEEK, VOLUME }
 
 	private Drag drag = Drag.NONE;
 	private float barX, barW = 1f, volX, volW = 1f, scrub;
@@ -63,7 +58,7 @@ final class CoolMediaScreen extends Screen {
 
 	@Override
 	public void removed() {
-		CoolMedia.video(false);
+		player.stop();
 	}
 
 	@Override
@@ -75,7 +70,7 @@ final class CoolMediaScreen extends Screen {
 	}
 
 	private boolean wantsVideo(CoolMedia.Now now) {
-		if (now == null || !CoolMedia.canShowVideo()) {
+		if (!CoolVideo.possible(now)) {
 			return false;
 		}
 		return video != null ? video : coverH > 0 && coverW / (float) coverH > 1.4f;
@@ -83,7 +78,7 @@ final class CoolMediaScreen extends Screen {
 
 	@Override
 	public void render(DrawContext c, int mouseX, int mouseY, float delta) {
-		k = Math.max(0.5f, Math.min(1.4f, Math.min(this.width / 480f, this.height / 270f)));
+		k = Math.max(0.45f, Math.min(1f, Math.min(this.width / 620f, this.height / 350f)));
 		vw = this.width / k;
 		vh = this.height / k;
 		mx = mouseX / k;
@@ -102,9 +97,11 @@ final class CoolMediaScreen extends Screen {
 		CoolMedia.Now now = media();
 		loadCover(now == null ? "" : now.art());
 		boolean wantVideo = wantsVideo(now);
-		CoolMedia.video(wantVideo);
+		boolean picture = false;
 		if (wantVideo) {
-			loadFrame(CoolMedia.frame());
+			picture = player.update(now);
+		} else {
+			player.stop();
 		}
 
 		float open = CoolAnim.enabled() ? CoolAnim.clamp01((time - openedAt) / 280f) : 1f;
@@ -114,9 +111,9 @@ final class CoolMediaScreen extends Screen {
 		CoolUi.alpha = eased;
 		CoolUi.rrect(c, 0, 0, vw, vh, 0f, 0xFF07080E);
 
-		if (wantVideo && frameW > 0) {
-			float fit = Math.min(vw / frameW, vh / frameH) * zoom * (0.94f + 0.06f * eased);
-			picture(c, FRAME, frameW, frameH, vw / 2f + panX, vh / 2f + panY, fit);
+		if (picture) {
+			float fit = Math.min(vw / CoolVideo.W, vh / CoolVideo.H) * (0.94f + 0.06f * eased);
+			picture(c, CoolVideo.ID, CoolVideo.W, CoolVideo.H, vw / 2f, vh / 2f, fit);
 		} else {
 			// a large, faint copy of the cover behind the sharp one
 			if (coverW > 0) {
@@ -139,13 +136,12 @@ final class CoolMediaScreen extends Screen {
 				CoolUi.iconNote(c, vw / 2f, cy, 0xFFFFFFFF);
 			}
 			if (wantVideo) {
-				centered(c, "Waiting for the picture. Keep the player window open, not minimised.", vh * 0.75f,
-					CoolUi.TEXT_DIM, 0.85f, false);
+				status(c);
 			}
 		}
 
 		// controls: shown while the mouse moves, while it rests on them, or while dragging
-		boolean awake = time - movedAt < 2500L || drag != Drag.NONE || my > vh - 66f || my < 30f;
+		boolean awake = time - movedAt < 2500L || drag != Drag.NONE || my > vh - 54f || my < 30f;
 		ui = CoolAnim.approach("cm.player.ui", awake ? 1f : 0f, 10f);
 		if (ui > 0.02f) {
 			controls(c, now, eased * ui);
@@ -154,67 +150,88 @@ final class CoolMediaScreen extends Screen {
 		CoolUi.alpha = 1f;
 	}
 
+	/** Why there is no video yet. */
+	private void status(DrawContext c) {
+		float y = vh * 0.74f;
+		switch (player.state()) {
+			case NO_TOOLS -> {
+				centered(c, "Video needs yt-dlp. Run this once in Terminal, then restart Minecraft and the launcher:", y,
+					CoolUi.TEXT, 0.85f, false);
+				float w = CoolUi.width(textRenderer, CoolVideo.INSTALL, 0.85f, false) + 24f;
+				float hv = hit((vw - w) / 2f, y + 12f, w, 16f, true,
+					() -> this.client.keyboard.setClipboard(CoolVideo.INSTALL));
+				CoolUi.rrect(c, (vw - w) / 2f, y + 12f, w, 16f, 8f, CoolUi.fade(0x50FFFFFF, 0.5f + 0.5f * hv));
+				centered(c, CoolVideo.INSTALL, y + 16f, CoolUi.TEXT, 0.85f, false);
+				centered(c, "Click to copy", y + 32f, CoolUi.TEXT_DIM, 0.75f, false);
+			}
+			case NOT_FOUND -> centered(c, "No matching video found on YouTube. Updating yt-dlp may help.", y,
+				CoolUi.TEXT_DIM, 0.85f, false);
+			default -> centered(c, "Loading the video...", y, CoolUi.TEXT_DIM, 0.85f, false);
+		}
+	}
+
 	private void controls(DrawContext c, CoolMedia.Now now, float alpha) {
 		boolean pc = now != null;
 		boolean live = ui > 0.4f;
 		CoolUi.alpha = alpha;
 		float slide = (1f - ui) * 12f;
 
-		button(c, vw - 34f, 10f - slide, 24f, live, this::close, (x, y, col) -> {
-			CoolUi.line(c, x - 4f, y - 4f, x + 4f, y + 4f, 1.4f, col);
-			CoolUi.line(c, x + 4f, y - 4f, x - 4f, y + 4f, 1.4f, col);
+		// its own dark disc and rim, so it stands out on bright pictures too
+		CoolUi.disc(c, vw - 20f, 20f - slide, 11f, 0xE6151821);
+		CoolUi.circleRing(c, vw - 20f, 20f - slide, 11f, 1.2f / CoolUi.px, 0x90FFFFFF);
+		button(c, vw - 31f, 9f - slide, 22f, live, this::close, (x, y, col) -> {
+			CoolUi.line(c, x - 3.5f, y - 3.5f, x + 3.5f, y + 3.5f, 1.5f, CoolUi.TEXT);
+			CoolUi.line(c, x + 3.5f, y - 3.5f, x - 3.5f, y + 3.5f, 1.5f, CoolUi.TEXT);
 		});
-		if (pc && CoolMedia.canShowVideo()) {
+		if (CoolVideo.possible(now)) {
 			boolean on = wantsVideo(now);
 			float hv = hit(10f, 12f - slide, 64f, 18f, live, () -> {
 				video = !on;
-				zoom = 1f;
-				panX = panY = 0f;
 			});
 			CoolUi.glass(c, 10f, 12f - slide, 64f, 18f, 9f, CoolUi.fade(on ? 0xFF000000 | CoolUi.accent() : 0xFF151821,
 				0.75f + 0.25f * hv), 0x30FFFFFF);
 			centeredAt(c, on ? "Video" : "Cover", 42f, 17f - slide, CoolUi.TEXT, 0.85f, false);
 		}
 
-		float w = Math.min(440f, vw - 20f);
+		float w = Math.min(350f, vw - 20f);
 		float x = (vw - w) / 2f;
-		float y = vh - 66f + slide;
-		CoolUi.glass(c, x, y, w, 56f, 14f, 0xE60F1117, 0x2EFFFFFF);
+		float y = vh - 54f + slide;
+		CoolUi.glass(c, x, y, w, 46f, 12f, 0xE60F1117, 0x2EFFFFFF);
 
 		String title = pc ? now.title() : CoolMusic.title();
 		String artist = pc ? (now.artist().isEmpty() ? now.app() : now.artist()) : CoolMusic.artist();
-		float side = w / 2f - 62f;
-		CoolUi.text(c, textRenderer, fit(title, side, 1f), x + 12f, y + 10f, CoolUi.TEXT, 1f, true, false);
-		CoolUi.text(c, textRenderer, fit(artist, side, 0.8f), x + 12f, y + 23f, CoolUi.TEXT_DIM, 0.8f, false, false);
+		float side = w / 2f - 52f;
+		CoolUi.text(c, textRenderer, fit(title, side, 0.85f), x + 10f, y + 7f, CoolUi.TEXT, 0.85f, true, false);
+		CoolUi.text(c, textRenderer, fit(artist, side, 0.7f), x + 10f, y + 18f, CoolUi.TEXT_DIM, 0.7f, false, false);
 
 		float cx = x + w / 2f;
-		button(c, cx - 40f, y + 7f, 22f, live, () -> {
+		button(c, cx - 32f, y + 6f, 17f, live, () -> {
 			if (media() != null) {
 				CoolMedia.previous();
 			} else {
 				CoolMusic.skip(-1);
 			}
 		}, (bx, by, col) -> CoolUi.iconSkip(c, bx, by, true, col));
-		button(c, cx + 18f, y + 7f, 22f, live, () -> {
+		button(c, cx + 15f, y + 6f, 17f, live, () -> {
 			if (media() != null) {
 				CoolMedia.next();
 			} else {
 				CoolMusic.skip(1);
 			}
 		}, (bx, by, col) -> CoolUi.iconSkip(c, bx, by, false, col));
-		float ph = hit(cx - 13f, y + 5f, 26f, 26f, live, this::playPause);
-		CoolUi.disc(c, cx, y + 18f, 12f + ph, 0xFFF1F3F9);
+		float ph = hit(cx - 10f, y + 4.5f, 20f, 20f, live, this::playPause);
+		CoolUi.disc(c, cx, y + 14.5f, 9f + ph, 0xFFF1F3F9);
 		if (pc ? now.playing() : CoolMusic.playing()) {
-			CoolUi.iconPause(c, cx, y + 18f, 0xFF14161C);
+			CoolUi.iconPause(c, cx, y + 14.5f, 0xFF14161C);
 		} else {
-			CoolUi.iconPlay(c, cx, y + 18f, 0xFF14161C);
+			CoolUi.iconPlay(c, cx, y + 14.5f, 0xFF14161C);
 		}
 
-		volX = x + w - 90f;
-		volW = 74f;
+		volX = x + w - 68f;
+		volW = 56f;
 		float level = pc ? Math.max(0f, now.volume()) : (CoolMusic.muted() ? 0f : CoolMusic.volumeLevel());
-		CoolUi.iconSpeaker(c, volX - 14f, y + 18f, level <= 0.001f, CoolUi.TEXT_DIM);
-		bar(c, volX, y + 18f, volW, level, live, () -> {
+		CoolUi.iconSpeaker(c, volX - 13f, y + 14.5f, level <= 0.001f, CoolUi.TEXT_DIM);
+		bar(c, volX, y + 14.5f, volW, level, live, () -> {
 			drag = Drag.VOLUME;
 			setVolume((mx - volX) / volW);
 		});
@@ -222,13 +239,13 @@ final class CoolMediaScreen extends Screen {
 		float length = pc ? now.length() : CoolMusic.length();
 		float position = pc ? now.position() : CoolMusic.position();
 		float frac = drag == Drag.SEEK ? scrub : (length > 0f ? CoolAnim.clamp01(position / length) : 0f);
-		barX = x + 46f;
-		barW = w - 92f;
-		CoolUi.text(c, textRenderer, clock(frac * length), x + 12f, y + 41f, CoolUi.TEXT_DIM, 0.75f, false, false);
+		barX = x + 38f;
+		barW = w - 76f;
+		CoolUi.text(c, textRenderer, clock(frac * length), x + 10f, y + 32f, CoolUi.TEXT_DIM, 0.7f, false, false);
 		String total = clock(length);
-		CoolUi.text(c, textRenderer, total, x + w - 12f - CoolUi.width(textRenderer, total, 0.75f, false), y + 41f,
-			CoolUi.TEXT_DIM, 0.75f, false, false);
-		bar(c, barX, y + 44.5f, barW, frac, live, () -> {
+		CoolUi.text(c, textRenderer, total, x + w - 10f - CoolUi.width(textRenderer, total, 0.7f, false), y + 32f,
+			CoolUi.TEXT_DIM, 0.7f, false, false);
+		bar(c, barX, y + 35f, barW, frac, live, () -> {
 			drag = Drag.SEEK;
 			scrub = CoolAnim.clamp01((mx - barX) / barW);
 		});
@@ -314,23 +331,6 @@ final class CoolMediaScreen extends Screen {
 		});
 	}
 
-	private void loadFrame(String source) {
-		if (loadingFrame || source.isEmpty() || source.equals(frameSource)) {
-			return;
-		}
-		frameSource = source;
-		loadingFrame = true;
-		// the path carries "?number" so that a reused file name still counts as a new picture
-		read(source.substring(0, source.lastIndexOf('?')), 1280, image -> {
-			loadingFrame = false;
-			if (image != null) {
-				frameW = image.getWidth();
-				frameH = image.getHeight();
-				this.client.getTextureManager().registerTexture(FRAME, new NativeImageBackedTexture(FRAME::toString, image));
-			}
-		});
-	}
-
 	/** Reads a picture in the background and hands it to the render thread (null when it cannot be read). */
 	private void read(String source, int maxWidth, java.util.function.Consumer<NativeImage> done) {
 		Thread t = new Thread(() -> {
@@ -404,7 +404,6 @@ final class CoolMediaScreen extends Screen {
 					return true;
 				}
 			}
-			drag = Drag.PAN;
 			return true;
 		}
 		return super.mouseClicked(click, doubled);
@@ -417,12 +416,6 @@ final class CoolMediaScreen extends Screen {
 		switch (drag) {
 			case SEEK -> scrub = CoolAnim.clamp01((x - barX) / barW);
 			case VOLUME -> setVolume((x - volX) / volW);
-			case PAN -> {
-				if (zoom > 1f) {
-					panX += (float) deltaX / k;
-					panY += (float) deltaY / k;
-				}
-			}
 			default -> {
 				return false;
 			}
@@ -438,16 +431,6 @@ final class CoolMediaScreen extends Screen {
 			CoolConfig.save();
 		}
 		drag = Drag.NONE;
-		return true;
-	}
-
-	/** Scroll to zoom in on the video part of the window, then drag to move it. */
-	@Override
-	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-		zoom = Math.max(1f, Math.min(4f, zoom + (float) vertical * 0.1f));
-		if (zoom == 1f) {
-			panX = panY = 0f;
-		}
 		return true;
 	}
 
