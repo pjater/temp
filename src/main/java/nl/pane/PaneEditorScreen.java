@@ -188,23 +188,23 @@ final class PaneEditorScreen extends PanePanelScreen {
 				i == size ? PaneUi.fade(PaneUi.accent(), 0.6f) : PaneUi.fade(0x30FFFFFF, 0.4f + 0.6f * hv));
 			PaneUi.disc(c, cx, sy, 1.5f + i * 1.8f, PaneUi.TEXT);
 		}
-		float ay = sy + 20f;
+		float rowY = sy + 20f;
 		for (int i = 0; i < ADJUST.length; i++) {
 			final int index = i;
-			text(c, ADJUST[i], px, ay, PaneUi.TEXT_DIM, 0.75f);
+			text(c, ADJUST[i], px, rowY, PaneUi.TEXT_DIM, 0.75f);
 			String value = Integer.toString(Math.round(adjust[i] * 100f));
-			text(c, value, px + pw - textWidth(value, 0.75f), ay, PaneUi.TEXT_DIM, 0.75f);
-			float hv = area("edit.slider." + i, px - 3f, ay + 8f, pw + 6f, 12f, () -> {
+			text(c, value, px + pw - textWidth(value, 0.75f), rowY, PaneUi.TEXT_DIM, 0.75f);
+			float hv = area("edit.slider." + i, px - 3f, rowY + 8f, pw + 6f, 12f, () -> {
 				slider = index;
 				slide();
 			});
-			PaneUi.rrect(c, px, ay + 13f, pw, 2.5f, 1.2f, 0x2EFFFFFF);
+			PaneUi.rrect(c, px, rowY + 13f, pw, 2.5f, 1.2f, 0x2EFFFFFF);
 			float knob = px + pw * (adjust[i] + 1f) / 2f;
-			PaneUi.rrect(c, Math.min(knob, px + pw / 2f), ay + 13f, Math.abs(knob - px - pw / 2f), 2.5f, 1.2f, PaneUi.accent());
-			PaneUi.disc(c, knob, ay + 14.2f, 3f + hv, 0xFFFFFFFF);
-			ay += 23f;
+			PaneUi.rrect(c, Math.min(knob, px + pw / 2f), rowY + 13f, Math.abs(knob - px - pw / 2f), 2.5f, 1.2f, PaneUi.accent());
+			PaneUi.disc(c, knob, rowY + 14.2f, 3f + hv, 0xFFFFFFFF);
+			rowY += 23f;
 		}
-		button(c, "edit.reset", "Reset colours", px, ay + 2f, pw, false, () -> {
+		button(c, "edit.reset", "Reset colours", px, rowY + 2f, pw, false, () -> {
 			adjust[0] = adjust[1] = adjust[2] = 0f;
 			dirty = null;
 			refreshAll();
