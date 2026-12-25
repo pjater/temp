@@ -1,4 +1,4 @@
-Pane 1.1.0
+Pane 1.1.1
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and

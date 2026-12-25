@@ -11,7 +11,9 @@ import net.minecraft.client.gui.screen.ReconfiguringScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
+import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -49,6 +51,9 @@ public final class PaneLoading {
 				f.setAccessible(true);
 				Object value = f.get(screen);
 				if (value instanceof Text text) {
+					if (text.getContent() instanceof TranslatableTextContent t && t.getKey().startsWith("connect.failed")) {
+						continue;
+					}
 					lines.add(text.getString());
 				} else if (level && value instanceof Float number) {
 					progress = PaneAnim.clamp01(number);
@@ -63,8 +68,16 @@ public final class PaneLoading {
 		PaneRender.glassUnits();
 		TextRenderer tr = MinecraftClient.getInstance().textRenderer;
 		int accent = 0xFF000000 | PaneConfig.get().accentColor();
-		float bx = w / 2f - 110f, by = h / 2f - 90f;
-		PaneUi.glass(c, bx, by, 220f, 180f, 12f);
+		int buttons = 0;
+		for (Element e : screen.children()) {
+			if (e instanceof ClickableWidget b && b.visible) {
+				buttons++;
+			}
+		}
+		// the card grows to hold buttons such as "Cancel" under the progress bar
+		float cardH = 180f + buttons * 24f;
+		float bx = w / 2f - 110f, by = h / 2f - cardH / 2f;
+		PaneUi.glass(c, bx, by, 220f, cardH, 12f);
 
 		// a little island of blocks that drops into place, from the middle outwards
 		float time = (System.currentTimeMillis() % 100_000L) / 1000f;
@@ -107,7 +120,14 @@ public final class PaneLoading {
 			float slide = 0.5f - 0.5f * (float) Math.cos(time * 2.4f);
 			PaneUi.rrect(c, bx + 20f + slide * 130f, by + 156f, 50f, 6f, 3f, accent);
 		}
-		// keep buttons such as "Cancel" visible on top
+		int buttonY = Math.round(by) + 176;
+		for (Element e : screen.children()) {
+			if (e instanceof ClickableWidget b && b.visible) {
+				b.setWidth(180);
+				b.setPosition(w / 2 - 90, buttonY);
+				buttonY += 24;
+			}
+		}
 		for (Element e : screen.children()) {
 			if (e instanceof Drawable d) {
 				d.render(c, mouseX, mouseY, delta);

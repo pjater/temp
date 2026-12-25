@@ -488,6 +488,11 @@ public final class PaneRender {
 			return cfg.themedGuis && drawContainerSprite(c, path, x, y, w, h);
 		}
 
+		if (path.startsWith("server_list/move_")) {
+			drawMove(c, path, x, y);
+			return true;
+		}
+
 		if (path.equals("widget/scroller") || path.equals("widget/scroller_background")
 			|| path.equals("world_list/join") || path.equals("world_list/join_highlighted")
 			|| path.equals("server_list/join") || path.equals("server_list/join_highlighted")) {
@@ -545,6 +550,23 @@ public final class PaneRender {
 		PaneUi.line(c, cx + 2.8f, cy - 3.5f - lift, cx + 2.8f, cy - (locked ? 0.5f : 3.5f), 1.4f, col);
 	}
 
+	/** Reorder arrows of a server: two small chips in the left half of the icon, where vanilla clicks them. */
+	private static void drawMove(DrawContext c, String path, int x, int y) {
+		boolean up = path.startsWith("server_list/move_up");
+		float hv = PaneAnim.approachKey(key(x, y, up ? 10 : 11), path.endsWith("_highlighted") ? 1f : 0f, 18f);
+		glassUnits();
+		float bx = x + 2f;
+		float by = y + (up ? 2f : 17f);
+		float g = hv * 0.8f;
+		PaneUi.rrect(c, bx - g, by - g, 12f + 2 * g, 13f + 2 * g, 4f,
+			lerp(0xD9151821, 0xFF000000 | PaneConfig.get().accentColor(), hv));
+		float cx = bx + 6f;
+		float cy = by + 6.5f - (up ? 1f : -1f) * hv;
+		float d = up ? -1.8f : 1.8f;
+		PaneUi.line(c, cx - 3f, cy - d, cx, cy + d, 1.3f, PaneUi.TEXT);
+		PaneUi.line(c, cx, cy + d, cx + 3f, cy - d, 1.3f, PaneUi.TEXT);
+	}
+
 	// ------------------------------------------------------------------ tooltips
 	private static void drawTooltip(DrawContext c, int sx, int sy, int sw, int sh) {
 		PaneConfig cfg = PaneConfig.get();
@@ -582,7 +604,15 @@ public final class PaneRender {
 		int size = Math.min(w, h) - pad * 2;
 		int cx = x + (w - size) / 2;
 		int cy = y + (h - size) / 2;
+		if (path.startsWith("server_list/")) {
+			size = 14;
+			cx = x + w - size - 2;
+			cy = y + (h - size) / 2;
+		}
 		int grow = Math.round(hv * 2f);
+		if (path.startsWith("server_list/")) {
+			grow = Math.round(hv);
+		}
 		roundedRect(c, cx - grow, cy - grow, cx + size + grow, cy + size + grow, (size + grow * 2) / 2,
 			lerp(scaleAlpha(pal(0xFF12162B), 0.9f), accent, hv));
 		drawPlayIcon(c, cx - grow, cy - grow, size + grow * 2, lerp(0xFFB4BCDC, 0xFFFFFFFF, hv));
