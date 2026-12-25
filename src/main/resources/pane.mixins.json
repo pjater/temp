@@ -25,7 +25,9 @@
     "OwnSkinMixin",
     "OwnListSkinMixin",
     "ListCardsMixin",
-    "ListWidthMixin"
+    "ListWidthMixin",
+    "ListHoverMixin",
+    "GameMenuScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 0

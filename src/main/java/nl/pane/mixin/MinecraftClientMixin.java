@@ -30,7 +30,7 @@ public abstract class MinecraftClientMixin {
 	@ModifyVariable(method = "setScreen(Lnet/minecraft/client/gui/screen/Screen;)V", at = @At("HEAD"), argsOnly = true, require = 0)
 	private Screen pane$replaceTitle(Screen screen) {
 		PaneConfig c = PaneConfig.get();
-		if (screen instanceof PaneTitleScreen && !(c.enabled && c.customTitle)) {
+		if (screen instanceof PaneTitleScreen pane && !pane.inGame() && !(c.enabled && c.customTitle)) {
 			return new TitleScreen();
 		}
 		// setScreen(null) outside a world makes vanilla create its own title screen afterwards

@@ -353,76 +353,30 @@ final class PaneSkinDialogs {
 		float h = 3 * 20f + 8f;
 		float x = Math.max(4f, Math.min(menuX, s.vw - w - 4f));
 		float y = Math.max(4f, Math.min(menuY, s.vh - h - 4f));
-		if (menu != null) {
+		boolean live = menu != null;
+		if (live) {
 			s.block(0, 0, s.vw, s.vh, this::closeMenu);
 			s.block(x, y, w, h, () -> { });
 		}
-		s.inert = menu == null;
-		// pops out of the cursor with a little bounce, and shrinks back when it closes
-		float size = menu != null ? 0.45f + 0.55f * PaneAnim.easeOutBack(since(menuAt, 260f)) : 0.85f + 0.15f * open;
-		float ax = Math.max(x, Math.min(menuX, x + w));
-		float ay = Math.max(y, Math.min(menuY, y + h));
-		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(ax, ay);
-		c.getMatrices().scale(size, size);
-		c.getMatrices().translate(-ax, -ay);
-		PaneUi.alpha = open;
-		PaneUi.glass(c, x, y, w, h, 10f, 0xFA151821, 0x38FFFFFF);
+		s.inert = !live;
+		PaneMenu.begin(c, menuX, menuY, x, y, w, h, menuAt, live, open);
 		PaneWardrobe.Look look = menuShown;
-		item(c, tr, 0, open, "pane.ctx.edit", "Edit", x, y + 4f, w, PaneUi.TEXT, () -> openEdit(look));
-		item(c, tr, 1, open, "pane.ctx.down", "Download", x, y + 24f, w, PaneUi.TEXT, () -> {
-			closeMenu();
-			download(look);
-		});
-		item(c, tr, 2, open, "pane.ctx.del", armed(look) ? "Click again" : "Delete", x, y + 44f, w, PaneUi.RED, () -> {
-			if (delete(look)) {
+		PaneMenu.item(s, c, tr, menuAt, live, open, 0, PaneMenu.Icon.EDIT, "pane.ctx.edit", "Edit", x, y + 4f, w,
+			-1f, 0f, () -> openEdit(look));
+		PaneMenu.item(s, c, tr, menuAt, live, open, 1, PaneMenu.Icon.DOWNLOAD, "pane.ctx.down", "Download", x, y + 24f, w,
+			-1f, 0f, () -> {
 				closeMenu();
-			}
-		});
-		c.getMatrices().popMatrix();
-		PaneUi.alpha = 1f;
+				download(look);
+			});
+		boolean waiting = armed(look);
+		PaneMenu.item(s, c, tr, menuAt, live, open, 2, PaneMenu.Icon.DELETE, "pane.ctx.del",
+			waiting ? "Click again" : "Delete", x, y + 44f, w, waiting ? armedLeft() : -1f, shake(), () -> {
+				if (delete(look)) {
+					closeMenu();
+				}
+			});
+		PaneMenu.end(c);
 		s.inert = false;
-	}
-
-	private void item(DrawContext c, TextRenderer tr, int row, float open, String id, String label, float x, float y,
-			float w, int color, Runnable action) {
-		float hv = s.area(id, x + 4f, y, w - 8f, 19f, action, null);
-		float t = menu != null ? since(menuAt + 30L + row * 50L, 240f) : 1f;
-		float slide = (1f - PaneAnim.easeOutBack(t)) * -16f;
-		boolean waiting = row == 2 && menuShown != null && armed(menuShown);
-		if (waiting) {
-			slide += shake();
-		}
-		PaneUi.alpha = open * PaneAnim.easeOut(t);
-		int back = row == 2 ? 0x55F87171 : 0x30FFFFFF;
-		PaneUi.rrect(c, x + 4f, y, w - 8f, 19f, 6f, PaneUi.fade(back, waiting ? 1f : hv));
-		if (waiting) {
-			// runs out with the time you have to confirm
-			PaneUi.rrect(c, x + 8f, y + 16.5f, (w - 16f) * armedLeft(), 1.5f, 0.75f, PaneUi.RED);
-		}
-		float ix = x + 14f + slide;
-		float iy = y + 9.5f;
-		if (row == 0) {
-			float lift = 1.2f * hv;
-			PaneUi.line(c, ix - 3f + lift, iy + 3f - lift, ix + 2.5f + lift, iy - 2.5f - lift, 1.8f, color);
-			PaneUi.line(c, ix - 3.5f, iy + 4.5f, ix - 3.5f + 7f * hv, iy + 4.5f, 0.9f, color);
-		} else if (row == 1) {
-			float drop = 1.5f * hv;
-			PaneUi.line(c, ix, iy - 4f + drop, ix, iy + 1f + drop, 1.2f, color);
-			PaneUi.line(c, ix - 2.5f, iy - 1.5f + drop, ix, iy + 1f + drop, 1.2f, color);
-			PaneUi.line(c, ix + 2.5f, iy - 1.5f + drop, ix, iy + 1f + drop, 1.2f, color);
-			PaneUi.line(c, ix - 3.5f, iy + 4.5f, ix + 3.5f, iy + 4.5f, 1.2f, color);
-		} else {
-			// the lid lifts
-			float lid = waiting ? 2f : 1.8f * hv;
-			PaneUi.line(c, ix - 3.5f, iy - 2f - lid, ix + 3.5f, iy - 2f - lid * 1.4f, 1f, color);
-			PaneUi.line(c, ix - 1.2f, iy - 3.5f - lid, ix + 1.2f, iy - 3.5f - lid * 1.2f, 1f, color);
-			PaneUi.line(c, ix - 2.5f, iy - 1f, ix - 2f, iy + 4f, 1f, color);
-			PaneUi.line(c, ix - 2f, iy + 4f, ix + 2f, iy + 4f, 1f, color);
-			PaneUi.line(c, ix + 2f, iy + 4f, ix + 2.5f, iy - 1f, 1f, color);
-		}
-		PaneUi.text(c, tr, label, x + 23f + slide + 2f * hv, y + 5.5f, color, 0.85f, false, false);
-		PaneUi.alpha = open;
 	}
 
 	// ================================================================== keyboard

@@ -3,7 +3,6 @@ package nl.pane;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Drawable;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.MessageScreen;
 import net.minecraft.client.gui.screen.ProgressScreen;
@@ -12,17 +11,20 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableTextContent;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 /** Own loading screen: the village, a glass box with the game's messages and a world that builds itself. */
 public final class PaneLoading {
-	private static final int N = 6;
+	private static final int N = 4;
 
 	private PaneLoading() {
 	}
@@ -40,8 +42,8 @@ public final class PaneLoading {
 		c.fill(0, 0, w, h, 0x900A0C14);
 
 		// messages and progress are read from the screen's own fields
-		Set<String> lines = new LinkedHashSet<>();
-		lines.add(screen.getTitle().getString());
+		Set<String> messages = new LinkedHashSet<>();
+		messages.add(screen.getTitle().getString());
 		float progress = -1f;
 		for (Field f : screen.getClass().getDeclaredFields()) {
 			if (Modifier.isStatic(f.getModifiers())) {
@@ -54,7 +56,7 @@ public final class PaneLoading {
 					if (text.getContent() instanceof TranslatableTextContent t && t.getKey().startsWith("connect.failed")) {
 						continue;
 					}
-					lines.add(text.getString());
+					messages.add(text.getString());
 				} else if (level && value instanceof Float number) {
 					progress = PaneAnim.clamp01(number);
 				} else if (screen instanceof ProgressScreen && value instanceof Integer number && number > 0 && number <= 100) {
@@ -63,76 +65,119 @@ public final class PaneLoading {
 			} catch (ReflectiveOperationException ignored) {
 			}
 		}
-		lines.remove("");
+		messages.remove("");
 
 		PaneRender.glassUnits();
 		TextRenderer tr = MinecraftClient.getInstance().textRenderer;
 		int accent = 0xFF000000 | PaneConfig.get().accentColor();
-		int buttons = 0;
+		// only real buttons: the message itself is a widget too, and must not be moved under the bar
+		List<ClickableWidget> buttons = new ArrayList<>();
 		for (Element e : screen.children()) {
-			if (e instanceof ClickableWidget b && b.visible) {
-				buttons++;
+			if (e instanceof PressableWidget b && b.visible) {
+				buttons.add(b);
 			}
 		}
-		// the card grows to hold buttons such as "Cancel" under the progress bar
-		float cardH = 180f + buttons * 24f;
-		float bx = w / 2f - 110f, by = h / 2f - cardH / 2f;
-		PaneUi.glass(c, bx, by, 220f, cardH, 12f);
 
-		// a little island of blocks that drops into place, from the middle outwards
+		float cardW = Math.min(250f, w - 16f);
+		float textW = cardW - 28f;
+		List<String> lines = new ArrayList<>();
+		int titleLines = 0;
+		int message = 0;
+		for (String text : messages) {
+			float scale = message == 0 ? 1.1f : 0.85f;
+			for (String line : wrap(tr, text, textW, scale, message == 0)) {
+				if (lines.size() < 5) {
+					lines.add(line);
+				}
+			}
+			if (message++ == 0) {
+				titleLines = lines.size();
+			}
+		}
+		float textH = lines.size() * 13f;
+		float rest = 14f + textH + 30f + buttons.size() * 24f + 8f;
+		// the island is left out when the window is too low for it
+		float islandH = h - 16f >= rest + 78f ? 78f : 0f;
+		float cardH = rest + islandH;
+		float bx = Math.round(w / 2f - cardW / 2f);
+		float by = Math.round(Math.max(4f, h / 2f - cardH / 2f));
+		PaneUi.glass(c, bx, by, cardW, cardH, 14f);
+
 		float time = (System.currentTimeMillis() % 100_000L) / 1000f;
-		for (int sum = 0; sum <= 2 * (N - 1); sum++) {
-			for (int i = Math.max(0, sum - N + 1); i <= Math.min(N - 1, sum); i++) {
-				int j = sum - i;
-				float order = Math.max(Math.abs(i - 2.5f), Math.abs(j - 2.5f)) / 3f + ((i * 7 + j * 3) % 5) * 0.03f;
-				float shown = progress >= 0f ? progress * 1.15f : (time * 0.6f) % 1.6f;
-				float t = PaneAnim.enabled() ? PaneAnim.clamp01((shown - order) * 4f + (order < 0.2f ? 1f : 0f)) : 1f;
-				if (t <= 0f) {
-					continue;
-				}
-				int x = w / 2 + (i - j) * 10;
-				int y = (int) (by + 22 + (i + j) * 5 - (1f - PaneAnim.easeOut(t)) * 24f);
-				boolean tree = (i == 1 && j == 3) || (i == 4 && j == 1);
-				cube(c, x, y, tree ? 0xFF3F8F4F : 0xFFE8ECF8, 0xFF6B4F3A, 0xFF8A664A);
-				if (tree) {
-					cube(c, x, y - 9, 0xFF4FA862, 0xFF2F6B3C, 0xFF3F8F4F);
+		if (islandH > 0f) {
+			// a little island of blocks that drops into place, from the middle outwards
+			for (int sum = 0; sum <= 2 * (N - 1); sum++) {
+				for (int i = Math.max(0, sum - N + 1); i <= Math.min(N - 1, sum); i++) {
+					int j = sum - i;
+					float order = Math.max(Math.abs(i - 1.5f), Math.abs(j - 1.5f)) / 2f + ((i * 7 + j * 3) % 5) * 0.03f;
+					float shown = progress >= 0f ? progress * 1.15f : (time * 0.6f) % 1.6f;
+					float t = PaneAnim.enabled() ? PaneAnim.clamp01((shown - order) * 4f + (order < 0.4f ? 1f : 0f)) : 1f;
+					if (t <= 0f) {
+						continue;
+					}
+					int x = w / 2 + (i - j) * 10;
+					int y = (int) (by + 30 + (i + j) * 5 - (1f - PaneAnim.easeOut(t)) * 20f);
+					boolean tree = i == 1 && j == 2;
+					cube(c, x, y, tree ? 0xFF3F8F4F : 0xFFE8ECF8, 0xFF6B4F3A, 0xFF8A664A);
+					if (tree) {
+						cube(c, x, y - 9, 0xFF4FA862, 0xFF2F6B3C, 0xFF3F8F4F);
+					}
 				}
 			}
+			c.createNewRootLayer();
 		}
 
-		float y = by + 100f;
-		int count = 0;
-		for (String line : lines) {
-			float scale = count == 0 ? 1.1f : 0.85f;
-			PaneUi.text(c, tr, line, w / 2f - PaneUi.width(tr, line, scale, count == 0) / 2f, y,
-				count == 0 ? PaneUi.TEXT : PaneUi.TEXT_DIM, scale, count == 0, false);
-			y += 14f;
-			if (++count == 3) {
-				break;
-			}
+		float y = by + islandH + 14f;
+		for (int i = 0; i < lines.size(); i++) {
+			boolean title = i < titleLines;
+			float scale = title ? 1.1f : 0.85f;
+			String line = lines.get(i);
+			PaneUi.text(c, tr, line, w / 2f - PaneUi.width(tr, line, scale, title) / 2f, y,
+				title ? PaneUi.TEXT : PaneUi.TEXT_DIM, scale, title, false);
+			y += 13f;
 		}
-		PaneUi.rrect(c, bx + 20f, by + 156f, 180f, 6f, 3f, 0x2EFFFFFF);
+
+		float barX = bx + 14f;
+		float barW = cardW - 28f;
+		float barY = y + 8f;
 		if (progress >= 0f) {
-			PaneUi.rrect(c, bx + 20f, by + 156f, Math.max(6f, 180f * progress), 6f, 3f, accent);
 			String pct = Math.round(progress * 100f) + "%";
-			PaneUi.text(c, tr, pct, w / 2f - PaneUi.width(tr, pct, 0.75f, false) / 2f, by + 167f, PaneUi.TEXT_DIM, 0.75f, false, false);
+			float pw = PaneUi.width(tr, "100%", 0.75f, false) + 6f;
+			PaneUi.rrect(c, barX, barY, barW - pw, 6f, 3f, 0x2EFFFFFF);
+			PaneUi.rrect(c, barX, barY, Math.max(6f, (barW - pw) * progress), 6f, 3f, accent);
+			PaneUi.text(c, tr, pct, barX + barW - PaneUi.width(tr, pct, 0.75f, false), barY, PaneUi.TEXT_DIM, 0.75f,
+				false, false);
 		} else {
 			float slide = 0.5f - 0.5f * (float) Math.cos(time * 2.4f);
-			PaneUi.rrect(c, bx + 20f + slide * 130f, by + 156f, 50f, 6f, 3f, accent);
+			PaneUi.rrect(c, barX, barY, barW, 6f, 3f, 0x2EFFFFFF);
+			PaneUi.rrect(c, barX + slide * (barW - 50f), barY, 50f, 6f, 3f, accent);
 		}
-		int buttonY = Math.round(by) + 176;
-		for (Element e : screen.children()) {
-			if (e instanceof ClickableWidget b && b.visible) {
-				b.setWidth(180);
-				b.setPosition(w / 2 - 90, buttonY);
-				buttonY += 24;
+
+		int buttonY = Math.round(barY) + 18;
+		for (ClickableWidget b : buttons) {
+			b.setWidth(Math.round(barW));
+			b.setPosition(Math.round(barX), buttonY);
+			b.render(c, mouseX, mouseY, delta);
+			buttonY += 24;
+		}
+	}
+
+	private static List<String> wrap(TextRenderer tr, String text, float maxW, float scale, boolean bold) {
+		List<String> lines = new ArrayList<>();
+		String line = "";
+		for (String word : text.split("\\s+")) {
+			String next = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && PaneUi.width(tr, next, scale, bold) > maxW) {
+				lines.add(line);
+				line = word;
+			} else {
+				line = next;
 			}
 		}
-		for (Element e : screen.children()) {
-			if (e instanceof Drawable d) {
-				d.render(c, mouseX, mouseY, delta);
-			}
+		if (!line.isEmpty()) {
+			lines.add(line);
 		}
+		return lines;
 	}
 
 	/** A small isometric block, 20 wide, drawn with plain fills. */

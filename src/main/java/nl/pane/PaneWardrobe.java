@@ -64,23 +64,21 @@ final class PaneWardrobe {
 
 	private static final Map<String, Identifier> TEXTURES = new HashMap<>();
 	private static int next;
-	/** The skin picked this session, so the menu can show it right away. */
-	private static Identifier worn;
-	private static boolean wornSlim;
-	private static String wornBy = "";
+	/** The skins picked this session per account, so the menu can show them right away. */
+	private static final Map<String, Identifier> WORN = new HashMap<>();
+	private static final Map<String, Boolean> WORN_SLIM = new HashMap<>();
 
 	private PaneWardrobe() {
 	}
 
 	static Identifier worn(String user) {
-		if (user.equals(wornBy)) {
-			return worn;
-		}
-		return PaneSkin.menuTexture(user);
+		Identifier id = WORN.get(user);
+		return id != null ? id : PaneSkin.menuTexture(user);
 	}
 
-	static boolean wornSlim() {
-		return wornBy.isEmpty() ? PaneSkin.slim() : wornSlim;
+	static boolean wornSlim(String user) {
+		Boolean slim = WORN_SLIM.get(user);
+		return slim != null ? slim : PaneSkin.slim();
 	}
 
 	static File folder() {
@@ -540,7 +538,12 @@ final class PaneWardrobe {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		String token = mc.getSession().getAccessToken();
 		String user = mc.getSession().getUsername();
+		// shown right away, in the menu and on your player; also when Mojang refuses or cannot be reached
+		PaneSkin.wear(user, look.png(), look.slim());
+		WORN.put(user, texture(look));
+		WORN_SLIM.put(user, look.slim());
 		done.accept("Changing skin...");
+		boolean remote = mc.world != null && !mc.isInSingleplayer();
 		background("Pane skin upload", () -> {
 			String message;
 			boolean ok = false;
@@ -551,7 +554,7 @@ final class PaneWardrobe {
 					+ (look.slim() ? "slim" : "classic") + "\r\n--" + line
 					+ "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n"
 					+ "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-				body.write(look.png());
+				body.write(PaneSkin.solid(look.png()));
 				body.write(("\r\n--" + line + "--\r\n").getBytes(StandardCharsets.UTF_8));
 				HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest
 					.newBuilder(URI.create("https://api.minecraftservices.com/minecraft/profile/skins"))
@@ -560,20 +563,15 @@ final class PaneWardrobe {
 					.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
 					HttpResponse.BodyHandlers.ofString());
 				ok = r.statusCode() == 200;
-				message = ok ? "Skin changed" : "Only visible to you: Mojang refused (" + r.statusCode() + ")";
+				// a server only asks Mojang for skins when you join, so others see it after you rejoin
+				message = ok ? (remote ? "Skin changed; others see it after you rejoin"
+					: "Skin changed") : "Only visible to you: Mojang refused (" + r.statusCode() + ")";
 			} catch (Exception e) {
 				message = "Only visible to you: could not reach Mojang";
 			}
 			boolean success = ok;
 			String text = message;
-			mc.execute(() -> {
-				// shown in your own game even when Mojang refuses or cannot be reached
-				PaneSkin.wear(user, look.png(), look.slim());
-				worn = texture(look);
-				wornSlim = look.slim();
-				wornBy = user;
-				done.accept(text);
-			});
+			mc.execute(() -> done.accept(text));
 		});
 	}
 
@@ -591,23 +589,8 @@ final class PaneWardrobe {
 		}
 		Identifier id = null;
 		try {
-			BufferedImage in = ImageIO.read(new ByteArrayInputStream(look.png()));
-			if (in != null && in.getWidth() == 64 && (in.getHeight() == 64 || in.getHeight() == 32)) {
-				NativeImage img = new NativeImage(64, 64, true);
-				for (int y = 0; y < in.getHeight(); y++) {
-					for (int x = 0; x < 64; x++) {
-						img.setColorArgb(x, y, in.getRGB(x, y));
-					}
-				}
-				if (in.getHeight() == 32) {
-					// old skins have one arm and one leg: use them for both sides
-					for (int y = 0; y < 16; y++) {
-						for (int x = 0; x < 16; x++) {
-							img.setColorArgb(16 + x, 48 + y, in.getRGB(x, 16 + y));
-							img.setColorArgb(32 + x, 48 + y, in.getRGB(40 + x, 16 + y));
-						}
-					}
-				}
+			NativeImage img = PaneSkin.image(look.png());
+			if (img != null) {
 				id = Identifier.of("pane", "wardrobe/" + next++);
 				MinecraftClient.getInstance().getTextureManager()
 					.registerTexture(id, new NativeImageBackedTexture(id::toString, img));

@@ -4,6 +4,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerServerListWidget;
 import net.minecraft.client.gui.screen.world.WorldListWidget;
 import net.minecraft.client.gui.widget.EntryListWidget;
+import nl.pane.PaneAnim;
 import nl.pane.PaneConfig;
 import nl.pane.PaneUi;
 import org.spongepowered.asm.mixin.Mixin;
@@ -38,9 +39,17 @@ public abstract class ListCardsMixin extends EntryListWidget {
 		int h = entry.getContentHeight() + 4;
 		boolean picked = ((EntryListWidget<?>) (Object) this).getSelectedOrNull() == entry;
 		boolean hot = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-		PaneUi.rrect(context, x, y, w, h, 6f, picked ? PaneUi.fade(PaneUi.accent(), 0.35f) : hot ? 0x30FFFFFF : 0x14FFFFFF);
+		float hv = PaneAnim.approach(entry, hot ? 1f : 0f, 16f);
+		PaneUi.rrect(context, x, y, w, h, 6f, picked ? PaneUi.fade(PaneUi.accent(), 0.35f) : 0x14FFFFFF);
+		if (hv > 0.01f) {
+			// the whole card answers the mouse, not just the icon
+			PaneUi.rrect(context, x, y, w, h, 6f, PaneUi.fade(0x30FFFFFF, hv));
+			PaneUi.rrect(context, x, y + 4, 2, h - 8, 1f, PaneUi.fade(PaneUi.accent(), hv));
+		}
 		if (picked) {
 			PaneUi.rrectBorder(context, x, y, w, h, 6f, 2f, PaneUi.accent());
+		} else if (hv > 0.01f) {
+			PaneUi.rrectBorder(context, x, y, w, h, 6f, 1f, PaneUi.fade(0xA0FFFFFF, hv));
 		}
 	}
 

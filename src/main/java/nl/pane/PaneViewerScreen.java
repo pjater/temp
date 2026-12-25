@@ -44,6 +44,25 @@ final class PaneViewerScreen extends PanePanelScreen {
 	private float viewW = 1f;
 	private float viewH = 1f;
 
+	// the picture grows out of its thumbnail, and goes back into it when you leave
+	private static final float OPEN_MS = 320f;
+	private static final float CLOSE_MS = 240f;
+	/** The thumbnail that was clicked, {x, y, w, h} in GUI pixels; null when there is none. */
+	private float[] from;
+	private long openedAt;
+	private long closedAt;
+	/** Where the picture was drawn last, in GUI pixels. */
+	private float[] drawn;
+	private float[] leaveFrom;
+	private float[] leaveTo;
+	private File measured;
+	private float aspect = 16f / 9f;
+
+	PaneViewerScreen from(float[] rect) {
+		this.from = rect;
+		return this;
+	}
+
 	PaneViewerScreen(Screen parent, File start) {
 		super(parent, "Screenshots");
 		this.current = start;
@@ -51,6 +70,9 @@ final class PaneViewerScreen extends PanePanelScreen {
 
 	@Override
 	protected void init() {
+		if (openedAt == 0L) {
+			openedAt = System.currentTimeMillis();
+		}
 		files.clear();
 		files.addAll(PaneShots.list());
 		index = current == null ? 0 : Math.max(0, files.indexOf(current));
@@ -129,6 +151,125 @@ final class PaneViewerScreen extends PanePanelScreen {
 		release();
 	}
 
+	/** 0 = the menu we came from, 1 = the viewer. */
+	private float progress() {
+		if (!PaneAnim.enabled()) {
+			return 1f;
+		}
+		long now = System.currentTimeMillis();
+		if (closedAt > 0L) {
+			return 1f - PaneAnim.easeOut((now - closedAt) / CLOSE_MS);
+		}
+		return PaneAnim.easeOut((now - openedAt) / OPEN_MS);
+	}
+
+	/** The menu stays visible behind the viewer while it opens or closes. */
+	@Override
+	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
+		float t = progress();
+		if (t >= 0.999f || !(parent instanceof PaneTitleScreen)) {
+			super.renderBackground(c, mouseX, mouseY, delta);
+			return;
+		}
+		PaneAnim.settled = true;
+		try {
+			parent.renderBackground(c, -10000, -10000, delta);
+			parent.render(c, -10000, -10000, delta);
+		} finally {
+			PaneAnim.settled = false;
+		}
+		c.createNewRootLayer();
+		c.fill(0, 0, this.width, this.height, Math.round(255f * t) << 24 | 0x0C0E13);
+	}
+
+	@Override
+	public void tick() {
+		if (closedAt > 0L && System.currentTimeMillis() - closedAt >= CLOSE_MS) {
+			finish();
+		}
+	}
+
+	@Override
+	public void close() {
+		if (closedAt > 0L) {
+			return;
+		}
+		if (!PaneAnim.enabled() || !(parent instanceof PaneTitleScreen menu) || drawn == null) {
+			finish();
+			return;
+		}
+		leaveFrom = drawn;
+		leaveTo = current == null ? null : menu.shotRect(current);
+		closedAt = System.currentTimeMillis();
+	}
+
+	private void finish() {
+		this.client.setScreen(parent);
+		PaneAnim.skipIntro();
+	}
+
+	/** Width / height of a PNG, read from its header only. */
+	private float aspectOf(File file) {
+		if (!file.equals(measured)) {
+			measured = file;
+			aspect = 16f / 9f;
+			try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
+				in.skipBytes(16);
+				int w = in.readInt();
+				int h = in.readInt();
+				if (w > 0 && h > 0) {
+					aspect = w / (float) h;
+				}
+			} catch (java.io.IOException ignored) {
+			}
+		}
+		return aspect;
+	}
+
+	/** The picture on its way from or to its thumbnail. */
+	private void flying(DrawContext c, float t) {
+		float a = aspectOf(current);
+		float tw = Math.min(viewW, viewH * a);
+		float th = tw / a;
+		float[] big = closedAt > 0L ? new float[] {leaveFrom[0] / k, leaveFrom[1] / k, leaveFrom[2] / k, leaveFrom[3] / k}
+			: new float[] {viewX + (viewW - tw) / 2f, viewY + (viewH - th) / 2f, tw, th};
+		float[] card = closedAt > 0L ? leaveTo : from;
+		float[] small;
+		float alpha = 1f;
+		if (card != null) {
+			small = new float[] {card[0] / k, card[1] / k, card[2] / k, card[3] / k};
+		} else {
+			// no thumbnail to go to: shrink a little and fade
+			small = new float[] {big[0] + big[2] * 0.06f, big[1] + big[3] * 0.06f, big[2] * 0.88f, big[3] * 0.88f};
+			alpha = t;
+		}
+		float x = small[0] + (big[0] - small[0]) * t;
+		float y = small[1] + (big[1] - small[1]) * t;
+		float w = small[2] + (big[2] - small[2]) * t;
+		float h = small[3] + (big[3] - small[3]) * t;
+		PaneUi.alpha = alpha;
+		if (picture != null) {
+			fitted(Math.max(1, Math.round(tw * PaneUi.px)), Math.max(1, Math.round(th * PaneUi.px))).draw(c, x, y, w, h);
+		} else if (!PaneShots.drawLast(c, current, x, y, w, h)) {
+			PaneUi.rrect(c, x, y, w, h, 6f, 0xFF2A3044);
+		}
+		PaneUi.alpha = 1f;
+		drawn = new float[] {x * k, y * k, w * k, h * k};
+	}
+
+	/** A copy of the picture at exactly the size it is shown at. */
+	private PaneImages.Tex fitted(int w, int h) {
+		int fw = Math.min(picture.getWidth(), w);
+		int fh = Math.min(picture.getHeight(), h);
+		if (fitted == null || Math.abs(fitted.w - fw) > 1 || Math.abs(fitted.h - fh) > 1) {
+			if (fitted != null) {
+				fitted.close();
+			}
+			fitted = PaneImages.texture(PaneImages.scale(picture, fw, fh));
+		}
+		return fitted;
+	}
+
 	@Override
 	protected void content(DrawContext c) {
 		float m = 14f;
@@ -141,15 +282,31 @@ final class PaneViewerScreen extends PanePanelScreen {
 		viewW = vw - 2f * m - 16f;
 		viewH = stageH - 16f;
 
+		float t = progress();
+		boolean moving = t < 0.999f || closedAt > 0L;
+		PaneUi.alpha = t;
 		PaneUi.glass(c, m, stageY, vw - 2f * m, stageH, 12f, 0xFF12151D, 0x1CFFFFFF);
+		PaneUi.alpha = 1f;
 		if (current == null) {
 			centered(c, "No screenshots yet. Press F2 in a world to take one.", vw / 2f, vh / 2f - 4f, PaneUi.TEXT_DIM, 1f);
-		} else if (picture == null) {
-			centered(c, failed ? "This picture could not be opened" : "Loading...", vw / 2f, vh / 2f - 4f,
-				PaneUi.TEXT_DIM, 1f);
-		} else {
+		} else if (moving) {
+			flying(c, t);
+		} else if (failed) {
+			centered(c, "This picture could not be opened", vw / 2f, vh / 2f - 4f, PaneUi.TEXT_DIM, 1f);
+		} else if (picture != null) {
 			drawPicture(c, viewX, viewY, viewW, viewH);
+		} else {
+			// the thumbnail stands in until the full picture has loaded
+			float a = aspectOf(current);
+			float tw = Math.min(viewW, viewH * a);
+			if (side != 0 || !PaneShots.drawLast(c, current, viewX + (viewW - tw) / 2f, viewY + (viewH - tw / a) / 2f,
+					tw, tw / a)) {
+				centered(c, "Loading...", vw / 2f, vh / 2f - 4f, PaneUi.TEXT_DIM, 1f);
+			}
 		}
+		PaneUi.alpha = t;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(0f, (t - 1f) * 24f);
 
 		// ---- top bar
 		PaneUi.glass(c, m, 12f, vw - 2f * m, barH, 11f, 0xFF161A23, 0x24FFFFFF);
@@ -185,6 +342,10 @@ final class PaneViewerScreen extends PanePanelScreen {
 			}
 		}
 
+		c.getMatrices().popMatrix();
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(0f, (1f - t) * 24f);
+
 		// ---- arrows and strip
 		if (files.size() > 1) {
 			arrow(c, "view.prev", viewX + 2f, viewY + viewH / 2f - 16f, -1);
@@ -212,6 +373,8 @@ final class PaneViewerScreen extends PanePanelScreen {
 			PaneUi.glass(c, (vw - w) / 2f, viewY + 4f, w, 16f, 8f, 0xF0151821, 0x30FFFFFF);
 			centered(c, message, vw / 2f, viewY + 8f, PaneUi.TEXT, 0.85f);
 		}
+		c.getMatrices().popMatrix();
+		PaneUi.alpha = 1f;
 	}
 
 	private void drawPicture(DrawContext c, float x, float y, float w, float h) {
@@ -223,24 +386,19 @@ final class PaneViewerScreen extends PanePanelScreen {
 		float dx = x + (w - dw) / 2f + panX;
 		float dy = y + (h - dh) / 2f + panY;
 
-		int fw = Math.max(1, Math.min(picture.getWidth(), Math.round(picture.getWidth() * fit * PaneUi.px)));
-		int fh = Math.max(1, Math.min(picture.getHeight(), Math.round(picture.getHeight() * fit * PaneUi.px)));
+		drawn = new float[] {dx * k, dy * k, dw * k, dh * k};
 		PaneImages.Tex use;
 		if (zoom <= 1.25f) {
-			if (fitted == null || fitted.w != fw || fitted.h != fh) {
-				if (fitted != null) {
-					fitted.close();
-				}
-				fitted = PaneImages.texture(PaneImages.scale(picture, fw, fh));
-			}
-			use = fitted;
+			use = fitted(Math.max(1, Math.round(picture.getWidth() * fit * PaneUi.px)),
+				Math.max(1, Math.round(picture.getHeight() * fit * PaneUi.px)));
 		} else {
 			if (full == null) {
 				full = PaneImages.texture(picture);
 			}
 			use = full;
 		}
-		float in = PaneAnim.enabled() ? PaneAnim.easeOut((System.currentTimeMillis() - shownAt) / 280f) : 1f;
+		// only pictures you browse to slide in; the first one already arrived from its thumbnail
+		float in = PaneAnim.enabled() && side != 0 ? PaneAnim.easeOut((System.currentTimeMillis() - shownAt) / 280f) : 1f;
 		c.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
 		PaneUi.alpha = in;
 		use.draw(c, dx + (1f - in) * 40f * side, dy, dw, dh);
@@ -288,6 +446,9 @@ final class PaneViewerScreen extends PanePanelScreen {
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (closedAt > 0L) {
+			return true;
+		}
 		if (press(click)) {
 			return true;
 		}
@@ -319,7 +480,7 @@ final class PaneViewerScreen extends PanePanelScreen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-		if (picture == null) {
+		if (picture == null || closedAt > 0L) {
 			return false;
 		}
 		float before = zoom;
@@ -334,6 +495,9 @@ final class PaneViewerScreen extends PanePanelScreen {
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
+		if (closedAt > 0L) {
+			return true;
+		}
 		switch (input.key()) {
 			case GLFW.GLFW_KEY_LEFT -> open(index - 1);
 			case GLFW.GLFW_KEY_RIGHT -> open(index + 1);

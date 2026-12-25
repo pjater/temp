@@ -42,9 +42,9 @@ import java.util.function.Supplier;
  */
 public class PaneTitleScreen extends Screen {
 	private static final String[] TABS = {"Play", "Wardrobe", "Screenshots", "Mods", "News"};
-	static final int TAB_WARDROBE = 1;
+	public static final int TAB_WARDROBE = 1;
 	private static final int TAB_SHOTS = 2;
-	private static final int TAB_MODS = 3;
+	public static final int TAB_MODS = 3;
 	private static final int TAB_NEWS = 4;
 	/** Layout is designed for at least this many units; below that everything is scaled down. */
 	private static final float MIN_W = 600f;
@@ -95,7 +95,18 @@ public class PaneTitleScreen extends Screen {
 	private File shotMenu;
 	private float shotMenuX;
 	private float shotMenuY;
-	private boolean shotDeleteArmed;
+	private long shotMenuAt;
+	/** Kept while the menu fades out. */
+	private File shotMenuShown;
+	/** The screenshot that waits for the second click that really deletes it. */
+	private File shotArmed;
+	private long shotArmedUntil;
+	/** The screenshot that was just deleted, while it is still falling apart. */
+	private File shotGhost;
+	private float[] shotGhostAt;
+	private long shotGhostSince;
+	/** The pause menu we were opened from; null for the main menu. */
+	private final Screen back;
 	private List<PaneWardrobe.Look> looks = List.of();
 	/** Where each skin card is drawn right now: {x, y, pop-in}. */
 	private final java.util.Map<String, float[]> cardAt = new java.util.HashMap<>();
@@ -187,8 +198,21 @@ public class PaneTitleScreen extends Screen {
 	private float ulX = Float.NaN;
 	private float ulW = Float.NaN;
 
+	/** Wardrobe or mods on top of a world or server: no scene, no play card, Esc goes back. */
+	public PaneTitleScreen(Screen back, int tab) {
+		super(Text.literal("Pane"));
+		this.back = back;
+		this.tab = tab;
+		this.ownWardrobe = tab == TAB_WARDROBE;
+	}
+
+	public boolean inGame() {
+		return back != null;
+	}
+
 	public PaneTitleScreen() {
 		super(Text.literal("Pane"));
+		this.back = null;
 		if (resumeWardrobe) {
 			resumeWardrobe = false;
 			tab = TAB_WARDROBE;
@@ -209,17 +233,18 @@ public class PaneTitleScreen extends Screen {
 		mouseDown = false; // the release went to the screen that was opened
 		drag = Drag.NONE;
 		this.username = this.client.getSession().getUsername();
+		if (inGame()) {
+			loadLooks();
+			loadOwnSkin();
+			return;
+		}
 		PaneMedia.start();
 		PaneMusic.init();
 		this.shots = PaneShots.list();
 		shotCards.keySet().retainAll(shots);
 		PaneNotify.check(shots, TAB_SHOTS, TAB_NEWS);
 		loadLooks();
-		try {
-			this.skin = this.client.getSkinProvider().supplySkinTextures(this.client.getGameProfile(), false);
-		} catch (Throwable t) {
-			this.skin = null;
-		}
+		loadOwnSkin();
 		try {
 			ServerList list = new ServerList(this.client);
 			list.loadFile();
@@ -231,9 +256,24 @@ public class PaneTitleScreen extends Screen {
 		}
 	}
 
+	private void loadOwnSkin() {
+		try {
+			this.skin = this.client.getSkinProvider().supplySkinTextures(this.client.getGameProfile(), false);
+		} catch (Throwable t) {
+			this.skin = null;
+		}
+	}
+
 	@Override
 	public boolean shouldCloseOnEsc() {
-		return false; // like the vanilla title screen
+		return inGame(); // the main menu stays, like the vanilla title screen
+	}
+
+	@Override
+	public void close() {
+		if (inGame()) {
+			this.client.setScreen(back);
+		}
 	}
 
 	/**
@@ -242,7 +282,10 @@ public class PaneTitleScreen extends Screen {
 	 */
 	@Override
 	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
-		if (!PaneConfig.get().overlay) {
+		if (inGame()) {
+			// your world stays visible, darkened enough to read the menu
+			c.fill(0, 0, this.width, this.height, 0xA00A0C12);
+		} else if (!PaneConfig.get().overlay) {
 			this.renderPanoramaBackground(c, delta);
 		}
 	}
@@ -281,24 +324,26 @@ public class PaneTitleScreen extends Screen {
 
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
-		boolean village = PaneConfig.get().overlay;
+		boolean village = !inGame() && PaneConfig.get().overlay;
 		if (village) {
 			PaneScene.draw(c, vw, vh, parX, parY);
 		}
 		// where the player stands: in the village, or simply in the middle of the vanilla background
-		anchored = !village || PaneScene.ready;
+		anchored = !inGame() && (!village || PaneScene.ready);
 		feetX = village ? PaneScene.playerX : vw / 2f;
 		feetY = village ? PaneScene.playerY : vh * 0.66f;
 		block = village ? PaneScene.block : Math.max(vw / 42f, vh / 24f);
-		if (tab == 0) {
+		if (tab == 0 && !inGame()) {
 			figure(c);
 		}
 		if (village) {
 			PaneScene.snow(c, vw, vh);
 		}
 		// soft dark gradients so the HUD stays readable
-		c.fillGradient(0, 0, (int) Math.ceil(vw), (int) (vh * 0.2f), 0x90070918, 0x00070918);
-		c.fillGradient(0, (int) (vh * 0.75f), (int) Math.ceil(vw), (int) Math.ceil(vh), 0x00070918, 0x90070918);
+		if (!inGame()) {
+			c.fillGradient(0, 0, (int) Math.ceil(vw), (int) (vh * 0.2f), 0x90070918, 0x00070918);
+			c.fillGradient(0, (int) (vh * 0.75f), (int) Math.ceil(vw), (int) Math.ceil(vh), 0x00070918, 0x90070918);
+		}
 
 		// while the popup or dropdown is open nothing underneath may react to the mouse
 		float realX = mx;
@@ -308,9 +353,13 @@ public class PaneTitleScreen extends Screen {
 			my = -1000f;
 		}
 
-		nameTag(c, tr);
-		topBar(c, tr);
-		leftStack(c, tr);
+		if (inGame()) {
+			gameBar(c, tr);
+		} else {
+			nameTag(c, tr);
+			topBar(c, tr);
+			leftStack(c, tr);
+		}
 		if (tab == 0) {
 			playCard(c, tr);
 		} else {
@@ -368,7 +417,7 @@ public class PaneTitleScreen extends Screen {
 			SkinTextures textures = skin.get();
 			Identifier picked = PaneWardrobe.worn(username);
 			player.draw(c, picked != null ? picked : textures.body().texturePath(),
-				picked != null ? PaneWardrobe.wornSlim() : textures.model() == PlayerSkinType.SLIM, px, py, unit,
+				picked != null ? PaneWardrobe.wornSlim(username) : textures.model() == PlayerSkinType.SLIM, px, py, unit,
 				(mx - vw / 2f) / (vw * 0.55f), (my - vh / 2f) / vh, dt);
 		} catch (Throwable t) {
 			skin = null; // never let a broken skin take the menu down
@@ -557,7 +606,7 @@ public class PaneTitleScreen extends Screen {
 			menuOpen = false;
 			return true;
 		}
-		if (input.isEscape()) {
+		if (input.isEscape() && !inGame()) {
 			openOptions();
 			return true;
 		}
@@ -631,7 +680,12 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.rrect(c, x, y, w, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
 		float nudge = PaneAnim.spring(("row." + id).intern(), over(x, y, w, 21f) ? 2f : 0f);
 		// the face of the signed-in account is already loaded for the top bar
-		head(c, name.equals(username) && skin != null ? skin : face, x + 5f + nudge, y + 3.5f, 14f);
+		Identifier picked = PaneWardrobe.worn(name);
+		if (picked != null) {
+			PaneFace.draw(c, picked, x + 5f + nudge, y + 3.5f, 14f, 4f);
+		} else {
+			head(c, name.equals(username) && skin != null ? skin : face, x + 5f + nudge, y + 3.5f, 14f);
+		}
 		PaneUi.text(c, tr, fit(tr, name, w - 42f, 0.95f), x + 23f + nudge, y + 6.2f, PaneUi.TEXT, 0.95f, false, false);
 		if (name.equals(username)) {
 			int tick = PaneRender.lerp(PaneUi.accent(), 0xFFFFFFFF, 0.35f);
@@ -843,6 +897,12 @@ public class PaneTitleScreen extends Screen {
 
 	/** A player's face with rounded corners; a plain tile while the skin is still loading. */
 	private void head(DrawContext c, Supplier<SkinTextures> textures, float x, float y, float size) {
+		// your own face follows the skin you just picked, without a restart
+		Identifier picked = textures != null && textures == skin ? PaneWardrobe.worn(username) : null;
+		if (picked != null) {
+			PaneFace.draw(c, picked, x, y, size, 4f);
+			return;
+		}
 		if (textures != null) {
 			try {
 				PaneFace.draw(c, textures.get().body().texturePath(), x, y, size, 4f);
@@ -914,6 +974,25 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.iconScale = 1f + 0.22f * h;
 		painter.paint(c, x + size / 2f, y + size / 2f, col);
 		PaneUi.iconScale = 1f;
+	}
+
+	/** The bar of the in-game version: just the two things you can change without leaving, and Done. */
+	private void gameBar(DrawContext c, TextRenderer tr) {
+		float w = Math.min(vw - 20f, 520f);
+		float x = (vw - w) / 2f;
+		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
+		PaneUi.glass(c, x, 8f, w, 30f, 10f);
+		PaneLogo.drawP(c, x + 9f, 16f, 11.9f);
+		choice(c, tr, "pane.game.tab", new String[] {"Skins", "Client mods"}, tab == TAB_MODS ? 1 : 0, x + 30f, 15f,
+			66f, i -> {
+				int next = i == 1 ? TAB_MODS : TAB_WARDROBE;
+				if (tab != next) {
+					tab = next;
+					listScroll.reset();
+				}
+			});
+		popupButton(c, tr, "pane.game.done", "Done", x + w - 60f, 13f, 52f, true, this::close);
+		PaneUi.alpha = 1f;
 	}
 
 	// ================================================================== top bar
@@ -1209,6 +1288,11 @@ public class PaneTitleScreen extends Screen {
 	/** The panel right of the music card; returns {x, y, w, h}. The box itself stays put while tabs change. */
 	private float[] panel(DrawContext c, TextRenderer tr, String title) {
 		float[] r = {178f, 46f, vw - 188f, vh - 56f};
+		if (inGame()) {
+			// no music card next to it, so the panel sits in the middle
+			r[2] = Math.min(vw - 20f, 520f);
+			r[0] = (vw - r[2]) / 2f;
+		}
 		PaneUi.alpha = PaneAnim.openProgress(0f, 260f);
 		PaneUi.glass(c, r[0], r[1], r[2], r[3], 10f);
 		PaneUi.alpha *= 0.35f + 0.65f * contentProgress();
@@ -1654,16 +1738,35 @@ public class PaneTitleScreen extends Screen {
 					continue;
 				}
 				float hv = area("pane.shot." + i, x, y, w, h,
-					() -> this.client.setScreen(new PaneViewerScreen(this, file)), () -> openShotMenu(file));
+					() -> openViewer(file), () -> openShotMenu(file));
+				boolean armed = shotArmed(file);
+				float shake = armed ? shotShake() : 0f;
+				c.getMatrices().pushMatrix();
+				c.getMatrices().translate(shake, 0f);
 				PaneShots.draw(c, file, x, y, w, h, cellW, cellH, 6f);
-				if (hv > 0.02f) {
-					PaneUi.rrect(c, x, y, w, h, 6f, PaneUi.fade(0x66000000, hv));
-					centered(c, tr, "View", x + w / 2f, y + h / 2f - 4.5f, PaneUi.fade(PaneUi.TEXT, hv), 1f, true);
-					quickActions(c, file, i, x, y, w, hv);
+				if (hv > 0.02f || armed) {
+					PaneUi.rrect(c, x, y, w, h, 6f, PaneUi.fade(0x66000000, armed ? 1f : hv));
+					if (!armed) {
+						centered(c, tr, "View", x + w / 2f, y + h / 2f - 4.5f, PaneUi.fade(PaneUi.TEXT, hv), 1f, true);
+					}
+					if (armed || over(x, y, w, h) && clip != null && over(clip[0], clip[1], clip[2], clip[3])) {
+						// the same pencil and bin as on a skin card
+						cardButton(c, "pane.shot.qedit" + i, x + w - 31f, y + 3f, false, () -> editShot(file));
+						cardButton(c, "pane.shot.qdel" + i, x + w - 16f, y + 3f, true, () -> deleteShot(file));
+					}
+					if (armed) {
+						float pill = Math.min(w - 8f, 56f);
+						PaneUi.rrect(c, x + (w - pill) / 2f, y + h / 2f - 6f, pill, 12f, 5f, 0xE6B42828);
+						centered(c, tr, "Click again", x + w / 2f, y + h / 2f - 3f, 0xFFFFFFFF, 0.65f, true);
+						PaneUi.rrect(c, x + (w - pill) / 2f + 2f, y + h / 2f + 8f, (pill - 4f) * shotArmedLeft(), 1.5f,
+							0.75f, PaneUi.RED);
+					}
 				}
 				PaneUi.rrectBorder(c, x, y, w, h, 6f, Math.max(1f, PaneUi.px * 0.8f),
-					PaneUi.fade(0xFFFFFFFF, 0.12f + 0.75f * hv));
+					armed ? PaneUi.RED : PaneUi.fade(0xFFFFFFFF, 0.12f + 0.75f * hv));
+				c.getMatrices().popMatrix();
 			}
+			deletedShot(c);
 			endList(c);
 			scrollBar(c, listScroll, r[0] + r[2] - 9f, top, view);
 		}
@@ -1671,49 +1774,100 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	/** Small buttons in the top right corner of a hovered screenshot. */
-	private void quickActions(DrawContext c, File file, int i, float x, float y, float w, float hv) {
-		float size = 14f;
-		float qx = x + w - 3f * (size + 3f) - 1f;
-		float qy = y + 4f - (1f - hv) * 5f;
-		String[] ids = {"edit", "open", "more"};
-		for (int a = 0; a < ids.length; a++) {
-			int action = a;
-			float bx = qx + a * (size + 3f);
-			float over = area("pane.shot.q" + ids[a] + i, bx, qy, size, size, () -> {
-				if (action == 0) {
-					editShot(file);
-				} else if (action == 1) {
-					Util.getOperatingSystem().open(file);
-				} else {
-					openShotMenu(file);
-				}
-			}, () -> openShotMenu(file));
-			float g = over * 1.2f;
-			PaneUi.rrect(c, bx - g, qy - g, size + 2 * g, size + 2 * g, 5f,
-				PaneUi.fade(PaneRender.lerp(0xE0151821, PaneUi.accent(), over), hv));
-			float mx0 = bx + size / 2f;
-			float my0 = qy + size / 2f;
-			int col = PaneUi.fade(PaneUi.TEXT, hv);
-			if (a == 0) {
-				PaneUi.line(c, mx0 - 3f, my0 + 3f, mx0 + 3f, my0 - 3f, 2f, col);
-			} else if (a == 1) {
-				PaneUi.line(c, mx0 - 3f, my0 + 3f, mx0 + 3f, my0 - 3f, 1.2f, col);
-				PaneUi.line(c, mx0 - 1f, my0 - 3f, mx0 + 3f, my0 - 3f, 1.2f, col);
-				PaneUi.line(c, mx0 + 3f, my0 - 3f, mx0 + 3f, my0 + 1f, 1.2f, col);
-			} else {
-				for (int d = -1; d <= 1; d++) {
-					PaneUi.disc(c, mx0 + d * 3.5f, my0, 1.1f, col);
-				}
-			}
+	private void openViewer(File file) {
+		this.client.setScreen(new PaneViewerScreen(this, file).from(shotRect(file)));
+	}
+
+	/** Where the thumbnail of a screenshot is on screen, {x, y, w, h} in GUI pixels; null when it is not. */
+	float[] shotRect(File file) {
+		float[] card = shotCards.get(file);
+		if (card == null || tab != TAB_SHOTS) {
+			return null;
 		}
+		float top = 80f;
+		float view = vh - 96f;
+		float y = top + card[1] - listScroll.pos;
+		float h = card[2] * 9f / 16f;
+		if (y + h < top || y > top + view) {
+			return null;
+		}
+		return new float[] {card[0] * k, y * k, card[2] * k, h * k};
 	}
 
 	private void openShotMenu(File file) {
 		shotMenu = file;
 		shotMenuX = mx;
 		shotMenuY = my;
-		shotDeleteArmed = false;
+		shotMenuAt = System.currentTimeMillis();
+		shotArmed = null;
+	}
+
+	private boolean shotArmed(File file) {
+		return file.equals(shotArmed) && System.currentTimeMillis() < shotArmedUntil;
+	}
+
+	private float shotArmedLeft() {
+		return PaneAnim.clamp01((shotArmedUntil - System.currentTimeMillis()) / 3000f);
+	}
+
+	private float shotShake() {
+		float t = PaneMenu.since(shotArmedUntil - 3000L, 380f);
+		return (float) Math.sin(t * Math.PI * 7) * 2.5f * (1f - t);
+	}
+
+	/** Two clicks, like deleting a skin; true when the file is gone. */
+	private boolean deleteShot(File file) {
+		if (!shotArmed(file)) {
+			shotArmed = file;
+			shotArmedUntil = System.currentTimeMillis() + 3000L;
+			return false;
+		}
+		shotArmed = null;
+		float[] card = shotCards.get(file);
+		if (!file.delete()) {
+			say("Could not delete this file");
+			return false;
+		}
+		if (card != null) {
+			shotGhost = file;
+			shotGhostAt = card.clone();
+			shotGhostSince = System.currentTimeMillis();
+		}
+		this.shots = PaneShots.list();
+		shotCards.keySet().retainAll(shots);
+		say("Screenshot deleted");
+		return true;
+	}
+
+	/** The deleted screenshot spins, shrinks away and bursts into red dots. */
+	private void deletedShot(DrawContext c) {
+		if (shotGhost == null) {
+			return;
+		}
+		float t = PaneMenu.since(shotGhostSince, 450f);
+		if (t >= 1f) {
+			shotGhost = null;
+			return;
+		}
+		float w = shotGhostAt[2];
+		float h = w * 9f / 16f;
+		float cx = shotGhostAt[0] + w / 2f;
+		float cy = 80f + shotGhostAt[1] - listScroll.pos + h / 2f;
+		float size = 1f - t * t;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(cx, cy);
+		c.getMatrices().rotate(t * t * 0.5f);
+		c.getMatrices().scale(size, size);
+		c.getMatrices().translate(-cx, -cy);
+		PaneShots.drawLast(c, shotGhost, cx - w / 2f, cy - h / 2f, w, h);
+		PaneUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 6f, PaneUi.fade(0x80F87171, 1f - t));
+		c.getMatrices().popMatrix();
+		float out = PaneAnim.easeOut(t);
+		for (int i = 0; i < 10; i++) {
+			double angle = i * Math.PI / 5;
+			PaneUi.disc(c, cx + (float) Math.cos(angle) * w * 0.55f * out, cy + (float) Math.sin(angle) * h * 0.7f * out,
+				2.5f * (1f - t), PaneUi.fade(PaneUi.RED, 1f - t));
+		}
 	}
 
 	private void editShot(File file) {
@@ -1726,53 +1880,57 @@ public class PaneTitleScreen extends Screen {
 	}
 
 	private void shotContextMenu(DrawContext c, TextRenderer tr) {
-		float open = fadeTo("pane.shot.menu", shotMenu != null);
 		if (shotMenu != null && tab != TAB_SHOTS) {
 			shotMenu = null;
 		}
-		if (shotMenu == null || open < 0.02f) {
+		float open = PaneAnim.approach("pane.shot.ctx", shotMenu != null ? 1f : 0f, 18f);
+		if (shotMenu != null) {
+			shotMenuShown = shotMenu;
+		}
+		if (open < 0.02f || shotMenuShown == null) {
 			return;
 		}
-		File file = shotMenu;
-		String[] items = {"View", "Edit", "Open file", "Show in folder", shotDeleteArmed ? "Click to confirm" : "Delete"};
-		float w = 112f;
-		float h = items.length * 18f + 8f;
+		File file = shotMenuShown;
+		boolean live = shotMenu != null;
+		float w = 118f;
+		float h = 5 * 20f + 8f;
 		float x = Math.max(4f, Math.min(shotMenuX, vw - w - 4f));
 		float y = Math.max(4f, Math.min(shotMenuY, vh - h - 4f));
-		block(0, 0, vw, vh, () -> shotMenu = null);
-		block(x, y, w, h, () -> { });
-		PaneUi.alpha = open;
-		PaneUi.glass(c, x, y + (1f - open) * 5f, w, h, 9f, 0xFA151821, 0x38FFFFFF);
-		for (int i = 0; i < items.length; i++) {
-			int action = i;
-			float ry = y + 4f + i * 18f + (1f - open) * 5f;
-			float hv = area("pane.shot.menu." + i, x + 4f, ry, w - 8f, 17f, () -> {
-				if (action == 4) {
-					if (!shotDeleteArmed) {
-						shotDeleteArmed = true;
-						return;
-					}
-					if (!file.delete()) {
-						say("Could not delete this file");
-					}
-					this.shots = PaneShots.list();
-					shotCards.keySet().retainAll(shots);
-				}
-				shotMenu = null;
-				if (action == 0) {
-					this.client.setScreen(new PaneViewerScreen(this, file));
-				} else if (action == 1) {
-					editShot(file);
-				} else if (action == 2) {
-					Util.getOperatingSystem().open(file);
-				} else if (action == 3) {
-					Util.getOperatingSystem().open(PaneShots.folder());
-				}
-			}, null);
-			PaneUi.rrect(c, x + 4f, ry, w - 8f, 17f, 6f, PaneUi.fade(i == 4 ? 0x66F87171 : 0x34FFFFFF, hv));
-			PaneUi.text(c, tr, items[i], x + 11f + 2f * hv, ry + 5f, i == 4 ? PaneUi.RED : PaneUi.TEXT, 0.85f, false, false);
+		if (live) {
+			block(0, 0, vw, vh, () -> shotMenu = null);
+			block(x, y, w, h, () -> { });
 		}
-		PaneUi.alpha = 1f;
+		inert = !live;
+		PaneMenu.begin(c, shotMenuX, shotMenuY, x, y, w, h, shotMenuAt, live, open);
+		PaneMenu.item(this, c, tr, shotMenuAt, live, open, 0, PaneMenu.Icon.VIEW, "pane.shot.m.view", "View", x, y + 4f, w,
+			-1f, 0f, () -> {
+				shotMenu = null;
+				openViewer(file);
+			});
+		PaneMenu.item(this, c, tr, shotMenuAt, live, open, 1, PaneMenu.Icon.EDIT, "pane.shot.m.edit", "Edit", x, y + 24f, w,
+			-1f, 0f, () -> {
+				shotMenu = null;
+				editShot(file);
+			});
+		PaneMenu.item(this, c, tr, shotMenuAt, live, open, 2, PaneMenu.Icon.OPEN, "pane.shot.m.open", "Open file", x, y + 44f,
+			w, -1f, 0f, () -> {
+				shotMenu = null;
+				Util.getOperatingSystem().open(file);
+			});
+		PaneMenu.item(this, c, tr, shotMenuAt, live, open, 3, PaneMenu.Icon.FOLDER, "pane.shot.m.folder", "Show in folder", x,
+			y + 64f, w, -1f, 0f, () -> {
+				shotMenu = null;
+				Util.getOperatingSystem().open(PaneShots.folder());
+			});
+		boolean waiting = shotArmed(file);
+		PaneMenu.item(this, c, tr, shotMenuAt, live, open, 4, PaneMenu.Icon.DELETE, "pane.shot.m.del",
+			waiting ? "Click again" : "Delete", x, y + 84f, w, waiting ? shotArmedLeft() : -1f, shotShake(), () -> {
+				if (deleteShot(file)) {
+					shotMenu = null;
+				}
+			});
+		PaneMenu.end(c);
+		inert = false;
 	}
 
 	void loadLooks() {
@@ -1901,7 +2059,7 @@ public class PaneTitleScreen extends Screen {
 					top + 7f, PaneUi.TEXT, 0.85f, false);
 				float half = (iw - 18f) / 2f;
 				popupButton(c, tr, "pane.ward.essential", "Open Essential", r[0] + 14f, top + 20f, half, true, () -> {
-					resumeWardrobe = true;
+					resumeWardrobe = !inGame();
 					PaneEssential.openWardrobe(this::say);
 				});
 				popupButton(c, tr, "pane.ward.retry", "Refresh now", r[0] + 20f + half, top + 20f, half, false, () -> {
@@ -2120,7 +2278,7 @@ public class PaneTitleScreen extends Screen {
 		try {
 			Identifier picked = PaneWardrobe.worn(username);
 			Identifier id = picked;
-			boolean slim = PaneWardrobe.wornSlim();
+			boolean slim = PaneWardrobe.wornSlim(username);
 			if (id == null && skin != null) {
 				SkinTextures textures = skin.get();
 				id = textures.body().texturePath();

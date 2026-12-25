@@ -39,6 +39,14 @@ public final class PaneAnim {
 		KEYED.clear();
 	}
 
+	/** While set, intros count as finished: used to draw a screen behind a transition. */
+	static boolean settled;
+
+	/** Shows the current screen at once, without its intro (coming back from the picture viewer). */
+	static void skipIntro() {
+		openNanos = System.nanoTime() - 10_000_000_000L;
+	}
+
 	public static float clamp01(float f) {
 		return f < 0f ? 0f : Math.min(f, 1f);
 	}
@@ -60,7 +68,7 @@ public final class PaneAnim {
 
 	/** 0..1 (eased) voor een onderdeel dat na delayMs begint en durationMs duurt. */
 	public static float openProgress(float delayMs, float durationMs) {
-		if (!enabled()) {
+		if (!enabled() || settled) {
 			return 1f;
 		}
 		return easeOut((msSinceOpen() - delayMs) / durationMs);

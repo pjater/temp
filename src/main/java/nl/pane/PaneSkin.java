@@ -77,26 +77,81 @@ public final class PaneSkin {
 		return png != null && name.equals(user) && register() ? texture : null;
 	}
 
+	/** The base layer of a skin: head, body, arms and legs, as {x1, y1, x2, y2}. The rest are outer layers. */
+	private static final int[][] BASE = {{0, 0, 32, 16}, {0, 16, 64, 32}, {16, 48, 48, 64}};
+
+	/** Like vanilla, the base layer can never be see-through: empty pixels turn black. */
+	private static void makeSolid(BufferedImage img) {
+		for (int[] r : BASE) {
+			for (int y = r[1]; y < Math.min(r[3], img.getHeight()); y++) {
+				for (int x = r[0]; x < r[2]; x++) {
+					int p = img.getRGB(x, y);
+					img.setRGB(x, y, (p >>> 24) == 0 ? 0xFF000000 : p | 0xFF000000);
+				}
+			}
+		}
+	}
+
+	/** A 64x64 or 64x32 skin as ARGB with a solid base layer; null when it is not a skin. */
+	private static BufferedImage read(byte[] skin) throws java.io.IOException {
+		BufferedImage in = ImageIO.read(new ByteArrayInputStream(skin));
+		if (in == null || in.getWidth() != 64 || (in.getHeight() != 64 && in.getHeight() != 32)) {
+			return null;
+		}
+		BufferedImage out = new BufferedImage(64, in.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		out.setRGB(0, 0, 64, in.getHeight(), in.getRGB(0, 0, 64, in.getHeight(), null, 0, 64), 0, 64);
+		makeSolid(out);
+		return out;
+	}
+
+	/** The PNG as it may be uploaded: with a solid base layer. */
+	static byte[] solid(byte[] skin) {
+		try {
+			BufferedImage img = read(skin);
+			if (img != null) {
+				java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+				ImageIO.write(img, "png", out);
+				return out.toByteArray();
+			}
+		} catch (java.io.IOException ignored) {
+		}
+		return skin;
+	}
+
+	/** The pixels of a skin texture (always 64x64), or null when it is not a skin. */
+	static NativeImage image(byte[] skin) throws java.io.IOException {
+		BufferedImage in = read(skin);
+		if (in == null) {
+			return null;
+		}
+		NativeImage img = new NativeImage(64, 64, true);
+		for (int y = 0; y < in.getHeight(); y++) {
+			for (int x = 0; x < 64; x++) {
+				img.setColorArgb(x, y, in.getRGB(x, y));
+			}
+		}
+		if (in.getHeight() == 32) {
+			// old skins have one arm and one leg: use them for both sides
+			for (int y = 0; y < 16; y++) {
+				for (int x = 0; x < 16; x++) {
+					img.setColorArgb(16 + x, 48 + y, in.getRGB(x, 16 + y));
+					img.setColorArgb(32 + x, 48 + y, in.getRGB(40 + x, 16 + y));
+				}
+			}
+		}
+		return img;
+	}
+
 	/** Call on the render thread. */
 	private static boolean register() {
 		if (texture != null) {
 			return true;
 		}
 		try {
-			BufferedImage in = ImageIO.read(new ByteArrayInputStream(png));
-			NativeImage img = new NativeImage(64, 64, true);
-			for (int y = 0; y < Math.min(64, in.getHeight()); y++) {
-				for (int x = 0; x < 64; x++) {
-					img.setColorArgb(x, y, in.getRGB(x, y));
-				}
-			}
-			if (in.getHeight() == 32) {
-				for (int y = 0; y < 16; y++) {
-					for (int x = 0; x < 16; x++) {
-						img.setColorArgb(16 + x, 48 + y, in.getRGB(x, 16 + y));
-						img.setColorArgb(32 + x, 48 + y, in.getRGB(40 + x, 16 + y));
-					}
-				}
+			NativeImage img = image(png);
+			if (img == null) {
+				png = null;
+				return false;
 			}
 			String name = "worn/" + next++;
 			asset = Identifier.of("pane", name);

@@ -98,6 +98,21 @@ final class PaneShots {
 		c.getMatrices().popMatrix();
 	}
 
+	/** The thumbnail this picture was last shown with, without loading anything. False when there is none. */
+	static boolean drawLast(DrawContext c, File file, float x, float y, float w, float h) {
+		Thumb old = LAST.get(file.getPath());
+		if (old == null || !THUMBS.containsValue(old.id())) {
+			return false;
+		}
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(x, y);
+		c.getMatrices().scale(w / old.w(), h / old.h());
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, old.id(), 0, 0, 0f, 0f, old.w(), old.h(), old.w(), old.h(),
+			PaneUi.a(0xFFFFFFFF));
+		c.getMatrices().popMatrix();
+		return true;
+	}
+
 	private static void load(File file, String key, int w, int h, int corner) {
 		try {
 			BufferedImage in = ImageIO.read(file);
