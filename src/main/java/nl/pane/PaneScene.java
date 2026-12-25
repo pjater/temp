@@ -237,7 +237,7 @@ public final class PaneScene {
 			} else if (e.kind() == PaneWorld.FIRE) {
 				float f = (float) Math.sin(t * 11.0) * 0.5f + (float) Math.sin(t * 17.0 + 1.3) * 0.5f;
 				soft(c, x, y - size * 0.3f, size * (2.4f + 0.18f * f), alpha(0xFF8A2A, 0.22f));
-				PaneCampfire.draw(c, x, y, size * 1.25f);
+				PaneCampfire.draw(c, x, y, size);
 			} else {
 				for (int k = 0; k < 5; k++) {
 					float ph = (t * 0.16f + k * 0.2f + i * 0.13f) % 1f;

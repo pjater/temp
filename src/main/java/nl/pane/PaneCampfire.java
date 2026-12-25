@@ -29,9 +29,9 @@ final class PaneCampfire {
 	private static Tex fire;
 	private static final List<Tex> SMOKE = new ArrayList<>();
 
-	private static final int TOP = 0xFFF2D2B4;
-	private static final int WEST = 0xFF9C7A68;
-	private static final int SOUTH = 0xFFC29680;
+	private static final int TOP = 0xFFD9AE93;
+	private static final int WEST = 0xFF755F68;
+	private static final int SOUTH = 0xFF9A7670;
 	private static final int FULL = 0xFFFFFFFF;
 
 	private PaneCampfire() {
@@ -106,6 +106,7 @@ final class PaneCampfire {
 		spark(c, now, x, y, size, 0, 0, 16, 4, FULL, 0, 7, 15, 16, 7, 15, 0, 3, 15);
 
 		smoke(c, now, x, y, size);
+		embers(c, now, x, y, size);
 	}
 
 	/** Ties the fire to the ground: a wide soft shadow, a dark contact shadow and the light it throws. */
@@ -114,11 +115,11 @@ final class PaneCampfire {
 		m.pushMatrix();
 		m.translate(x, y);
 		m.scale(1f, 0.55f);
-		PaneScene.soft(c, size * 0.22f, size * 0.12f, size * 1.25f, 0x99000000);
-		PaneScene.soft(c, size * 0.08f, size * 0.04f, size * 0.85f, 0xCC000000);
+		// only a tight contact shadow under the logs, the rest of the ground is lit by the fire
 		float f = PaneAnim.enabled() ? (float) Math.sin(System.currentTimeMillis() % 100_000L / 95.0) : 0f;
-		PaneScene.soft(c, 0f, 0f, size * (1.9f + 0.08f * f), 0x30FF9A3C);
-		PaneScene.soft(c, 0f, 0f, size * 0.55f, 0x66000000);
+		PaneScene.soft(c, 0f, 0f, size * (2.2f + 0.08f * f), 0x26FF8A2A);
+		PaneScene.soft(c, 0f, 0f, size * (1.2f + 0.05f * f), 0x30FFB45A);
+		PaneScene.soft(c, 0f, 0f, size * 0.62f, 0x70100806);
 		m.popMatrix();
 	}
 
@@ -181,6 +182,19 @@ final class PaneCampfire {
 		m.popMatrix();
 	}
 
+	private static void embers(DrawContext c, long now, float x, float y, float size) {
+		if (!PaneAnim.enabled()) {
+			return;
+		}
+		for (int i = 0; i < 9; i++) {
+			float age = (now / 1900f + i * 0.37f) % 1f;
+			float ex = x + (float) Math.sin(age * 7f + i * 2.1f) * size * 0.22f;
+			float ey = y - size * (0.45f + 1.7f * age);
+			PaneScene.soft(c, ex, ey, Math.max(0.6f, size * 0.035f),
+				(Math.round(230 * (1f - age)) << 24) | 0xFFB347);
+		}
+	}
+
 	/** Cosy campfire smoke: large puffs that rise slowly, drift and fade. */
 	private static void smoke(DrawContext c, long now, float x, float y, float size) {
 		if (SMOKE.isEmpty() || !PaneAnim.enabled()) {
@@ -190,10 +204,10 @@ final class PaneCampfire {
 		for (int i = 0; i < 7; i++) {
 			float age = (now / 6500f + i / 7f) % 1f;
 			Tex tex = SMOKE.get((i * 5) % SMOKE.size());
-			float s = size * (0.55f + 0.35f * age);
+			float s = size * (0.3f + 0.4f * age);
 			float sx = x + (float) Math.sin(age * 4f + i * 1.9f) * size * 0.18f + age * size * 0.35f;
-			float sy = y - size * (0.9f + 3.6f * age);
-			int alpha = Math.round(170 * (float) Math.sin(age * Math.PI));
+			float sy = y - size * (0.8f + 2.8f * age);
+			int alpha = Math.round(80 * (float) Math.sin(age * Math.PI));
 			if (alpha < 3) {
 				continue;
 			}
@@ -201,7 +215,7 @@ final class PaneCampfire {
 			m.translate(sx - s / 2f, sy - s / 2f);
 			m.scale(s / tex.height(), s / tex.height());
 			c.drawTexture(RenderPipelines.GUI_TEXTURED, tex.id(), 0, 0, 0f, 0f, tex.height(), tex.height(),
-				tex.height(), tex.height(), (alpha << 24) | 0xC8C8D4);
+				tex.height(), tex.height(), (alpha << 24) | 0x9A9CC0);
 			m.popMatrix();
 		}
 	}

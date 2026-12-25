@@ -320,7 +320,7 @@ public final class PaneRender {
 			int bottom = 0;
 			for (Element e : screen.children()) {
 				// only the middle column: corner buttons stay outside the card
-				if (e instanceof ClickableWidget w && w.visible
+				if (e instanceof ClickableWidget w && w.visible && !(w instanceof net.minecraft.client.gui.widget.TextWidget)
 					&& Math.abs(w.getX() + w.getWidth() / 2 - screen.width / 2) < 120) {
 					left = Math.min(left, w.getX());
 					top = Math.min(top, w.getY());
@@ -329,15 +329,20 @@ public final class PaneRender {
 				}
 			}
 			if (right > left) {
-				PaneUi.glass(c, left - 10, top - 10, right - left + 20, bottom - top + 20, 10f);
+				// the title belongs right above the buttons, inside the card
+				for (Element e : screen.children()) {
+					if (e instanceof net.minecraft.client.gui.widget.TextWidget t) {
+						t.setY(top - 16);
+					}
+				}
+				PaneUi.glass(c, left - 10, top - 24, right - left + 20, bottom - top + 34, 10f);
 			}
-		} else if (screen instanceof OptionsScreen || screen instanceof GameOptionsScreen
-			|| screen instanceof MultiplayerScreen || screen instanceof SelectWorldScreen) {
-			// the world list has its search field close under the title, so its bar is lower
-			boolean small = screen instanceof SelectWorldScreen;
-			int y = small ? 3 : 4;
-			int h = small ? 16 : 22;
-			PaneUi.glass(c, 6, y, screen.width - 12, h, small ? 7f : 10f);
+		} else if (screen instanceof MultiplayerScreen || screen instanceof SelectWorldScreen) {
+			PaneLists.layout(c, screen);
+		} else if (screen instanceof OptionsScreen || screen instanceof GameOptionsScreen) {
+			int y = 4;
+			int h = 22;
+			PaneUi.glass(c, 6, y, screen.width - 12, h, 10f);
 			PaneLogo.draw(c, 12, y + 3, h - 6);
 			drawSweep(c, 20, y + h, screen.width - 40, 1, PaneUi.a(PaneUi.fade(PaneUi.accent(), 0.35f)),
 				PaneUi.a(PaneUi.fade(0xFFFFFFFF, 0.55f)), 5200L, 120);
@@ -446,6 +451,10 @@ public final class PaneRender {
 			return false;
 		}
 		String path = id.getPath();
+		if (cfg.themeButtons && (path.startsWith("widget/locked_button") || path.startsWith("widget/unlocked_button"))) {
+			drawLock(c, path, x, y, w, h);
+			return true;
+		}
 		if (!"minecraft".equals(id.getNamespace())) {
 			// preview windows of other mods (for example ShulkerBoxTooltip)
 			if (!cfg.themedGuis || !path.contains("tooltip") || path.startsWith("tooltip/") || w < 30 || h < 30) {
@@ -515,6 +524,25 @@ public final class PaneRender {
 		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 3, fill);
 		drawCheck(c, x, y, Math.min(w, h), ck);
 		return true;
+	}
+
+	/** The difficulty lock next to the difficulty button. */
+	private static void drawLock(DrawContext c, String path, int x, int y, int w, int h) {
+		boolean locked = path.startsWith("widget/locked");
+		boolean hot = path.endsWith("_highlighted");
+		float hv = PaneAnim.approachKey(key(x, y, 9), hot ? 1f : 0f, 16f);
+		glassUnits();
+		PaneUi.rrect(c, x, y, w, h, 7f, PaneUi.GLASS);
+		PaneUi.rrect(c, x, y, w, h, 7f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.5f * hv));
+		int col = path.endsWith("_disabled") ? PaneUi.TEXT_FAINT : PaneUi.TEXT;
+		float cx = x + w / 2f;
+		float cy = y + h / 2f;
+		PaneUi.rrect(c, cx - 4.5f, cy - 0.5f, 9f, 6.5f, 1.8f, col);
+		float lift = locked ? 0f : 2f;
+		PaneUi.line(c, cx - 2.8f, cy - 0.5f, cx - 2.8f, cy - 3.5f - lift, 1.4f, col);
+		PaneUi.line(c, cx - 2.8f, cy - 3.5f - lift, cx, cy - 5.5f - lift, 1.4f, col);
+		PaneUi.line(c, cx, cy - 5.5f - lift, cx + 2.8f, cy - 3.5f - lift, 1.4f, col);
+		PaneUi.line(c, cx + 2.8f, cy - 3.5f - lift, cx + 2.8f, cy - (locked ? 0.5f : 3.5f), 1.4f, col);
 	}
 
 	// ------------------------------------------------------------------ tooltips

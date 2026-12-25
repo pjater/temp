@@ -10,6 +10,7 @@ import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.client.input.MouseInput;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -87,7 +88,7 @@ final class PaneModButtons {
 					continue;
 				}
 				boolean iconButton = w.getWidth() <= 24 && w.getHeight() <= 24;
-				found.add(new Entry(label.isEmpty() ? "Mod button " + (found.size() + 1) : label, () -> press(w),
+				found.add(new Entry(label.isEmpty() ? "Mod button " + (found.size() + 1) : label, () -> press(hidden, w),
 					iconButton ? w : null, null, modIcon(w, translation, label)));
 			}
 		} catch (Throwable t) {
@@ -260,10 +261,27 @@ final class PaneModButtons {
 		return made;
 	}
 
-	private static void press(ClickableWidget w) {
+	private static void press(TitleScreen hidden, ClickableWidget w) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		Screen shown = mc.currentScreen;
 		w.visible = true;
-		double x = w.getX() + w.getWidth() / 2.0;
-		double y = w.getY() + w.getHeight() / 2.0;
-		w.mouseClicked(new Click(x, y, new MouseInput(0, 0)), false);
+		w.active = true;
+		// many mods expect the title screen their button sits on to be the open one
+		mc.currentScreen = hidden;
+		try {
+			if (w instanceof PressableWidget p) {
+				p.onPress(new MouseInput(0, 0));
+			} else {
+				Click click = new Click(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0,
+					new MouseInput(0, 0));
+				if (!w.mouseClicked(click, false)) {
+					hidden.mouseClicked(click, false);
+				}
+			}
+		} finally {
+			if (mc.currentScreen == hidden) {
+				mc.currentScreen = shown;
+			}
+		}
 	}
 }

@@ -21,7 +21,11 @@
     "EssentialMenuButtonMixin",
     "LoadingScreenMixin",
     "LivingEntityRendererAccessor",
-    "PlayerEntityRendererMixin"
+    "PlayerEntityRendererMixin",
+    "OwnSkinMixin",
+    "OwnListSkinMixin",
+    "ListCardsMixin",
+    "ListWidthMixin"
   ],
   "injectors": {
     "defaultRequire": 0

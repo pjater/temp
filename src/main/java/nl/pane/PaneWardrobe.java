@@ -73,11 +73,14 @@ final class PaneWardrobe {
 	}
 
 	static Identifier worn(String user) {
-		return user.equals(wornBy) ? worn : null;
+		if (user.equals(wornBy)) {
+			return worn;
+		}
+		return PaneSkin.menuTexture(user);
 	}
 
 	static boolean wornSlim() {
-		return wornSlim;
+		return wornBy.isEmpty() ? PaneSkin.slim() : wornSlim;
 	}
 
 	static File folder() {
@@ -557,18 +560,18 @@ final class PaneWardrobe {
 					.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
 					HttpResponse.BodyHandlers.ofString());
 				ok = r.statusCode() == 200;
-				message = ok ? "Skin changed" : "Mojang refused the skin (" + r.statusCode() + ")";
+				message = ok ? "Skin changed" : "Only visible to you: Mojang refused (" + r.statusCode() + ")";
 			} catch (Exception e) {
-				message = "Could not reach Mojang";
+				message = "Only visible to you: could not reach Mojang";
 			}
 			boolean success = ok;
 			String text = message;
 			mc.execute(() -> {
-				if (success) {
-					worn = texture(look);
-					wornSlim = look.slim();
-					wornBy = user;
-				}
+				// shown in your own game even when Mojang refuses or cannot be reached
+				PaneSkin.wear(user, look.png(), look.slim());
+				worn = texture(look);
+				wornSlim = look.slim();
+				wornBy = user;
 				done.accept(text);
 			});
 		});

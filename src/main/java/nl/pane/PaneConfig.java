@@ -32,6 +32,8 @@ public class PaneConfig {
 	public int shotColumns = 4;
 	/** True: the skin preview in the wardrobe turns by itself. */
 	public boolean previewSpin = false;
+	/** True: the skin picked in Pane wins over the vanilla and Essential skin in your game. */
+	public boolean paneSkin = true;
 	/** Client mod "3D Skin Layers". */
 	public boolean skinLayers = true;
 	public boolean layersHat = true;

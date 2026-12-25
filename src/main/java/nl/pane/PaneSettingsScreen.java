@@ -29,6 +29,14 @@ public class PaneSettingsScreen extends Screen {
 	private static final String[] CATEGORIES = {"General", "Interface", "Motion", "Sound"};
 	private static final float ROW = 34f;
 
+	/** Where and when something was last clicked, for the ripple. */
+	private float rippleX;
+	private float rippleY;
+	private long rippleAt;
+	private long categoryAt;
+	private float pill = Float.NaN;
+	private long frameAt;
+
 	private final Screen parent;
 	private final List<Hit> hits = new ArrayList<>();
 	private int category;
@@ -53,7 +61,8 @@ public class PaneSettingsScreen extends Screen {
 				new Option("Pane", "The whole theme", () -> c.enabled, v -> c.enabled = v),
 				new Option("Custom main menu", "The village title screen", () -> c.customTitle, v -> c.customTitle = v),
 				new Option("Custom font", "Poppins instead of pixels", () -> c.customFont, v -> c.customFont = v),
-				new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof, v -> c.packProof = v));
+				new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof, v -> c.packProof = v),
+				new Option("Pane skin on top", "Wins over vanilla and Essential", () -> c.paneSkin, v -> c.paneSkin = v));
 			case 1 -> List.of(
 				new Option("Buttons", "Rounded glass buttons", () -> c.themeButtons, v -> c.themeButtons = v),
 				new Option("Fields & checkboxes", "Text fields and tick boxes", () -> c.themeInputs, v -> c.themeInputs = v),
@@ -71,17 +80,23 @@ public class PaneSettingsScreen extends Screen {
 
 	private void flip(Option o) {
 		o.set().accept(!o.get().getAsBoolean());
+		// a higher blip for on, a lower one for off
+		this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),
+			o.get().getAsBoolean() ? 1.8f : 1.2f, 0.25f));
 		PaneConfig.save();
 	}
 
 	private void pickCategory(int i) {
+		if (category != i) {
+			categoryAt = System.currentTimeMillis();
+		}
 		category = i;
 		selected = -1;
 	}
 
 	@Override
 	public void render(DrawContext c, int mouseX, int mouseY, float delta) {
-		k = Math.max(0.4f, Math.min(1f, Math.min(this.width / 500f, this.height / 270f)));
+		k = Math.max(0.4f, Math.min(1f, Math.min(this.width / 500f, this.height / 300f)));
 		float vw = this.width / k;
 		float vh = this.height / k;
 		mx = mouseX / k;
@@ -97,7 +112,7 @@ public class PaneSettingsScreen extends Screen {
 		c.getMatrices().scale(k, k);
 
 		float w = Math.min(vw - 20f, 560f);
-		float h = Math.min(vh - 20f, 262f);
+		float h = Math.min(vh - 20f, 290f);
 		float x = (vw - w) / 2f;
 		float y = (vh - h) / 2f + (1f - open) * 12f;
 		PaneUi.glass(c, x, y, w, h, 14f, 0xEE12141B, 0x30FFFFFF);
@@ -105,17 +120,23 @@ public class PaneSettingsScreen extends Screen {
 		// ---- left rail
 		float rail = 116f;
 		PaneUi.text(c, tr, "Settings", x + 16f, y + 16f, PaneUi.TEXT, 1.35f, true, false);
+		long now = System.nanoTime();
+		float dt = Math.min(0.1f, (now - frameAt) / 1_000_000_000f);
+		frameAt = now;
+		float pillTarget = y + 46f + category * 24f;
+		pill = Float.isNaN(pill) || !PaneAnim.enabled() ? pillTarget
+			: pill + (pillTarget - pill) * (1f - (float) Math.exp(-dt * 16f));
+		// the highlight glides from one category to the next
+		PaneUi.rrect(c, x + 8f, pill, rail - 16f, 21f, 7f, PaneUi.fade(accent, 0.28f));
+		PaneUi.rrect(c, x + 8f, pill + 5f, 2.5f, 11f, 1.2f, accent);
 		for (int i = 0; i < CATEGORIES.length; i++) {
 			final int index = i;
 			float ry = y + 46f + i * 24f;
 			float hv = hover("set.cat." + i, x + 8f, ry, rail - 16f, 21f);
-			if (i == category) {
-				PaneUi.rrect(c, x + 8f, ry, rail - 16f, 21f, 7f, PaneUi.fade(accent, 0.28f));
-				PaneUi.rrect(c, x + 8f, ry + 5f, 2.5f, 11f, 1.2f, accent);
-			} else {
+			if (i != category) {
 				PaneUi.rrect(c, x + 8f, ry, rail - 16f, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
 			}
-			PaneUi.text(c, tr, CATEGORIES[i], x + 18f, ry + 6f,
+			PaneUi.text(c, tr, CATEGORIES[i], x + 18f + 3f * hv, ry + 6f,
 				i == category ? PaneUi.TEXT : PaneUi.TEXT_DIM, 1f, false, false);
 			hits.add(new Hit(x + 8f, ry, rail - 16f, 21f, () -> pickCategory(index)));
 		}
@@ -131,7 +152,7 @@ public class PaneSettingsScreen extends Screen {
 			if (i == cfg.accent) {
 				PaneUi.circleRing(c, cx, cy, 8.5f, 1.2f, 0xFFFFFFFF);
 			}
-			PaneUi.disc(c, cx, cy, 5.5f + hv, 0xFF000000 | PaneConfig.ACCENTS[i]);
+			PaneUi.disc(c, cx, cy, 5.5f + PaneAnim.spring(("set.accent.g" + i).intern(), hv * 2f), 0xFF000000 | PaneConfig.ACCENTS[i]);
 			hits.add(new Hit(cx - 9f, cy - 9f, 18f, 18f, () -> {
 				cfg.accent = index;
 				PaneConfig.save();
@@ -151,10 +172,22 @@ public class PaneSettingsScreen extends Screen {
 			Option o = list.get(i);
 			float hv = hover("set.row." + category + "." + i, lx, ry, lw, ROW - 4f);
 			float lit = Math.max(hv, i == selected ? 1f : 0f);
-			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 8f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
+			// rows slide in one after another, and lift towards you under the mouse
+			float in = PaneAnim.enabled()
+				? PaneAnim.easeOut(PaneAnim.clamp01((System.currentTimeMillis() - categoryAt - i * 45L) / 260f)) : 1f;
+			float g = PaneAnim.spring(("set.grow." + category + "." + i).intern(), lit * 2f);
+			float slide = (1f - in) * 26f;
+			PaneUi.alpha = open * in;
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(slide, 0f);
+			PaneUi.rrect(c, lx - g - 1f, ry - g - 1f, lw + 2 * g + 2f, ROW - 2f + 2 * g, 10f, PaneUi.fade(accent, 0.3f * lit));
+			PaneUi.rrect(c, lx - g, ry - g, lw + 2 * g, ROW - 4f + 2 * g, 9f, 0xFF1A1D26);
+			PaneUi.rrect(c, lx - g, ry - g, lw + 2 * g, ROW - 4f + 2 * g, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
 			PaneUi.text(c, tr, o.name(), lx + 9f, ry + 5f, PaneUi.TEXT, 0.95f, false, false);
 			PaneUi.text(c, tr, o.info(), lx + 9f, ry + 18f, PaneUi.TEXT_DIM, 0.72f, false, false);
 			toggle(c, "set.sw." + category + "." + i, lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean(), accent);
+			c.getMatrices().popMatrix();
+			PaneUi.alpha = open;
 			hits.add(new Hit(lx, ry, lw, ROW - 4f, () -> flip(o)));
 			ry += ROW;
 		}
@@ -170,20 +203,40 @@ public class PaneSettingsScreen extends Screen {
 		float dx = x + w - 82f;
 		float dy = y + h - 30f;
 		float dh = hover("set.done", dx, dy, 70f, 20f);
-		PaneUi.rrect(c, dx, dy, 70f, 20f, 8f, PaneRender.lerp(accent, 0xFFFFFFFF, 0.15f * dh));
+		float dg = PaneAnim.spring("set.done.g", dh * 2f);
+		PaneUi.rrect(c, dx - dg, dy - dg, 70f + 2 * dg, 20f + 2 * dg, 8f + dg, PaneRender.lerp(accent, 0xFFFFFFFF, 0.15f * dh));
 		float tw = PaneUi.width(tr, "Done", 0.95f, true);
 		PaneUi.text(c, tr, "Done", dx + 35f - tw / 2f, dy + 6f, 0xFFFFFFFF, 0.95f, true, false);
 		hits.add(new Hit(dx, dy, 70f, 20f, this::close));
 		PaneUi.text(c, tr, "Changes are saved instantly", x + rail + 12f, dy + 7f, PaneUi.TEXT_FAINT, 0.75f, false, false);
 
+		ripple(c, accent);
 		c.getMatrices().popMatrix();
 		PaneUi.alpha = 1f;
+	}
+
+	/** A ring and a few sparks where you clicked. */
+	private void ripple(DrawContext c, int accent) {
+		float t = (System.currentTimeMillis() - rippleAt) / 450f;
+		if (t >= 1f || !PaneAnim.enabled()) {
+			return;
+		}
+		float out = PaneAnim.easeOut(t);
+		PaneUi.circleRing(c, rippleX, rippleY, 3f + 20f * out, 1.5f, PaneUi.fade(accent, 1f - t));
+		for (int i = 0; i < 8; i++) {
+			double a = i * Math.PI / 4 + 0.3;
+			float d = 6f + 24f * out;
+			PaneUi.disc(c, rippleX + (float) Math.cos(a) * d, rippleY + (float) Math.sin(a) * d, 1.8f * (1f - t),
+				PaneUi.fade(0xFFFFFFFF, 1f - t));
+		}
 	}
 
 	private void toggle(DrawContext c, String id, float x, float y, boolean on, int accent) {
 		float p = PaneAnim.approach(id.intern(), on ? 1f : 0f, 16f);
 		PaneUi.rrect(c, x, y, 24f, 13f, 6.5f, PaneRender.lerp(0xFF3A4052, accent, p));
-		PaneUi.disc(c, x + 6.5f + 11f * p, y + 6.5f, 4.8f, 0xFFFFFFFF);
+		float stretch = (float) Math.sin(p * Math.PI) * 4f;
+		float knob = x + 1.7f + 11f * p - stretch / 2f;
+		PaneUi.rrect(c, knob, y + 1.7f, 9.6f + stretch, 9.6f, 4.8f, 0xFFFFFFFF);
 	}
 
 	private void volume(DrawContext c, TextRenderer tr, float x, float y, float w, int accent) {
@@ -253,6 +306,9 @@ public class PaneSettingsScreen extends Screen {
 			for (int i = hits.size() - 1; i >= 0; i--) {
 				Hit h = hits.get(i);
 				if (mx >= h.x() && mx < h.x() + h.w() && my >= h.y() && my < h.y() + h.h()) {
+					rippleX = mx;
+					rippleY = my;
+					rippleAt = System.currentTimeMillis();
 					clickSound();
 					h.action().run();
 					return true;

@@ -90,6 +90,10 @@ public class PaneTitleScreen extends Screen {
 	private boolean modsOpen;
 	private List<PaneModButtons.Entry> modButtons = List.of();
 	private List<File> shots = List.of();
+	private File shotMenu;
+	private float shotMenuX;
+	private float shotMenuY;
+	private boolean shotDeleteArmed;
 	private List<PaneWardrobe.Look> looks = List.of();
 	/** Where each skin card is drawn right now: {x, y, pop-in}. */
 	private final java.util.Map<String, float[]> cardAt = new java.util.HashMap<>();
@@ -289,7 +293,7 @@ public class PaneTitleScreen extends Screen {
 		// while the popup or dropdown is open nothing underneath may react to the mouse
 		float realX = mx;
 		float realY = my;
-		if (popup || menuOpen || modsOpen || notesOpen || skins.blocking()) {
+		if (popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking()) {
 			mx = -1000f;
 			my = -1000f;
 		}
@@ -301,7 +305,7 @@ public class PaneTitleScreen extends Screen {
 			playCard(c, tr);
 		} else {
 			// while another layer is open the lists still draw, but register nothing
-			inert = popup || menuOpen || modsOpen || notesOpen || skins.blocking();
+			inert = popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking();
 			if (tab == TAB_SHOTS) {
 				shotsPanel(c, tr);
 			} else if (tab == TAB_WARDROBE) {
@@ -318,6 +322,7 @@ public class PaneTitleScreen extends Screen {
 		if (tab == TAB_WARDROBE) {
 			skins.render(c, tr);
 		}
+		shotContextMenu(c, tr);
 		notesPopup(c, tr);
 		accountMenu(c, tr);
 		modsPopup(c, tr);
@@ -528,6 +533,10 @@ public class PaneTitleScreen extends Screen {
 		}
 		if (input.isEscape() && popup) {
 			closePopup();
+			return true;
+		}
+		if (input.isEscape() && shotMenu != null) {
+			shotMenu = null;
 			return true;
 		}
 		if (input.isEscape() && modsOpen) {
@@ -914,9 +923,9 @@ public class PaneTitleScreen extends Screen {
 
 		// ---- left: logo + brand
 		float lx = bx + 8f;
-		PaneLogo.draw(c, lx, cy - 10f, 20f);
-		float brandX = lx + 20f + 6f;
-		float brandW = PaneUi.text(c, tr, "Pane", brandX, cy - 5f, PaneUi.TEXT, 1.15f, true, false);
+		PaneLogo.drawP(c, lx, cy - 7f, 11.9f);
+		float brandX = lx + 12.8f;
+		float brandW = PaneUi.text(c, tr, "ane", brandX, cy - 6f, PaneUi.TEXT, 1.5f, true, false);
 		float leftEnd = brandX + brandW + 14f;
 
 		// ---- right cluster geometry
@@ -1125,6 +1134,11 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.rrect(c, 0, 0, vw, vh, 0f, 0x88000000);
 		PaneUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
 		centered(c, tr, "Mod buttons", x + w / 2f, y + 12f, PaneUi.TEXT, 1.15f, true);
+		iconButton(c, "pane.mods.close", x + w - 25f, y + 7f, 18f, () -> modsOpen = false, null,
+			(d, midX, midY, col) -> {
+				PaneUi.line(d, midX - 3f, midY - 3f, midX + 3f, midY + 3f, 1.4f, col);
+				PaneUi.line(d, midX + 3f, midY - 3f, midX - 3f, midY + 3f, 1.4f, col);
+			}, PaneUi.RED);
 		float top = y + 32f;
 		if (count == 0) {
 			centered(c, tr, "No other mod added a button here", x + w / 2f, top + 7f, PaneUi.TEXT_DIM, 0.85f, false);
@@ -1141,7 +1155,13 @@ public class PaneTitleScreen extends Screen {
 			float bw = w - 30f;
 			float hv = area("pane.mods." + i, bx, ry, bw, 23f, () -> {
 				modsOpen = false;
-				entry.action().run();
+				try {
+					entry.action().run();
+				} catch (Throwable t) {
+					System.err.println("[Pane] Mod button failed: " + entry.label() + ": " + t);
+					t.printStackTrace();
+					say(entry.label() + " could not be opened");
+				}
 			}, null);
 			float g = grow("pane.mods." + i, bx, ry, bw, 23f) * 0.6f;
 			PaneUi.rrect(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.4f * hv));
@@ -1627,11 +1647,12 @@ public class PaneTitleScreen extends Screen {
 					continue;
 				}
 				float hv = area("pane.shot." + i, x, y, w, h,
-					() -> this.client.setScreen(new PaneViewerScreen(this, file)), null);
+					() -> this.client.setScreen(new PaneViewerScreen(this, file)), () -> openShotMenu(file));
 				PaneShots.draw(c, file, x, y, w, h, cellW, cellH, 6f);
 				if (hv > 0.02f) {
 					PaneUi.rrect(c, x, y, w, h, 6f, PaneUi.fade(0x66000000, hv));
 					centered(c, tr, "View", x + w / 2f, y + h / 2f - 4.5f, PaneUi.fade(PaneUi.TEXT, hv), 1f, true);
+					quickActions(c, file, i, x, y, w, hv);
 				}
 				PaneUi.rrectBorder(c, x, y, w, h, 6f, Math.max(1f, PaneUi.px * 0.8f),
 					PaneUi.fade(0xFFFFFFFF, 0.12f + 0.75f * hv));
@@ -1640,6 +1661,110 @@ public class PaneTitleScreen extends Screen {
 			scrollBar(c, listScroll, r[0] + r[2] - 9f, top, view);
 		}
 		endContent(c);
+		PaneUi.alpha = 1f;
+	}
+
+	/** Small buttons in the top right corner of a hovered screenshot. */
+	private void quickActions(DrawContext c, File file, int i, float x, float y, float w, float hv) {
+		float size = 14f;
+		float qx = x + w - 3f * (size + 3f) - 1f;
+		float qy = y + 4f - (1f - hv) * 5f;
+		String[] ids = {"edit", "open", "more"};
+		for (int a = 0; a < ids.length; a++) {
+			int action = a;
+			float bx = qx + a * (size + 3f);
+			float over = area("pane.shot.q" + ids[a] + i, bx, qy, size, size, () -> {
+				if (action == 0) {
+					editShot(file);
+				} else if (action == 1) {
+					Util.getOperatingSystem().open(file);
+				} else {
+					openShotMenu(file);
+				}
+			}, () -> openShotMenu(file));
+			float g = over * 1.2f;
+			PaneUi.rrect(c, bx - g, qy - g, size + 2 * g, size + 2 * g, 5f,
+				PaneUi.fade(PaneRender.lerp(0xE0151821, PaneUi.accent(), over), hv));
+			float mx0 = bx + size / 2f;
+			float my0 = qy + size / 2f;
+			int col = PaneUi.fade(PaneUi.TEXT, hv);
+			if (a == 0) {
+				PaneUi.line(c, mx0 - 3f, my0 + 3f, mx0 + 3f, my0 - 3f, 2f, col);
+			} else if (a == 1) {
+				PaneUi.line(c, mx0 - 3f, my0 + 3f, mx0 + 3f, my0 - 3f, 1.2f, col);
+				PaneUi.line(c, mx0 - 1f, my0 - 3f, mx0 + 3f, my0 - 3f, 1.2f, col);
+				PaneUi.line(c, mx0 + 3f, my0 - 3f, mx0 + 3f, my0 + 1f, 1.2f, col);
+			} else {
+				for (int d = -1; d <= 1; d++) {
+					PaneUi.disc(c, mx0 + d * 3.5f, my0, 1.1f, col);
+				}
+			}
+		}
+	}
+
+	private void openShotMenu(File file) {
+		shotMenu = file;
+		shotMenuX = mx;
+		shotMenuY = my;
+		shotDeleteArmed = false;
+	}
+
+	private void editShot(File file) {
+		try {
+			this.client.setScreen(new PaneEditorScreen(new PaneViewerScreen(this, file), file,
+				PaneImages.copy(PaneImages.read(file))));
+		} catch (Exception e) {
+			say("This picture could not be opened");
+		}
+	}
+
+	private void shotContextMenu(DrawContext c, TextRenderer tr) {
+		float open = fadeTo("pane.shot.menu", shotMenu != null);
+		if (shotMenu != null && tab != TAB_SHOTS) {
+			shotMenu = null;
+		}
+		if (shotMenu == null || open < 0.02f) {
+			return;
+		}
+		File file = shotMenu;
+		String[] items = {"View", "Edit", "Open file", "Show in folder", shotDeleteArmed ? "Click to confirm" : "Delete"};
+		float w = 112f;
+		float h = items.length * 18f + 8f;
+		float x = Math.max(4f, Math.min(shotMenuX, vw - w - 4f));
+		float y = Math.max(4f, Math.min(shotMenuY, vh - h - 4f));
+		block(0, 0, vw, vh, () -> shotMenu = null);
+		block(x, y, w, h, () -> { });
+		PaneUi.alpha = open;
+		PaneUi.glass(c, x, y + (1f - open) * 5f, w, h, 9f, 0xFA151821, 0x38FFFFFF);
+		for (int i = 0; i < items.length; i++) {
+			int action = i;
+			float ry = y + 4f + i * 18f + (1f - open) * 5f;
+			float hv = area("pane.shot.menu." + i, x + 4f, ry, w - 8f, 17f, () -> {
+				if (action == 4) {
+					if (!shotDeleteArmed) {
+						shotDeleteArmed = true;
+						return;
+					}
+					if (!file.delete()) {
+						say("Could not delete this file");
+					}
+					this.shots = PaneShots.list();
+					shotCards.keySet().retainAll(shots);
+				}
+				shotMenu = null;
+				if (action == 0) {
+					this.client.setScreen(new PaneViewerScreen(this, file));
+				} else if (action == 1) {
+					editShot(file);
+				} else if (action == 2) {
+					Util.getOperatingSystem().open(file);
+				} else if (action == 3) {
+					Util.getOperatingSystem().open(PaneShots.folder());
+				}
+			}, null);
+			PaneUi.rrect(c, x + 4f, ry, w - 8f, 17f, 6f, PaneUi.fade(i == 4 ? 0x66F87171 : 0x34FFFFFF, hv));
+			PaneUi.text(c, tr, items[i], x + 11f + 2f * hv, ry + 5f, i == 4 ? PaneUi.RED : PaneUi.TEXT, 0.85f, false, false);
+		}
 		PaneUi.alpha = 1f;
 	}
 
