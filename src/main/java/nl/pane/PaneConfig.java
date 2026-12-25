@@ -17,6 +17,11 @@ public class PaneConfig {
 	public boolean packProof = true;
 	public boolean themeButtons = true;
 	public boolean themeInputs = true;
+	public boolean themeSliders = true;
+	public boolean themeScrollbars = true;
+	/** The dimmed boxes behind lists, menus and tooltips. */
+	public boolean themeBoxes = true;
+	public boolean sliderSounds = true;
 	public int configVersion = 0;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
@@ -120,6 +125,12 @@ public class PaneConfig {
 		}
 		if (instance.configVersion < 3) {
 			instance.configVersion = 3;
+			save();
+		}
+		if (instance.configVersion < 4) {
+			// sliders used to be part of "Buttons": keep them the way they looked
+			instance.themeSliders = instance.themeButtons;
+			instance.configVersion = 4;
 			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);

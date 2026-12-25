@@ -519,8 +519,14 @@ public class PaneTitleScreen extends Screen {
 			dragMoved = true;
 		}
 		switch (drag) {
-			case SCRUB -> scrub = PaneAnim.clamp01((x - barX) / barW);
-			case VOLUME -> setVolume((x - volX) / volW);
+			case SCRUB -> {
+				scrub = PaneAnim.clamp01((x - barX) / barW);
+				PaneSound.slide(scrub);
+			}
+			case VOLUME -> {
+				setVolume((x - volX) / volW);
+				PaneSound.slide((x - volX) / volW);
+			}
 			case SEGMENT -> {
 				segDrag = PaneAnim.clamp01((x - segX - segW / 2f) / segW);
 				if (dragMoved) {
@@ -533,7 +539,10 @@ public class PaneTitleScreen extends Screen {
 					tab = nearestTab(navDrag);
 				}
 			}
-			case SETTING -> setting.accept(PaneAnim.clamp01((x - settingX) / settingW));
+			case SETTING -> {
+				setting.accept(PaneAnim.clamp01((x - settingX) / settingW));
+				PaneSound.slide((x - settingX) / settingW);
+			}
 			case BAR -> barDrag.drag((float) click.y() / k, barGrab);
 			case PREVIEW -> {
 				previewYaw += (float) deltaX / k * 0.03f;
@@ -607,6 +616,9 @@ public class PaneTitleScreen extends Screen {
 			setColumns(PaneConfig.get().shotColumns - (int) Math.signum(vertical));
 			return true;
 		}
+		if (tab == TAB_MODS && modsTab.wheel((float) x / k, vertical)) {
+			return true;
+		}
 		if (tab == TAB_SHOTS || tab == TAB_WARDROBE || tab == TAB_NEWS || tab == TAB_MODS) {
 			listScroll.wheel(vertical);
 			return true;
@@ -622,6 +634,9 @@ public class PaneTitleScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyInput input) {
 		if (skins.keyPressed(input)) {
+			return true;
+		}
+		if (tab == TAB_MODS && modsTab.keyPressed(input)) {
 			return true;
 		}
 		if (input.isEscape() && notesOpen) {
@@ -1014,21 +1029,14 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.iconScale = 1f;
 	}
 
-	/** The bar of the in-game version: just the two things you can change without leaving, and Done. */
+	/** The bar of the in-game version: the name of the page you opened from the pause menu, and Done. */
 	private void gameBar(DrawContext c, TextRenderer tr) {
 		float w = Math.min(vw - 20f, 520f);
 		float x = (vw - w) / 2f;
 		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
 		PaneUi.glass(c, x, 8f, w, 30f, 10f);
 		PaneLogo.drawP(c, x + 9f, 16f, 11.9f);
-		choice(c, tr, "pane.game.tab", new String[] {"Skins", "Client mods"}, tab == TAB_MODS ? 1 : 0, x + 30f, 15f,
-			66f, i -> {
-				int next = i == 1 ? TAB_MODS : TAB_WARDROBE;
-				if (tab != next) {
-					tab = next;
-					listScroll.reset();
-				}
-			});
+		PaneUi.text(c, tr, tab == TAB_MODS ? "Mods" : "Skins", x + 30f, 18.5f, PaneUi.TEXT, 1.15f, true, false);
 		popupButton(c, tr, "pane.game.done", "Done", x + w - 60f, 13f, 52f, true, this::close);
 		PaneUi.alpha = 1f;
 	}
@@ -1401,7 +1409,20 @@ public class PaneTitleScreen extends Screen {
 			settingX = bx;
 			settingW = bw;
 			set.accept(PaneAnim.clamp01((mx - bx) / bw));
+			ownSound = PaneConfig.get().sliderSounds;
+			PaneSound.slide((mx - bx) / bw);
 		});
+		return y + 20f;
+	}
+
+	/** A row with a value that changes (or starts something) when clicked. */
+	float settingButton(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
+			float w, Runnable run) {
+		float hv = area(id, x + 5f, y + 1f, w - 14f, 18f, run, null);
+		PaneUi.rrect(c, x + 5f, y + 1f, w - 14f, 18f, 6f, PaneUi.fade(0x30FFFFFF, 0.45f + 0.55f * hv));
+		PaneUi.text(c, tr, label, x + 10f, y + 6f, PaneUi.TEXT, 0.85f, false, false);
+		PaneUi.text(c, tr, value, x + w - 14f - PaneUi.width(tr, value, 0.75f, false), y + 6.5f, PaneUi.TEXT_DIM,
+			0.75f, false, false);
 		return y + 20f;
 	}
 
@@ -1650,7 +1671,7 @@ public class PaneTitleScreen extends Screen {
 	private void editShot(File file) {
 		try {
 			this.client.setScreen(new PaneEditorScreen(new PaneViewerScreen(this, file), file,
-				PaneImages.copy(PaneImages.read(file))));
+				PaneImages.copy(PaneImages.read(file))).from(shotRect(file)).home(this));
 		} catch (Exception e) {
 			say("This picture could not be opened");
 		}
@@ -2084,17 +2105,8 @@ public class PaneTitleScreen extends Screen {
 		// 3D layers and auto rotate switches
 		settingSwitch(c, tr, "pane.ward.layers", "3D layers", x + 1f, y + h - 42f, w + 3f, cfg.skinLayers,
 			() -> cfg.skinLayers = !cfg.skinLayers);
-		float sy = y + h - 22f;
-		float hv = area("pane.ward.spin", x + 6f, sy, w - 12f, 16f, () -> {
-			cfg.previewSpin = !cfg.previewSpin;
-			PaneConfig.save();
-		}, null);
-		float on = PaneAnim.approach("pane.ward.spin.knob", cfg.previewSpin ? 1f : 0f, 16f);
-		PaneUi.rrect(c, x + 6f, sy, w - 12f, 16f, 6f, PaneUi.fade(0x26FFFFFF, 0.3f + 0.7f * hv));
-		PaneUi.text(c, tr, "Auto rotate", x + 12f, sy + 4.2f, PaneUi.TEXT, 0.85f, false, false);
-		float tx = x + w - 34f;
-		PaneUi.rrect(c, tx, sy + 2.5f, 22f, 11f, 5.5f, PaneRender.lerp(0xFF3A4052, PaneUi.accent(), on));
-		PaneUi.disc(c, tx + 5.5f + 11f * on, sy + 8f, 4f, 0xFFFFFFFF);
+		settingSwitch(c, tr, "pane.ward.spin", "Auto rotate", x + 1f, y + h - 22f, w + 3f, cfg.previewSpin,
+			() -> cfg.previewSpin = !cfg.previewSpin);
 	}
 
 	private void newsPanel(DrawContext c, TextRenderer tr) {
@@ -2345,6 +2357,8 @@ public class PaneTitleScreen extends Screen {
 		slider(c, "pane.music.bar", barX, ry + 3.5f, barW, frac, drag == Drag.SCRUB, () -> {
 			drag = Drag.SCRUB;
 			scrub = PaneAnim.clamp01((mx - barX) / barW);
+			ownSound = PaneConfig.get().sliderSounds;
+			PaneSound.slide(scrub);
 		});
 
 		// volume: speaker mutes, the bar sets the level
@@ -2366,6 +2380,8 @@ public class PaneTitleScreen extends Screen {
 		slider(c, "pane.music.vol", volX, vy, volW, level, drag == Drag.VOLUME, () -> {
 			drag = Drag.VOLUME;
 			setVolume((mx - volX) / volW);
+			ownSound = PaneConfig.get().sliderSounds;
+			PaneSound.slide((mx - volX) / volW);
 		});
 		String pct = Math.round(level * 100f) + "%";
 		PaneUi.text(c, tr, pct, x + w - 8f - PaneUi.width(tr, pct, ts, false), vy - 3.4f, PaneUi.TEXT_DIM, ts, false, false);

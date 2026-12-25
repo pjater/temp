@@ -45,6 +45,12 @@ public class PaneSettingsScreen extends Screen {
 	private boolean draggingVolume;
 	private float volX;
 	private float volW = 1f;
+	/** The switches scroll when a category has more than fit. */
+	private final PaneScroll scroll = new PaneScroll();
+	private boolean draggingBar;
+	private float barGrab;
+	private float listTop;
+	private float listView = 1f;
 	private float k = 1f;
 	private float mx;
 	private float my;
@@ -56,15 +62,22 @@ public class PaneSettingsScreen extends Screen {
 
 	private List<Option> options() {
 		PaneConfig c = PaneConfig.get();
+		Option menu = new Option("Custom main menu", "The village title screen", () -> c.customTitle,
+			v -> c.customTitle = v);
+		Option font = new Option("Custom font", "Poppins instead of pixels", () -> c.customFont, v -> c.customFont = v);
+		Option proof = new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof,
+			v -> c.packProof = v);
 		return switch (category) {
 			case 0 -> List.of(
 				new Option("Pane", "The whole theme", () -> c.enabled, v -> c.enabled = v),
-				new Option("Custom main menu", "The village title screen", () -> c.customTitle, v -> c.customTitle = v),
-				new Option("Custom font", "Poppins instead of pixels", () -> c.customFont, v -> c.customFont = v),
-				new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof, v -> c.packProof = v),
+				menu, font, proof,
 				new Option("Pane skin on top", "Wins over vanilla and Essential", () -> c.paneSkin, v -> c.paneSkin = v));
 			case 1 -> List.of(
+				menu, font, proof,
 				new Option("Buttons", "Rounded glass buttons", () -> c.themeButtons, v -> c.themeButtons = v),
+				new Option("Sliders", "Rounded sliders", () -> c.themeSliders, v -> c.themeSliders = v),
+				new Option("Scrollbars", "Slim rounded scrollbars", () -> c.themeScrollbars, v -> c.themeScrollbars = v),
+				new Option("Dimmed boxes", "Panels behind lists and menus", () -> c.themeBoxes, v -> c.themeBoxes = v),
 				new Option("Fields & checkboxes", "Text fields and tick boxes", () -> c.themeInputs, v -> c.themeInputs = v),
 				new Option("Background", "The village behind menus", () -> c.overlay, v -> c.overlay = v),
 				new Option("In-game GUI", "Inventories and containers", () -> c.themedGuis, v -> c.themedGuis = v));
@@ -73,6 +86,7 @@ public class PaneSettingsScreen extends Screen {
 				new Option("Glow animation", "Moving light on edges", () -> c.glowAnimation, v -> c.glowAnimation = v),
 				new Option("Particles", "Snow and floating dots", () -> c.particles, v -> c.particles = v));
 			default -> List.of(
+				new Option("Slider sounds", "A soft tick while sliding", () -> c.sliderSounds, v -> c.sliderSounds = v),
 				new Option("Menu music only", "Ignore media playing on your PC", () -> c.menuMusicOnly,
 					v -> c.menuMusicOnly = v));
 		};
@@ -86,6 +100,7 @@ public class PaneSettingsScreen extends Screen {
 	private void pickCategory(int i) {
 		if (category != i) {
 			categoryAt = System.currentTimeMillis();
+			scroll.reset();
 		}
 		category = i;
 		selected = -1;
@@ -164,10 +179,17 @@ public class PaneSettingsScreen extends Screen {
 		float lw = w - rail - 24f - (showPreview ? preview + 10f : 0f);
 		PaneUi.text(c, tr, CATEGORIES[category], lx, y + 18f, PaneUi.TEXT, 1.15f, true, false);
 		List<Option> list = options();
-		float ry = y + 42f;
+		listTop = y + 40f;
+		listView = h - 74f;
+		float content = list.size() * ROW + (category == 3 ? ROW : 0f);
+		scroll.update(content, listView, dt);
+		float ry = y + 42f - scroll.pos;
+		boolean inList = my >= listTop && my < listTop + listView;
+		c.enableScissor((int) Math.floor(lx - 5f), (int) Math.floor(listTop), (int) Math.ceil(lx + lw + 5f),
+			(int) Math.ceil(listTop + listView));
 		for (int i = 0; i < list.size(); i++) {
 			Option o = list.get(i);
-			float hv = hover("set.row." + category + "." + i, lx, ry, lw, ROW - 4f);
+			float hv = hover("set.row." + category + "." + i, lx, ry, lw, inList ? ROW - 4f : 0f);
 			float lit = Math.max(hv, i == selected ? 1f : 0f);
 			// rows slide in one after another, and lift towards you under the mouse
 			float in = PaneAnim.enabled()
@@ -185,11 +207,21 @@ public class PaneSettingsScreen extends Screen {
 			toggle(c, "set.sw." + category + "." + i, lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean(), accent);
 			c.getMatrices().popMatrix();
 			PaneUi.alpha = open;
-			hits.add(new Hit(lx, ry, lw, ROW - 4f, () -> flip(o)));
+			clippedHit(lx, ry, lw, ROW - 4f, () -> flip(o));
 			ry += ROW;
 		}
 		if (category == 3) {
 			volume(c, tr, lx, ry, lw, accent);
+		}
+		c.disableScissor();
+		float barX = lx + lw + 4f;
+		scroll.bar(c, barX, listTop + 2f, listView - 4f, draggingBar);
+		if (scroll.max > 0f) {
+			hits.add(new Hit(barX - 4f, listTop, 11f, listView, () -> {
+				draggingBar = true;
+				barGrab = scroll.grab(my);
+				scroll.drag(my, barGrab);
+			}));
 		}
 
 		if (showPreview) {
@@ -241,10 +273,44 @@ public class PaneSettingsScreen extends Screen {
 		PaneUi.rrect(c, volX, y + 20f, volW, 3f, 1.5f, 0x2EFFFFFF);
 		PaneUi.rrect(c, volX, y + 20f, Math.max(3f, volW * level), 3f, 1.5f, accent);
 		PaneUi.disc(c, volX + volW * level, y + 21.5f, 3.5f, 0xFFFFFFFF);
-		hits.add(new Hit(x, y + 15f, w, 13f, () -> {
+		clippedHit(x, y + 15f, w, 13f, () -> {
 			draggingVolume = true;
-			PaneMusic.setVolume(PaneAnim.clamp01((mx - volX) / volW));
-		}));
+			slideVolume(mx);
+		});
+	}
+
+	private void slideVolume(float at) {
+		float level = PaneAnim.clamp01((at - volX) / volW);
+		PaneMusic.setVolume(level);
+		PaneSound.slide(level);
+	}
+
+	/** Only the part inside the list can be clicked. */
+	private void clippedHit(float x, float y, float w, float h, Runnable action) {
+		float top = Math.max(y, listTop);
+		float bottom = Math.min(y + h, listTop + listView);
+		if (bottom > top) {
+			hits.add(new Hit(x, top, w, bottom - top, action));
+		}
+	}
+
+	/** Keeps the row picked with the keyboard in sight. */
+	private void reveal() {
+		if (selected < 0) {
+			return;
+		}
+		float top = selected * ROW;
+		if (top < scroll.target) {
+			scroll.target = top;
+		} else if (top + ROW > scroll.target + listView) {
+			scroll.target = top + ROW - listView;
+		}
+	}
+
+	@Override
+	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+		scroll.wheel(vertical);
+		return true;
 	}
 
 	/** A miniature main menu that follows the switches, so you see what you change. */
@@ -312,7 +378,11 @@ public class PaneSettingsScreen extends Screen {
 	@Override
 	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
 		if (draggingVolume) {
-			PaneMusic.setVolume(PaneAnim.clamp01(((float) click.x() / k - volX) / volW));
+			slideVolume((float) click.x() / k);
+			return true;
+		}
+		if (draggingBar) {
+			scroll.drag((float) click.y() / k, barGrab);
 			return true;
 		}
 		return super.mouseDragged(click, deltaX, deltaY);
@@ -320,6 +390,7 @@ public class PaneSettingsScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(Click click) {
+		draggingBar = false;
 		if (draggingVolume) {
 			draggingVolume = false;
 			PaneConfig.save();
@@ -332,8 +403,14 @@ public class PaneSettingsScreen extends Screen {
 	public boolean keyPressed(KeyInput input) {
 		List<Option> list = options();
 		switch (input.key()) {
-			case GLFW.GLFW_KEY_DOWN -> selected = (selected + 1) % list.size();
-			case GLFW.GLFW_KEY_UP -> selected = selected <= 0 ? list.size() - 1 : selected - 1;
+			case GLFW.GLFW_KEY_DOWN -> {
+				selected = (selected + 1) % list.size();
+				reveal();
+			}
+			case GLFW.GLFW_KEY_UP -> {
+				selected = selected <= 0 ? list.size() - 1 : selected - 1;
+				reveal();
+			}
 			case GLFW.GLFW_KEY_TAB -> pickCategory((category + 1) % CATEGORIES.length);
 			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_SPACE -> {
 				if (selected >= 0 && selected < list.size()) {

@@ -1,10 +1,14 @@
-Pane 1.4.0
+Pane 1.5.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.5.0: sliders make a sound, sliders / scrollbars / dimmed boxes can be switched off, transition into the
+screenshot editor, every client mod has its own card and settings, the pause menu says "Mods" and no longer
+switches between Skins and Mods, the two switches under the skin preview line up.
 
 1.4.0: settings per HUD mod (size, background, colour; direction and biome for coordinates), effects and arrow/totem
 counters, your own keys for the quick menu and zoom, HUD draw time in the editor, a warning when a feature does not

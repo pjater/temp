@@ -314,7 +314,8 @@ public final class PaneRender {
 		}
 		glassUnits();
 		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
-		if (screen instanceof GameMenuScreen) {
+		boolean boxes = PaneConfig.get().themeBoxes;
+		if (screen instanceof GameMenuScreen && boxes) {
 			int left = screen.width;
 			int top = screen.height;
 			int right = 0;
@@ -341,7 +342,7 @@ public final class PaneRender {
 			}
 		} else if (screen instanceof MultiplayerScreen || screen instanceof SelectWorldScreen) {
 			PaneLists.layout(c, screen);
-		} else if (screen instanceof OptionsScreen || screen instanceof GameOptionsScreen) {
+		} else if (boxes && (screen instanceof OptionsScreen || screen instanceof GameOptionsScreen)) {
 			int y = 4;
 			int h = 22;
 			PaneUi.glass(c, 6, y, screen.width - 12, h, 10f);
@@ -543,6 +544,9 @@ public final class PaneRender {
 		}
 
 		// tooltips: kleur volgt het accent
+		if (path.startsWith("tooltip/") && !cfg.themeBoxes) {
+			return false;
+		}
 		if (path.equals("tooltip/background")) {
 			drawTooltip(c, x, y, w, h);
 			return true;
@@ -563,6 +567,9 @@ public final class PaneRender {
 		if (path.equals("widget/scroller") || path.equals("widget/scroller_background")
 			|| path.equals("world_list/join") || path.equals("world_list/join_highlighted")
 			|| path.equals("server_list/join") || path.equals("server_list/join_highlighted")) {
+			if (path.startsWith("widget/scroller") && !cfg.themeScrollbars) {
+				return false;
+			}
 			return drawMisc(c, path, x, y, w, h);
 		}
 		boolean field = path.equals("widget/text_field") || path.equals("widget/text_field_highlighted");
@@ -819,7 +826,7 @@ public final class PaneRender {
 			return drawCreativeTab(c, path, x, y, w, h);
 		}
 		if (path.equals("container/creative_inventory/scroller") || path.equals("container/creative_inventory/scroller_disabled")) {
-			return drawCreativeScroller(c, path.endsWith("_disabled"), x, y, w, h);
+			return PaneConfig.get().themeScrollbars && drawCreativeScroller(c, path.endsWith("_disabled"), x, y, w, h);
 		}
 		if (path.equals("container/anvil/text_field") || path.equals("container/anvil/text_field_disabled")) {
 			int accent = 0xFF000000 | PaneConfig.get().accentColor();
@@ -1443,6 +1450,10 @@ public final class PaneRender {
 			}
 			drawRecipeBook(c, x, y, w, h);
 			return true;
+		}
+		if (!cfg.themeBoxes && (p.endsWith("menu_list_background.png") || p.endsWith("_separator.png")
+			|| p.equals("textures/gui/tab_header_background.png"))) {
+			return false;
 		}
 		if (p.equals("textures/gui/menu_list_background.png") || p.equals("textures/gui/inworld_menu_list_background.png")) {
 			return drawListBackground(c, p.substring("textures/gui/".length()), x, y, w, h);

@@ -68,6 +68,23 @@ final class PaneViewerScreen extends PanePanelScreen {
 		this.current = start;
 	}
 
+	/** Where a picture of this shape sits when it is not zoomed, in GUI pixels; null before the first frame. */
+	float[] pictureRect(float shape) {
+		if (viewW <= 1f) {
+			return null;
+		}
+		float w = Math.min(viewW, viewH * shape);
+		float h = w / shape;
+		return new float[] {(viewX + (viewW - w) / 2f) * k, (viewY + (viewH - h) / 2f) * k, w * k, h * k};
+	}
+
+	/** Coming back from the editor: the opening animation must not play again. */
+	void arrived() {
+		if (openedAt == 0L) {
+			openedAt = 1L;
+		}
+	}
+
 	@Override
 	protected void init() {
 		if (openedAt == 0L) {
@@ -422,7 +439,7 @@ final class PaneViewerScreen extends PanePanelScreen {
 
 	private void edit() {
 		if (picture != null) {
-			this.client.setScreen(new PaneEditorScreen(this, current, PaneImages.copy(picture)));
+			this.client.setScreen(new PaneEditorScreen(this, current, PaneImages.copy(picture)).from(drawn));
 		}
 	}
 

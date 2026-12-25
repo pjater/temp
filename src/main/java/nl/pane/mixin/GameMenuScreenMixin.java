@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Skins and client mods from the pause menu, so you never have to leave the world or server for them. */
+/** Skins and mods from the pause menu, so you never have to leave the world or server for them. */
 @Mixin(GameMenuScreen.class)
 public abstract class GameMenuScreenMixin extends Screen {
 	private GameMenuScreenMixin() {
@@ -42,7 +42,7 @@ public abstract class GameMenuScreenMixin extends Screen {
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Skins"),
 				b -> MinecraftClient.getInstance().setScreen(new PaneTitleScreen(this, PaneTitleScreen.TAB_WARDROBE)))
 			.dimensions(x, y, 100, 20).build());
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Client mods"),
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Mods"),
 				b -> MinecraftClient.getInstance().setScreen(new PaneTitleScreen(this, PaneTitleScreen.TAB_MODS)))
 			.dimensions(x + 104, y, 100, 20).build());
 	}

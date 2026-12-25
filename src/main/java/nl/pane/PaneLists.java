@@ -51,10 +51,14 @@ final class PaneLists {
 			}
 		}
 
-		PaneUi.glass(c, 6, 4, w - 12, 22, 10f);
+		// the layout stays when the boxes are switched off, only the boxes themselves go
+		boolean boxes = PaneConfig.get().themeBoxes;
+		if (boxes) {
+			PaneUi.glass(c, 6, 4, w - 12, 22, 10f);
+			PaneUi.glass(c, 8, top, listW, h - top - 8, 10f);
+			PaneUi.glass(c, sideX, top, side, h - top - 8, 10f);
+		}
 		PaneLogo.draw(c, 11, 7, 16);
-		PaneUi.glass(c, 8, top, listW, h - top - 8, 10f);
-		PaneUi.glass(c, sideX, top, side, h - top - 8, 10f);
 
 		int listTop = top + 5;
 		if (search != null) {

@@ -4,9 +4,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.util.Util;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** The Mods tab of the main menu: our own client mods, and everything that is installed. */
 final class PaneModsTab {
@@ -15,6 +18,12 @@ final class PaneModsTab {
 	private boolean showLibraries;
 	private String selectedMod;
 	private long detailAt;
+	private String selectedClient = "layers";
+	private final PaneScroll clientScroll = new PaneScroll();
+	private float listRight;
+	private float settingsHeight;
+	/** 0 = not waiting, 1 = next key is the quick menu key, 2 = next key is the zoom key. */
+	private int binding;
 
 	PaneModsTab(PaneTitleScreen screen) {
 		this.s = screen;
@@ -28,6 +37,7 @@ final class PaneModsTab {
 					installedMods = i == 1;
 					s.changeContent(i == 1 ? 1 : -1);
 					s.listScroll.reset();
+					binding = 0;
 				}
 			});
 		if (!installedMods) {
@@ -38,32 +48,58 @@ final class PaneModsTab {
 		PaneUi.alpha = 1f;
 	}
 
-	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
+	/** One of our own mods: a card on the left, its own settings on the right. */
+	private record Client(String id, String name, BooleanSupplier on, Runnable flip, PaneHud.Mod hud) {
+	}
+
+	private static List<Client> clients() {
 		PaneConfig cfg = PaneConfig.get();
+		List<Client> list = new ArrayList<>();
+		list.add(new Client("layers", "3D Skin Layers", () -> cfg.skinLayers, () -> cfg.skinLayers = !cfg.skinLayers,
+			null));
+		for (PaneHud.Mod m : PaneHud.Mod.values()) {
+			list.add(new Client("hud." + m.name(), m.label, () -> PaneHud.state(m).on,
+				() -> PaneHud.state(m).on = !PaneHud.state(m).on, m));
+		}
+		list.add(new Client("zoom", "Zoom", () -> cfg.zoom, () -> cfg.zoom = !cfg.zoom, null));
+		list.add(new Client("fullbright", "Fullbright", () -> cfg.fullbright, () -> cfg.fullbright = !cfg.fullbright,
+			null));
+		list.add(new Client("sprint", "Toggle Sprint", () -> cfg.toggleSprint,
+			() -> cfg.toggleSprint = !cfg.toggleSprint, null));
+		// not a mod of its own, so there is nothing to switch
+		list.add(new Client("quick", "Quick menu", null, null, null));
+		return list;
+	}
+
+	private void select(String id) {
+		if (!id.equals(selectedClient)) {
+			selectedClient = id;
+			binding = 0;
+			s.listScroll.reset();
+		}
+	}
+
+	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
 		float top = r[1] + 54f;
+		float view = r[1] + r[3] - 6f - top;
 		float listW = Math.max(160f, r[2] * 0.42f);
 		float x = r[0] + 10f;
-		s.beginContent(c, r[0] + 1f, r[1] + 50f, listW - 2f, r[3] - 51f);
-		float hv = s.area("pane.client.layers", x, top, listW - 16f, 38f, () -> { }, null);
-		PaneUi.rrect(c, x, top, listW - 16f, 38f, 9f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.35f * hv));
-		PaneUi.rrectBorder(c, x, top, listW - 16f, 38f, 9f, 1f, PaneUi.fade(PaneUi.accent(), 0.8f));
-		PaneUi.text(c, tr, s.fit(tr, "3D Skin Layers", listW - 56f, 1f), x + 9f, top + 9f, PaneUi.TEXT, 1f, true, false);
-		PaneUi.text(c, tr, cfg.skinLayers ? "On" : "Off", x + 9f, top + 23f, PaneUi.TEXT_DIM, 0.8f, false, false);
-		float tx = x + listW - 46f;
-		s.area("pane.client.layers.on", tx - 4f, top + 8f, 30f, 22f, () -> {
-			cfg.skinLayers = !cfg.skinLayers;
-			PaneConfig.save();
-		}, null);
-		s.toggle(c, "pane.client.layers.knob", tx, top + 13.5f, cfg.skinLayers);
+		listRight = r[0] + listW;
+		List<Client> list = clients();
+		Client picked = list.stream().filter(m -> m.id().equals(selectedClient)).findFirst().orElse(list.get(0));
 
-		float qy = top + 44f;
-		float qh = s.area("pane.client.quick", x, qy, listW - 16f, 38f,
-			() -> MinecraftClient.getInstance().setScreen(new PaneQuickScreen(s)), null);
-		PaneUi.rrect(c, x, qy, listW - 16f, 38f, 9f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.35f * qh));
-		PaneUi.text(c, tr, s.fit(tr, "HUD & gameplay", listW - 34f, 1f), x + 9f, qy + 9f, PaneUi.TEXT, 1f, true, false);
-		PaneUi.text(c, tr, s.fit(tr, "In game: quick menu key", listW - 34f, 0.8f), x + 9f, qy + 23f, PaneUi.TEXT_DIM, 0.8f,
-			false, false);
-
+		s.beginContent(c, r[0] + 1f, top, listW - 2f, view);
+		clientScroll.update(list.size() * 38f, view, s.dt);
+		s.beginList(c, r[0] + 6f, top, listW - 12f, view);
+		for (int i = 0; i < list.size(); i++) {
+			float y = top + i * 38f + 1f - clientScroll.pos;
+			if (y + 34f < top || y > top + view) {
+				continue;
+			}
+			clientCard(c, tr, list.get(i), x, y, listW - 20f, list.get(i) == picked);
+		}
+		s.endList(c);
+		s.scrollBar(c, clientScroll, r[0] + listW - 8f, top, view);
 		s.endContent(c);
 
 		// settings of the selected mod; its own clip, so the rounded top stays whole
@@ -71,26 +107,134 @@ final class PaneModsTab {
 		float sw = r[2] - listW - 10f;
 		s.beginContent(c, sx, r[1] + 8f, sw, r[3] - 16f);
 		PaneUi.rrect(c, sx, r[1] + 8f, sw, r[3] - 16f, 10f, PaneUi.FIELD);
-		PaneUi.text(c, tr, "Settings", sx + 10f, r[1] + 17f, PaneUi.TEXT, 1f, true, false);
-		float view = r[3] - 48f;
+		PaneUi.text(c, tr, s.fit(tr, picked.name(), sw - 20f, 1f), sx + 10f, r[1] + 17f, PaneUi.TEXT, 1f, true, false);
+		float sview = r[3] - 48f;
 		float y0 = r[1] + 34f;
-		s.listScroll.update(6 * 20f, view, s.dt);
-		s.beginList(c, sx + 2f, y0, sw - 4f, view);
-		float y = y0 - s.listScroll.pos;
-		y = s.settingSlider(c, tr, "pane.layers.depth", "Thickness", Math.round(cfg.layersDepth * 100) + "%", sx, y, sw,
-			cfg.layersDepth - 1f, v -> cfg.layersDepth = 1f + Math.round(v * 10f) / 10f);
-		y = s.settingSlider(c, tr, "pane.layers.range", "Distance", cfg.layersDistance + " blocks", sx, y, sw,
-			(cfg.layersDistance - 8) / 56f, v -> cfg.layersDistance = 8 + Math.round(v * 56f));
-		y = s.settingSwitch(c, tr, "pane.layers.hat", "Hat", sx, y, sw, cfg.layersHat, () -> cfg.layersHat = !cfg.layersHat);
-		y = s.settingSwitch(c, tr, "pane.layers.jacket", "Jacket", sx, y, sw, cfg.layersJacket,
-			() -> cfg.layersJacket = !cfg.layersJacket);
-		y = s.settingSwitch(c, tr, "pane.layers.sleeves", "Sleeves", sx, y, sw, cfg.layersSleeves,
-			() -> cfg.layersSleeves = !cfg.layersSleeves);
-		s.settingSwitch(c, tr, "pane.layers.pants", "Pants", sx, y, sw, cfg.layersPants,
-			() -> cfg.layersPants = !cfg.layersPants);
+		s.listScroll.update(settingsHeight, sview, s.dt);
+		s.beginList(c, sx + 2f, y0, sw - 4f, sview);
+		float start = y0 - s.listScroll.pos;
+		settingsHeight = settings(c, tr, picked, sx, start, sw) - start;
 		s.endList(c);
-		s.scrollBar(c, s.listScroll, sx + sw - 5f, y0, view);
+		s.scrollBar(c, s.listScroll, sx + sw - 5f, y0, sview);
 		s.endContent(c);
+	}
+
+	private void clientCard(DrawContext c, TextRenderer tr, Client mod, float x, float y, float w, boolean picked) {
+		float hv = s.area("pane.client." + mod.id(), x, y, w, 34f, () -> select(mod.id()), null);
+		PaneUi.rrect(c, x, y, w, 34f, 9f, PaneUi.fade(0x40FFFFFF, (picked ? 0.75f : 0.4f) + 0.25f * hv));
+		if (picked) {
+			PaneUi.rrectBorder(c, x, y, w, 34f, 9f, 1f, PaneUi.fade(PaneUi.accent(), 0.8f));
+		}
+		PaneUi.text(c, tr, s.fit(tr, mod.name(), w - 40f, 0.95f), x + 9f, y + 7f, PaneUi.TEXT, 0.95f, true, false);
+		String state = mod.on() == null ? "Keys" : mod.on().getAsBoolean() ? "On" : "Off";
+		PaneUi.text(c, tr, state, x + 9f, y + 21f, PaneUi.TEXT_DIM, 0.75f, false, false);
+		if (mod.on() != null) {
+			float tx = x + w - 30f;
+			s.area("pane.client." + mod.id() + ".on", tx - 4f, y + 6f, 30f, 22f, () -> {
+				mod.flip().run();
+				PaneConfig.save();
+			}, null);
+			s.toggle(c, "pane.client." + mod.id() + ".knob", tx, y + 11.5f, mod.on().getAsBoolean());
+		}
+	}
+
+	/** The rows of the picked mod; returns where they end. */
+	private float settings(DrawContext c, TextRenderer tr, Client mod, float sx, float y, float sw) {
+		PaneConfig cfg = PaneConfig.get();
+		if (mod.hud() != null) {
+			return hudSettings(c, tr, mod.hud(), sx, y, sw);
+		}
+		switch (mod.id()) {
+			case "layers" -> {
+				y = s.settingSlider(c, tr, "pane.layers.depth", "Thickness", Math.round(cfg.layersDepth * 100) + "%", sx,
+					y, sw, cfg.layersDepth - 1f, v -> cfg.layersDepth = 1f + Math.round(v * 10f) / 10f);
+				y = s.settingSlider(c, tr, "pane.layers.range", "Distance", cfg.layersDistance + " blocks", sx, y, sw,
+					(cfg.layersDistance - 8) / 56f, v -> cfg.layersDistance = 8 + Math.round(v * 56f));
+				y = s.settingSwitch(c, tr, "pane.layers.hat", "Hat", sx, y, sw, cfg.layersHat,
+					() -> cfg.layersHat = !cfg.layersHat);
+				y = s.settingSwitch(c, tr, "pane.layers.jacket", "Jacket", sx, y, sw, cfg.layersJacket,
+					() -> cfg.layersJacket = !cfg.layersJacket);
+				y = s.settingSwitch(c, tr, "pane.layers.sleeves", "Sleeves", sx, y, sw, cfg.layersSleeves,
+					() -> cfg.layersSleeves = !cfg.layersSleeves);
+				return s.settingSwitch(c, tr, "pane.layers.pants", "Pants", sx, y, sw, cfg.layersPants,
+					() -> cfg.layersPants = !cfg.layersPants);
+			}
+			case "zoom" -> {
+				y = note(c, tr, "Hold the key in game, scroll to zoom further.", sx, y, sw);
+				return s.settingButton(c, tr, "pane.zoom.key", "Zoom key",
+					binding == 2 ? "Press a key..." : PaneQuickScreen.keyName(cfg.zoomKey), sx, y, sw, () -> binding = 2);
+			}
+			case "fullbright" -> {
+				return note(c, tr, "Lights up caves and nights. Your own brightness comes back when it goes off.", sx, y, sw);
+			}
+			case "sprint" -> {
+				return note(c, tr, "You keep sprinting without holding the sprint key.", sx, y, sw);
+			}
+			default -> {
+				y = note(c, tr, "Switch your mods on and off without leaving the game.", sx, y, sw);
+				y = s.settingButton(c, tr, "pane.quick.key", "Menu key",
+					binding == 1 ? "Press a key..." : PaneQuickScreen.keyName(cfg.quickKey), sx, y, sw, () -> binding = 1);
+				return s.settingButton(c, tr, "pane.quick.open", "Quick menu", "Open", sx, y, sw,
+					() -> MinecraftClient.getInstance().setScreen(new PaneQuickScreen(s)));
+			}
+		}
+	}
+
+	private float hudSettings(DrawContext c, TextRenderer tr, PaneHud.Mod mod, float sx, float y, float sw) {
+		PaneConfig.Hud hud = PaneHud.state(mod);
+		String id = "pane.hud." + mod.name();
+		float scale = PaneHud.scale(mod);
+		y = s.settingSlider(c, tr, id + ".size", "Size", Math.round(scale * 100f) + "%", sx, y, sw, (scale - 0.5f) / 1.5f,
+			v -> hud.scale = 0.5f + Math.round(v * 15f) / 10f);
+		y = s.settingSwitch(c, tr, id + ".bg", "Background", sx, y, sw, hud.background,
+			() -> hud.background = !hud.background);
+		int color = Math.floorMod(hud.color, PaneHud.COLOR_NAMES.length);
+		y = s.settingButton(c, tr, id + ".color", "Text colour", PaneHud.COLOR_NAMES[color], sx, y, sw, () -> {
+			hud.color = (color + 1) % PaneHud.COLOR_NAMES.length;
+			PaneConfig.save();
+		});
+		if (mod == PaneHud.Mod.COORDS) {
+			y = s.settingSwitch(c, tr, id + ".facing", "Direction", sx, y, sw, hud.facing, () -> hud.facing = !hud.facing);
+			y = s.settingSwitch(c, tr, id + ".biome", "Biome", sx, y, sw, hud.biome, () -> hud.biome = !hud.biome);
+		}
+		return s.settingButton(c, tr, id + ".move", "Position", "Edit HUD", sx, y, sw,
+			() -> MinecraftClient.getInstance().setScreen(new PaneHudEditor(s)));
+	}
+
+	/** A few lines of explanation, wrapped to the card. */
+	private float note(DrawContext c, TextRenderer tr, String text, float sx, float y, float sw) {
+		StringBuilder line = new StringBuilder();
+		for (String word : text.split(" ")) {
+			if (line.length() > 0 && PaneUi.width(tr, line + " " + word, 0.8f, false) > sw - 20f) {
+				PaneUi.text(c, tr, line.toString(), sx + 10f, y + 2f, PaneUi.TEXT_DIM, 0.8f, false, false);
+				y += 11f;
+				line.setLength(0);
+			}
+			line.append(line.length() > 0 ? " " : "").append(word);
+		}
+		PaneUi.text(c, tr, line.toString(), sx + 10f, y + 2f, PaneUi.TEXT_DIM, 0.8f, false, false);
+		return y + 17f;
+	}
+
+	/** The wheel over the list of our mods scrolls that list; elsewhere the screen decides. */
+	boolean wheel(float x, double amount) {
+		if (installedMods || x >= listRight) {
+			return false;
+		}
+		clientScroll.wheel(amount);
+		return true;
+	}
+
+	/** Takes the key press while one of the key rows is waiting for it. Escape keeps the old key. */
+	boolean keyPressed(KeyInput input) {
+		if (binding == 0 || installedMods) {
+			return false;
+		}
+		if (!input.isEscape() && input.key() > 0) {
+			PaneQuickScreen.bind(binding, input.key());
+		}
+		binding = 0;
+		return true;
 	}
 
 	private void installedPanel(DrawContext c, TextRenderer tr, float[] r) {

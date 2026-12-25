@@ -80,6 +80,19 @@ final class PaneEditorScreen extends PanePanelScreen {
 	private float[] crop;
 	private int slider = -1;
 
+	// the picture travels from where you were to its place here, and back again
+	private static final float OPEN_MS = 320f;
+	private static final float CLOSE_MS = 240f;
+	/** Where the picture was when the editor was opened, {x, y, w, h} in GUI pixels; null when unknown. */
+	private float[] from;
+	/** The main menu when the editor was opened straight from there; null when it came from the viewer. */
+	private PaneTitleScreen home;
+	/** After saving, the viewer shows the result, also when the editor was opened from the menu. */
+	private boolean toViewer;
+	private long openedAt;
+	private long closedAt;
+	private float[] leaveTo;
+
 	PaneEditorScreen(PaneViewerScreen viewer, File source, BufferedImage picture) {
 		super(viewer, "Edit screenshot");
 		this.viewer = viewer;
@@ -87,9 +100,89 @@ final class PaneEditorScreen extends PanePanelScreen {
 		this.work = picture;
 	}
 
+	PaneEditorScreen from(float[] rect) {
+		this.from = rect;
+		return this;
+	}
+
+	PaneEditorScreen home(PaneTitleScreen menu) {
+		this.home = menu;
+		return this;
+	}
+
 	@Override
 	protected void init() {
+		if (openedAt == 0L) {
+			openedAt = System.currentTimeMillis();
+		}
 		discardPreview();
+	}
+
+	/** 0 = the screen we came from, 1 = the editor. */
+	private float progress() {
+		if (!PaneAnim.enabled()) {
+			return 1f;
+		}
+		long now = System.currentTimeMillis();
+		if (closedAt > 0L) {
+			return 1f - PaneAnim.easeOut((now - closedAt) / CLOSE_MS);
+		}
+		return PaneAnim.easeOut((now - openedAt) / OPEN_MS);
+	}
+
+	private boolean moving() {
+		return closedAt > 0L || progress() < 0.999f;
+	}
+
+	/** Coming from or going back to the main menu, it stays visible behind the editor. */
+	@Override
+	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
+		float t = progress();
+		if (t >= 0.999f || home == null || toViewer) {
+			super.renderBackground(c, mouseX, mouseY, delta);
+			return;
+		}
+		PaneAnim.settled = true;
+		try {
+			home.renderBackground(c, -10000, -10000, delta);
+			home.render(c, -10000, -10000, delta);
+		} finally {
+			PaneAnim.settled = false;
+		}
+		c.createNewRootLayer();
+		c.fill(0, 0, this.width, this.height, Math.round(255f * t) << 24 | 0x0C0E13);
+	}
+
+	@Override
+	public void tick() {
+		if (closedAt > 0L && System.currentTimeMillis() - closedAt >= CLOSE_MS) {
+			finish();
+		}
+	}
+
+	@Override
+	public void close() {
+		if (closedAt > 0L) {
+			return;
+		}
+		if (!PaneAnim.enabled()) {
+			finish();
+			return;
+		}
+		leaveTo = home != null && !toViewer ? home.shotRect(source)
+			: viewer.pictureRect(work.getWidth() / (float) work.getHeight());
+		saveMenu = false;
+		closedAt = System.currentTimeMillis();
+	}
+
+	private void finish() {
+		if (home != null && !toViewer) {
+			this.client.setScreen(home);
+		} else {
+			viewer.arrived();
+			this.client.setScreen(viewer);
+		}
+		PaneAnim.skipIntro();
 	}
 
 	@Override
@@ -114,10 +207,16 @@ final class PaneEditorScreen extends PanePanelScreen {
 		float right = m + 124f;
 		float top = m + 40f;
 		float bottom = m + 20f;
-		picture(c, left, top, vw - left - right, vh - top - bottom);
+		float shown = progress();
+		boolean moving = moving();
+		if (!moving) {
+			picture(c, left, top, vw - left - right, vh - top - bottom, shown);
+		}
+		PaneUi.alpha = shown;
+		// the three panels slide in from their own edge
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(0f, (shown - 1f) * 24f);
 		PaneUi.glass(c, m, m, vw - 2f * m, 32f, 11f, 0xFF161A23, 0x24FFFFFF);
-		PaneUi.glass(c, m, top, 42f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
-		PaneUi.glass(c, vw - m - 116f, top, 116f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
 
 		// ---- top bar
 		boolean leaving = System.currentTimeMillis() < leaveUntil;
@@ -145,6 +244,11 @@ final class PaneEditorScreen extends PanePanelScreen {
 		PaneUi.line(c, ax - 3f, ay - point / 2f, ax, ay + point / 2f, 1.2f, PaneUi.TEXT);
 		PaneUi.line(c, ax, ay + point / 2f, ax + 3f, ay - point / 2f, 1.2f, PaneUi.TEXT);
 
+		c.getMatrices().popMatrix();
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate((shown - 1f) * 30f, 0f);
+		PaneUi.glass(c, m, top, 42f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
+
 		// ---- tools
 		Tool[] tools = Tool.values();
 		float step = Math.min(21f, (vh - top - m - 9f) / tools.length);
@@ -165,6 +269,11 @@ final class PaneEditorScreen extends PanePanelScreen {
 				crop = null;
 			});
 		}
+
+		c.getMatrices().popMatrix();
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate((1f - shown) * 30f, 0f);
+		PaneUi.glass(c, vw - m - 116f, top, 116f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
 
 		// ---- colours, thickness and sliders
 		float px = vw - m - 108f;
@@ -223,7 +332,13 @@ final class PaneEditorScreen extends PanePanelScreen {
 		} else {
 			hint = "Save replaces this screenshot. Use the arrow to keep the original";
 		}
+		c.getMatrices().popMatrix();
 		centered(c, hint, left + (vw - left - right) / 2f, vh - m - 11f, PaneUi.TEXT_DIM, 0.85f);
+		PaneUi.alpha = 1f;
+		if (moving) {
+			// on its way, the picture lies over the panels
+			picture(c, left, top, vw - left - right, vh - top - bottom, shown);
+		}
 
 		// last, so it lies on top of everything
 		float out = PaneAnim.approach("edit.savemenu", saveMenu ? 1f : 0f, 16f);
@@ -247,7 +362,7 @@ final class PaneEditorScreen extends PanePanelScreen {
 		}
 	}
 
-	private void picture(DrawContext c, float x, float y, float w, float h) {
+	private void picture(DrawContext c, float x, float y, float w, float h, float t) {
 		float fit = Math.min(w / work.getWidth(), h / work.getHeight());
 		iw = work.getWidth() * fit;
 		ih = work.getHeight() * fit;
@@ -263,6 +378,23 @@ final class PaneEditorScreen extends PanePanelScreen {
 		} else if (dirty != null) {
 			updatePreview(dirty);
 			dirty = null;
+		}
+		if (moving()) {
+			float[] other = closedAt > 0L ? leaveTo : from;
+			float alpha = 1f;
+			float[] small;
+			if (other != null) {
+				small = new float[] {other[0] / k, other[1] / k, other[2] / k, other[3] / k};
+			} else {
+				// nowhere to come from or go to: shrink a little and fade
+				small = new float[] {ix + iw * 0.06f, iy + ih * 0.06f, iw * 0.88f, ih * 0.88f};
+				alpha = t;
+			}
+			PaneUi.alpha = alpha;
+			preview.draw(c, small[0] + (ix - small[0]) * t, small[1] + (iy - small[1]) * t,
+				small[2] + (iw - small[2]) * t, small[3] + (ih - small[3]) * t);
+			PaneUi.alpha = 1f;
+			return;
 		}
 		preview.draw(c, ix, iy, iw, ih);
 		if (tool == Tool.CROP && crop != null) {
@@ -551,6 +683,7 @@ final class PaneEditorScreen extends PanePanelScreen {
 		}
 		if (v != adjust[slider]) {
 			adjust[slider] = v;
+			PaneSound.slide((v + 1f) / 2f);
 			changed = true;
 			refreshAll();
 		}
@@ -604,6 +737,7 @@ final class PaneEditorScreen extends PanePanelScreen {
 				}
 				changed = false;
 				if (this.client.currentScreen == this) {
+					toViewer = true;
 					viewer.show(target, copy ? "Saved as " + target.getName() : "Saved");
 					close();
 				}
@@ -626,6 +760,9 @@ final class PaneEditorScreen extends PanePanelScreen {
 	// ================================================================== input
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (moving()) {
+			return true;
+		}
 		if (press(click)) {
 			return true;
 		}
@@ -702,6 +839,9 @@ final class PaneEditorScreen extends PanePanelScreen {
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
+		if (closedAt > 0L) {
+			return true;
+		}
 		if (input.isEscape()) {
 			leave();
 			return true;

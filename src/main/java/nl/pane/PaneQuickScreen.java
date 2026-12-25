@@ -52,7 +52,7 @@ public class PaneQuickScreen extends Screen {
 		return new float[] {x + (i - tiles.size()) * 86f, y + 140f, 82f, 20f};
 	}
 
-	private static String keyName(int code) {
+	static String keyName(int code) {
 		return InputUtil.Type.KEYSYM.createFromCode(code).getLocalizedText().getString();
 	}
 
@@ -65,6 +65,24 @@ public class PaneQuickScreen extends Screen {
 			return "Press a key...";
 		}
 		return button == 1 ? "Menu: " + keyName(cfg.quickKey) : "Zoom: " + keyName(cfg.zoomKey);
+	}
+
+	/** 1 = the menu key, 2 = the zoom key. The two never share one: the other takes the old key. */
+	static void bind(int which, int key) {
+		PaneConfig cfg = PaneConfig.get();
+		int old = which == 1 ? cfg.quickKey : cfg.zoomKey;
+		if (which == 1) {
+			if (cfg.zoomKey == key) {
+				cfg.zoomKey = old;
+			}
+			cfg.quickKey = key;
+		} else {
+			if (cfg.quickKey == key) {
+				cfg.quickKey = old;
+			}
+			cfg.zoomKey = key;
+		}
+		PaneConfig.save();
 	}
 
 	@Override
@@ -133,20 +151,7 @@ public class PaneQuickScreen extends Screen {
 		if (binding != 0) {
 			// Escape keeps the old key
 			if (!input.isEscape() && input.key() > 0) {
-				int old = binding == 1 ? cfg.quickKey : cfg.zoomKey;
-				// the two never share a key: the other one takes the old one
-				if (binding == 1) {
-					if (cfg.zoomKey == input.key()) {
-						cfg.zoomKey = old;
-					}
-					cfg.quickKey = input.key();
-				} else {
-					if (cfg.quickKey == input.key()) {
-						cfg.quickKey = old;
-					}
-					cfg.zoomKey = input.key();
-				}
-				PaneConfig.save();
+				bind(binding, input.key());
 			}
 			binding = 0;
 			return true;

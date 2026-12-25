@@ -1,0 +1,8 @@
+{
+  "slider_tick": {
+    "sounds": ["pane:slider_tick"]
+  },
+  "slider_end": {
+    "sounds": ["pane:slider_end"]
+  }
+}
