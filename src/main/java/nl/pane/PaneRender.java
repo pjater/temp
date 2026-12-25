@@ -3,6 +3,7 @@ package nl.pane;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.registry.Registries;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.option.GameOptionsScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
@@ -319,9 +320,9 @@ public final class PaneRender {
 			int right = 0;
 			int bottom = 0;
 			for (Element e : screen.children()) {
-				// only the middle column: corner buttons stay outside the card
+				// only what fits inside the button column: corner and side buttons stay outside the card
 				if (e instanceof ClickableWidget w && w.visible && !(w instanceof net.minecraft.client.gui.widget.TextWidget)
-					&& Math.abs(w.getX() + w.getWidth() / 2 - screen.width / 2) < 120) {
+					&& w.getX() >= screen.width / 2 - 104 && w.getX() + w.getWidth() <= screen.width / 2 + 104) {
 					left = Math.min(left, w.getX());
 					top = Math.min(top, w.getY());
 					right = Math.max(right, w.getX() + w.getWidth());
@@ -335,6 +336,7 @@ public final class PaneRender {
 						t.setY(top - 16);
 					}
 				}
+				moveSideIcons(screen, left - 10, right + 10, top - 24, bottom + 10);
 				PaneUi.glass(c, left - 10, top - 24, right - left + 20, bottom - top + 34, 10f);
 			}
 		} else if (screen instanceof MultiplayerScreen || screen instanceof SelectWorldScreen) {
@@ -348,6 +350,35 @@ public final class PaneRender {
 				PaneUi.a(PaneUi.fade(0xFFFFFFFF, 0.55f)), 5200L, 120);
 		}
 		PaneUi.alpha = 1f;
+	}
+
+	/**
+	 * Icon buttons of other mods (Flashback's record button) that sit against the column would stick
+	 * into the card. They go just outside it, stacked from the top.
+	 */
+	private static void moveSideIcons(Screen screen, int left, int right, int top, int bottom) {
+		int nextLeft = top;
+		int nextRight = top;
+		for (Element e : screen.children()) {
+			if (!(e instanceof ClickableWidget w) || !w.visible || w.getWidth() > 24 || w.getHeight() > 24
+				// Essential's stand-ins: moving one moves Essential's own button
+				|| w.getMessage().getString().startsWith("<essential_")) {
+				continue;
+			}
+			int x = w.getX();
+			boolean inColumn = x >= screen.width / 2 - 104 && x + w.getWidth() <= screen.width / 2 + 104;
+			boolean touches = x < right && x + w.getWidth() > left && w.getY() < bottom && w.getY() + w.getHeight() > top;
+			if (inColumn || !touches) {
+				continue;
+			}
+			if (x + w.getWidth() / 2 > screen.width / 2) {
+				w.setPosition(right + 4, nextRight);
+				nextRight += w.getHeight() + 4;
+			} else {
+				w.setPosition(left - 4 - w.getWidth(), nextLeft);
+				nextLeft += w.getHeight() + 4;
+			}
+		}
 	}
 
 	/** Draws only the rounded frame; the icon/label is drawn afterwards by vanilla. */
@@ -439,6 +470,34 @@ public final class PaneRender {
 		c.getMatrices().popMatrix();
 	}
 
+	/** Width of the last effect card: 24 on the HUD, wider in the inventory. */
+	private static int effectCardWidth;
+
+	/** The box behind a status effect. Effects from a beacon get an accent edge. */
+	private static void drawEffectCard(DrawContext c, boolean ambient, int x, int y, int w, int h) {
+		effectCardWidth = w;
+		glassUnits();
+		PaneUi.glass(c, x, y, w, h, 8f, 0xE6151821,
+			ambient ? PaneUi.fade(0xFF000000 | PaneConfig.get().accentColor(), 0.7f) : 0x30FFFFFF);
+	}
+
+	/** A tile and a bar in the effect's own colour, drawn under its icon. */
+	private static void drawEffectTile(DrawContext c, Identifier effect, int x, int y, int w, int h) {
+		var type = Registries.STATUS_EFFECT.get(effect);
+		if (type == null) {
+			return;
+		}
+		int color = 0xFF000000 | type.getColor();
+		glassUnits();
+		// solid colours: vanilla may pass through here twice for one icon
+		PaneUi.rrect(c, x - 2, y - 2, w + 4, h + 4, 6f, lerp(0xFF1A1D26, color, 0.3f));
+		if (effectCardWidth > 24) {
+			PaneUi.rrect(c, x - 5.5f, y + 2, 2f, h - 4, 1f, color);
+		} else {
+			PaneUi.rrect(c, x + 3, y + h + 0.5f, w - 6, 1.5f, 0.7f, color);
+		}
+	}
+
 	/**
 	 * Replaces vanilla sprites (tooltips, text fields, checkboxes, scrollers, slot highlight,
 	 * creative tabs, anvil/enchanting parts...) with smooth, animated, code-drawn versions.
@@ -454,6 +513,14 @@ public final class PaneRender {
 		if (cfg.themeButtons && (path.startsWith("widget/locked_button") || path.startsWith("widget/unlocked_button"))) {
 			drawLock(c, path, x, y, w, h);
 			return true;
+		}
+		if (cfg.themedGuis && path.contains("effect_background")) {
+			drawEffectCard(c, path.endsWith("_ambient"), x, y, w, h);
+			return true;
+		}
+		if (cfg.themedGuis && path.startsWith("mob_effect/")) {
+			drawEffectTile(c, Identifier.of(id.getNamespace(), path.substring("mob_effect/".length())), x, y, w, h);
+			return false; // vanilla draws the icon on top
 		}
 		if (!"minecraft".equals(id.getNamespace())) {
 			// preview windows of other mods (for example ShulkerBoxTooltip)

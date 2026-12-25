@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,14 +52,39 @@ final class PaneEssential {
 	}
 
 	private static PaneModButtons.Entry screen(String label, String icon, String type, Consumer<String> error) {
-		return new PaneModButtons.Entry(label, () -> run(error, () ->
-			MinecraftClient.getInstance().setScreen((Screen) Class.forName(type).getConstructor().newInstance())), icon);
+		return new PaneModButtons.Entry(label, () -> run(error, () -> open(type)), icon);
+	}
+
+	/**
+	 * Opens an Essential screen through GuiUtil.openScreen, like Essential's own buttons. That first
+	 * arranges what the screen needs (terms of service, connection); building it directly skips that.
+	 */
+	private static void open(String type) throws Exception {
+		Class<?> screen = Class.forName(type);
+		for (Method m : Class.forName("gg.essential.util.GuiUtil").getMethods()) {
+			if (!m.getName().equals("openScreen") || m.getParameterCount() != 2
+				|| m.getParameterTypes()[0] != Class.class || !Modifier.isStatic(m.getModifiers())) {
+				continue;
+			}
+			// a Kotlin function object, without needing Kotlin to build Pane
+			Class<?> function = m.getParameterTypes()[1];
+			Object factory = Proxy.newProxyInstance(function.getClassLoader(), new Class<?>[] {function},
+				(self, method, args) -> switch (method.getName()) {
+					case "invoke" -> screen.getConstructor().newInstance();
+					case "equals" -> self == args[0];
+					case "hashCode" -> System.identityHashCode(self);
+					default -> "Pane screen factory";
+				});
+			m.invoke(null, screen, factory);
+			return;
+		}
+		// an Essential version without that method
+		MinecraftClient.getInstance().setScreen((Screen) screen.getConstructor().newInstance());
 	}
 
 	/** Opens Essential's own wardrobe, which makes Essential load the saved skins. */
 	static void openWardrobe(Consumer<String> error) {
-		run(error, () -> MinecraftClient.getInstance().setScreen(
-			(Screen) Class.forName("gg.essential.gui.wardrobe.Wardrobe").getConstructor().newInstance()));
+		run(error, () -> open("gg.essential.gui.wardrobe.Wardrobe"));
 	}
 
 	/** The skins saved in Essential's wardrobe. Empty until Essential has connected to its servers. */

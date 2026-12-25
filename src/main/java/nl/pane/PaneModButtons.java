@@ -25,7 +25,9 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,7 +65,7 @@ final class PaneModButtons {
 	private PaneModButtons() {
 	}
 
-	static List<Entry> collect(MinecraftClient mc, Runnable account, Consumer<String> error) {
+	static List<Entry> collect(MinecraftClient mc, DrawContext c, Runnable account, Consumer<String> error) {
 		List<Entry> found = new ArrayList<>();
 		Screen shown = mc.currentScreen;
 		try {
@@ -71,7 +73,12 @@ final class PaneModButtons {
 			// some mods only add their button when the screen being built is the open one
 			mc.currentScreen = hidden;
 			hidden.init(mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+			drawUnseen(c, hidden);
+			Set<Element> seen = Collections.newSetFromMap(new IdentityHashMap<>());
 			for (Element e : hidden.children()) {
+				if (!seen.add(e)) {
+					continue;
+				}
 				if (!(e instanceof ClickableWidget w)) {
 					continue;
 				}
@@ -101,6 +108,24 @@ final class PaneModButtons {
 		}
 		System.out.println("[Pane] Mod buttons found: " + found.stream().map(Entry::label).toList());
 		return found;
+	}
+
+	/**
+	 * Some mods (Easy Install's "Add Mods") only add their button while the title screen is drawn.
+	 * So it is drawn once, clipped to nothing.
+	 */
+	private static void drawUnseen(DrawContext c, TitleScreen hidden) {
+		c.enableScissor(0, 0, 0, 0);
+		c.getMatrices().pushMatrix();
+		try {
+			hidden.render(c, -1000, -1000, 0f);
+		} catch (Throwable t) {
+			// the buttons added in init are still there
+			System.err.println("[Pane] Could not draw the hidden title screen: " + t);
+		} finally {
+			c.getMatrices().popMatrix();
+			c.disableScissor();
+		}
 	}
 
 	/** Draws the icon of a button in a square of {@code size} at (x, y). */
@@ -167,6 +192,10 @@ final class PaneModButtons {
 			ModContainer mod = owner(w);
 			if (mod == null) {
 				mod = named(translation, label);
+			}
+			// its button is a plain vanilla one, so neither check above can tell whose it is
+			if (mod == null && label.equalsIgnoreCase("Add Mods")) {
+				mod = FabricLoader.getInstance().getModContainer("easy-install").orElse(null);
 			}
 			return mod == null ? null : texture(mod);
 		} catch (Throwable t) {

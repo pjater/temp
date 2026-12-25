@@ -89,6 +89,8 @@ public class PaneTitleScreen extends Screen {
 	// mod buttons popup, screenshots, wardrobe and news
 	private boolean modsOpen;
 	private List<PaneModButtons.Entry> modButtons = List.of();
+	/** Collecting needs a frame to draw in, so it happens at the start of the next one. */
+	private boolean modButtonsPending;
 	private List<File> shots = List.of();
 	private File shotMenu;
 	private float shotMenuX;
@@ -266,6 +268,14 @@ public class PaneTitleScreen extends Screen {
 		}
 
 		TextRenderer tr = this.textRenderer;
+		// before anything of our own is drawn
+		if (modButtonsPending) {
+			modButtonsPending = false;
+			this.modButtons = PaneModButtons.collect(this.client, c, () -> {
+				menuOpen = true;
+				menuScroll = 0;
+			}, this::say);
+		}
 		parX = ease(parX, PaneAnim.clamp01(mouseX / (float) Math.max(1, this.width)) * 2f - 1f, 4f);
 		parY = ease(parY, PaneAnim.clamp01(mouseY / (float) Math.max(1, this.height)) * 2f - 1f, 4f);
 
@@ -1103,10 +1113,7 @@ public class PaneTitleScreen extends Screen {
 
 	// ================================================================== mod buttons popup
 	private void openModButtons() {
-		this.modButtons = PaneModButtons.collect(this.client, () -> {
-			menuOpen = true;
-			menuScroll = 0;
-		}, this::say);
+		modButtonsPending = true;
 		modsOpen = true;
 		menuOpen = false;
 		modsScroll.reset();

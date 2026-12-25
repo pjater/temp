@@ -80,9 +80,6 @@ public class PaneSettingsScreen extends Screen {
 
 	private void flip(Option o) {
 		o.set().accept(!o.get().getAsBoolean());
-		// a higher blip for on, a lower one for off
-		this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(),
-			o.get().getAsBoolean() ? 1.8f : 1.2f, 0.25f));
 		PaneConfig.save();
 	}
 
@@ -215,20 +212,14 @@ public class PaneSettingsScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	/** A ring and a few sparks where you clicked. */
+	/** One small, thin ring where you clicked. */
 	private void ripple(DrawContext c, int accent) {
-		float t = (System.currentTimeMillis() - rippleAt) / 450f;
+		float t = (System.currentTimeMillis() - rippleAt) / 240f;
 		if (t >= 1f || !PaneAnim.enabled()) {
 			return;
 		}
 		float out = PaneAnim.easeOut(t);
-		PaneUi.circleRing(c, rippleX, rippleY, 3f + 20f * out, 1.5f, PaneUi.fade(accent, 1f - t));
-		for (int i = 0; i < 8; i++) {
-			double a = i * Math.PI / 4 + 0.3;
-			float d = 6f + 24f * out;
-			PaneUi.disc(c, rippleX + (float) Math.cos(a) * d, rippleY + (float) Math.sin(a) * d, 1.8f * (1f - t),
-				PaneUi.fade(0xFFFFFFFF, 1f - t));
-		}
+		PaneUi.circleRing(c, rippleX, rippleY, 2f + 6f * out, 1f, PaneUi.fade(accent, 0.6f * (1f - t)));
 	}
 
 	private void toggle(DrawContext c, String id, float x, float y, boolean on, int accent) {
