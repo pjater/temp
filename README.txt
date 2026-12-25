@@ -1,10 +1,14 @@
-Pane 1.2.0
+Pane 1.3.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.3.0: HUD mods (FPS, coordinates, ping, CPS, keystrokes, armor) with a drag and snap editor, zoom (hold C, scroll to
+zoom further), fullbright, toggle sprint, quick menu on Right Shift, server search, pinned servers and worlds, and
+"Play last played" on the main menu.
 
 1.2.0: screenshots open out of their thumbnail, screenshot buttons and right-click menu like the skin ones, whole
 world/server card reacts to the mouse, solid base layer for skins, new loading card, your face updates with your skin,

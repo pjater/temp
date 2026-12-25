@@ -27,7 +27,20 @@
     "ListCardsMixin",
     "ListWidthMixin",
     "ListHoverMixin",
-    "GameMenuScreenMixin"
+    "GameMenuScreenMixin",
+    "InGameHudMixin",
+    "MouseMixin",
+    "KeyboardMixin",
+    "ZoomMixin",
+    "SimpleOptionAccessor",
+    "GameOptionsMixin",
+    "ServerListMixin",
+    "ServerListAccessor",
+    "ServerEntryMixin",
+    "MultiplayerScreenMixin",
+    "WorldListMixin",
+    "WorldListAccessor",
+    "WorldEntryMixin"
   ],
   "injectors": {
     "defaultRequire": 0

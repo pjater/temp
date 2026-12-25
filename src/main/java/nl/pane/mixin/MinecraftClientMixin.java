@@ -66,5 +66,6 @@ public abstract class MinecraftClientMixin {
 	@Inject(method = "tick()V", at = @At("TAIL"), require = 0)
 	private void pane$music(CallbackInfo ci) {
 		PaneMusic.tick();
+		nl.pane.PaneClient.tick((MinecraftClient) (Object) this);
 	}
 }

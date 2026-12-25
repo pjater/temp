@@ -45,6 +45,38 @@ public class PaneConfig {
 	/** Blocks from the camera up to which players get 3D layers in game. */
 	public int layersDistance = 24;
 
+	// ---- client mods
+	/** Where a HUD mod stands: x and y are 0..1 of the room left on screen, so it survives resizing. */
+	public static final class Hud {
+		public boolean on;
+		public float x;
+		public float y;
+
+		public Hud() {
+		}
+
+		public Hud(boolean on, float x, float y) {
+			this.on = on;
+			this.x = x;
+			this.y = y;
+		}
+	}
+
+	public java.util.Map<String, Hud> hud = new java.util.HashMap<>();
+	public boolean zoom = true;
+	/** GLFW key code held to zoom (C). */
+	public int zoomKey = 67;
+	public boolean fullbright = false;
+	/** The brightness you had before Fullbright, put back when it goes off. */
+	public double gammaBefore = 0.5;
+	public boolean toggleSprint = false;
+
+	// ---- worlds and servers
+	public java.util.List<String> favoriteWorlds = new java.util.ArrayList<>();
+	public java.util.List<String> favoriteServers = new java.util.ArrayList<>();
+	public String lastServerName = null;
+	public String lastServerAddress = null;
+
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};
 	/** Strength of the veil behind menus. */

@@ -7,12 +7,14 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.AddServerScreen;
+import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.network.ServerAddress;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.ServerList;
 import net.minecraft.client.resource.language.I18n;
@@ -67,6 +69,9 @@ public class PaneTitleScreen extends Screen {
 	private boolean multiplayer = false;
 	private int savedServers = 0;
 	private String firstServer = null;
+	/** Folder and shown name of the world played last; null without worlds. */
+	private String lastWorld;
+	private String lastWorldName;
 	Drag drag = Drag.NONE;
 	private float scrub;
 	private float barX;
@@ -254,6 +259,43 @@ public class PaneTitleScreen extends Screen {
 			this.savedServers = 0;
 			this.firstServer = null;
 		}
+		findLastWorld();
+	}
+
+	/** Reads the worlds in the background and remembers the newest one that can be opened. */
+	private void findLastWorld() {
+		try {
+			var storage = this.client.getLevelStorage();
+			storage.loadSummaries(storage.getLevelList()).thenAccept(worlds -> this.client.execute(() -> {
+				var last = worlds.stream().filter(w -> w.isSelectable())
+					.max(java.util.Comparator.comparingLong(w -> w.getLastPlayed())).orElse(null);
+				lastWorld = last == null ? null : last.getName();
+				lastWorldName = last == null ? null : last.getDisplayName();
+			}));
+		} catch (Throwable t) {
+			lastWorld = null;
+		}
+	}
+
+	private void playLast() {
+		if (!multiplayer) {
+			if (lastWorld != null) {
+				this.client.createIntegratedServerLoader().start(lastWorld, () -> this.client.setScreen(this));
+			}
+			return;
+		}
+		String address = PaneConfig.get().lastServerAddress;
+		if (address == null) {
+			return;
+		}
+		ServerList list = new ServerList(this.client);
+		list.loadFile();
+		ServerInfo info = list.get(address);
+		if (info == null) {
+			String name = PaneConfig.get().lastServerName;
+			info = new ServerInfo(name == null ? address : name, address, ServerInfo.ServerType.OTHER);
+		}
+		ConnectScreen.connect(this, this.client, ServerAddress.parse(address), info, false, null);
 	}
 
 	private void loadOwnSkin() {
@@ -1386,6 +1428,14 @@ public class PaneTitleScreen extends Screen {
 			PaneConfig.save();
 		}, null);
 		toggle(c, "pane.client.layers.knob", tx, top + 13.5f, cfg.skinLayers);
+
+		float qy = top + 44f;
+		float qh = area("pane.client.quick", x, qy, listW - 16f, 38f,
+			() -> this.client.setScreen(new PaneQuickScreen(this)), null);
+		PaneUi.rrect(c, x, qy, listW - 16f, 38f, 9f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.35f * qh));
+		PaneUi.text(c, tr, fit(tr, "HUD & gameplay", listW - 34f, 1f), x + 9f, qy + 9f, PaneUi.TEXT, 1f, true, false);
+		PaneUi.text(c, tr, fit(tr, "In game: Right Shift", listW - 34f, 0.8f), x + 9f, qy + 23f, PaneUi.TEXT_DIM, 0.8f,
+			false, false);
 
 		endContent(c);
 
@@ -2684,13 +2734,20 @@ public class PaneTitleScreen extends Screen {
 			PaneUi.iconPerson(c, icx, icy, 10f, PaneRender.lerp(accent, 0xFFFFFFFF, 0.45f));
 		}
 
+		String last = multiplayer ? PaneConfig.get().lastServerName : lastWorldName;
 		String status;
 		String sub;
 		if (multiplayer) {
-			status = savedServers == 0 ? "No servers yet" : "Ready to play";
-			sub = savedServers == 0 ? "Add one to get started" : fit(tr, firstServer == null ? "" : firstServer, cardW - 30f, 0.8f);
+			status = savedServers == 0 ? "No servers yet" : savedServers + (savedServers == 1 ? " server" : " servers");
 		} else {
 			status = "Your worlds";
+		}
+		if (last != null) {
+			sub = fit(tr, "Last: " + last, cardW - 30f, 0.8f);
+		} else if (multiplayer) {
+			sub = savedServers == 0 ? "Add one to get started" : fit(tr, firstServer == null ? "" : firstServer,
+				cardW - 30f, 0.8f);
+		} else {
 			sub = "Jump back into your adventure";
 		}
 		float stW = PaneUi.width(tr, status, 1f, true);
@@ -2731,27 +2788,28 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.rrect(c, bx - 1f, by - 1f, bw + 2f, bh + 2f, 10f, PaneUi.fade(accent, 0.16f + 0.16f * hv));
 		PaneUi.rrect(c, bx, by, bw, bh, 9f, PaneRender.lerp(accent, 0xFFFFFFFF, 0.12f * hv));
 		PaneUi.rrect(c, bx + 9f, by + 1f / PaneUi.px, bw - 18f, 1f / PaneUi.px, 0f, 0x38FFFFFF);
-		String cta = multiplayer ? "Choose a server" : "Play World";
+		String cta = multiplayer ? "Server list" : "World list";
 		float cw = PaneUi.width(tr, cta, 1f, true);
 		PaneUi.text(c, tr, cta, bx + (bw - cw) / 2f, by + bh / 2f - 4.5f, 0xFFFFFFFF, 1f, true, false);
 
-		// ---- footer
-		float fy = y + 148f;
-		PaneUi.rrect(c, x + 10f, fy, cardW - 20f, 1f / PaneUi.px, 0f, 0x1AFFFFFF);
-		float fcy = fy + 12f;
-		String left = multiplayer ? savedServers + " saved" : "Singleplayer";
-		PaneUi.text(c, tr, left, x + 12f, fcy - 3.9f, PaneUi.TEXT_FAINT, 0.85f, false, false);
-		String all = multiplayer ? "All servers" : "All worlds";
-		float allW = PaneUi.width(tr, all, 0.85f, false);
-		float rightX = x + cardW - 12f;
-		float fh = area("pane.all", rightX - allW - 14f, fcy - 7f, allW + 14f, 14f, this::play, null);
-		int fcol = PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, fh);
-		PaneUi.text(c, tr, all, rightX - 11f - allW, fcy - 3.9f, fcol, 0.85f, false, false);
-		float ax1 = rightX - 8f;
-		float ax2 = rightX;
-		PaneUi.line(c, ax1, fcy, ax2, fcy, 1.1f, fcol);
-		PaneUi.line(c, ax2 - 2.6f, fcy - 2.6f, ax2, fcy, 1.1f, fcol);
-		PaneUi.line(c, ax2 - 2.6f, fcy + 2.6f, ax2, fcy, 1.1f, fcol);
+		// ---- play last played
+		boolean can = multiplayer ? PaneConfig.get().lastServerAddress != null : lastWorld != null;
+		float lx = x + 10f;
+		float ly = y + 145f;
+		float lwide = cardW - 20f;
+		float lh = 20f;
+		float fh = area("pane.last", lx, ly, lwide, lh, can ? this::playLast : null, null);
+		PaneUi.rrect(c, lx, ly, lwide, lh, 8f, PaneUi.fade(0x30FFFFFF, can ? 0.5f + 0.5f * fh : 0.25f));
+		PaneUi.rrectBorder(c, lx, ly, lwide, lh, 8f, 1f, 0x26FFFFFF);
+		int fcol = can ? PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, fh) : PaneUi.TEXT_FAINT;
+		String lastLabel = can ? "Play last played" : "Nothing played yet";
+		float llw = PaneUi.width(tr, lastLabel, 0.85f, false);
+		float start = lx + (lwide - llw - (can ? 11f : 0f)) / 2f;
+		if (can) {
+			PaneUi.iconPlay(c, start + 3f, ly + lh / 2f, fcol);
+			start += 11f;
+		}
+		PaneUi.text(c, tr, lastLabel, start, ly + lh / 2f - 3.9f, fcol, 0.85f, false, false);
 
 		c.getMatrices().popMatrix();
 	}
