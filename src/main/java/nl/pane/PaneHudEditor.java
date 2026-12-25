@@ -16,6 +16,9 @@ public class PaneHudEditor extends Screen {
 	private float grabY;
 	private Float guideX;
 	private Float guideY;
+	/** The mod whose settings are open; null shows the on/off buttons. */
+	private PaneHud.Mod picked;
+	private boolean moved;
 
 	public PaneHudEditor(Screen parent) {
 		super(Text.literal("HUD editor"));
@@ -48,27 +51,66 @@ public class PaneHudEditor extends Screen {
 		return Math.min(70f, (this.width - 12f) / 4f) - 4f;
 	}
 
+	private record Button(String label, boolean on, Runnable action) {
+	}
+
+	/** The buttons in the middle of the screen: all mods, or the settings of the clicked one. */
+	private java.util.List<Button> buttons() {
+		java.util.List<Button> out = new java.util.ArrayList<>();
+		if (picked == null) {
+			for (PaneHud.Mod m : PaneHud.Mod.values()) {
+				PaneConfig.Hud s = PaneHud.state(m);
+				out.add(new Button(m.label, s.on, () -> s.on = !s.on));
+			}
+			out.add(new Button("Done", true, this::close));
+			return out;
+		}
+		PaneConfig.Hud s = PaneHud.state(picked);
+		int percent = Math.round(PaneHud.scale(picked) * 100f);
+		out.add(new Button("Smaller", false, () -> s.scale = Math.max(0.5f, Math.round(s.scale * 10f - 1f) / 10f)));
+		out.add(new Button("Size " + percent + "%", false, () -> s.scale = 1f));
+		out.add(new Button("Bigger", false, () -> s.scale = Math.min(2f, Math.round(s.scale * 10f + 1f) / 10f)));
+		out.add(new Button("Background", s.background, () -> s.background = !s.background));
+		out.add(new Button(PaneHud.COLOR_NAMES[Math.floorMod(s.color, PaneHud.COLOR_NAMES.length)], false,
+			() -> s.color = Math.floorMod(s.color + 1, PaneHud.COLOR_NAMES.length)));
+		if (picked == PaneHud.Mod.COORDS) {
+			out.add(new Button("Direction", s.facing, () -> s.facing = !s.facing));
+			out.add(new Button("Biome", s.biome, () -> s.biome = !s.biome));
+		}
+		out.add(new Button("Turn off", false, () -> {
+			s.on = false;
+			picked = null;
+		}));
+		out.add(new Button("Back", true, () -> picked = null));
+		return out;
+	}
+
 	@Override
 	public void render(DrawContext c, int mouseX, int mouseY, float delta) {
 		PaneUi.px = (float) this.client.getWindow().getScaleFactor();
 		PaneUi.alpha = 1f;
-		String title = "Drag to move  -  right click to turn off";
+		String title = picked == null ? "Drag to move  -  click for settings  -  right click to turn off"
+			: picked.label + " settings";
 		float tw = PaneUi.width(this.textRenderer, title, 0.85f, false);
 		PaneUi.text(c, this.textRenderer, title, (this.width - tw) / 2f, this.height / 2f - 20f, PaneUi.TEXT, 0.85f,
 			false, true);
-		int n = PaneHud.Mod.values().length;
-		for (int i = 0; i <= n; i++) {
-			boolean done = i == n;
-			String name = done ? "Done" : PaneHud.Mod.values()[i].label;
-			boolean on = done || PaneHud.state(PaneHud.Mod.values()[i]).on;
+		java.util.List<Button> buttons = buttons();
+		for (int i = 0; i < buttons.size(); i++) {
+			Button button = buttons.get(i);
 			float x = chipX(i);
 			float y = chipY(i);
 			boolean hot = mouseX >= x && mouseX < x + chipW() && mouseY >= y && mouseY < y + 16f;
 			PaneUi.rrect(c, x, y, chipW(), 16f, 6f,
-				on ? PaneUi.fade(PaneUi.accent(), hot ? 0.9f : 0.65f) : (hot ? 0x50FFFFFF : 0x28FFFFFF));
-			float nw = PaneUi.width(this.textRenderer, name, 0.75f, false);
-			PaneUi.text(c, this.textRenderer, name, x + (chipW() - nw) / 2f, y + 4.5f, PaneUi.TEXT, 0.75f, false,
-				false);
+				button.on() ? PaneUi.fade(PaneUi.accent(), hot ? 0.9f : 0.65f) : (hot ? 0x50FFFFFF : 0x28FFFFFF));
+			float nw = PaneUi.width(this.textRenderer, button.label(), 0.75f, false);
+			PaneUi.text(c, this.textRenderer, button.label(), x + (chipW() - nw) / 2f, y + 4.5f, PaneUi.TEXT, 0.75f,
+				false, false);
+		}
+		if (this.client.world != null) {
+			String cost = String.format(java.util.Locale.ROOT, "HUD draw time: %.2f ms per frame", PaneHud.cost);
+			float cw = PaneUi.width(this.textRenderer, cost, 0.75f, false);
+			PaneUi.text(c, this.textRenderer, cost, (this.width - cw) / 2f, chipY(buttons.size() - 1) + 22f,
+				PaneUi.TEXT_DIM, 0.75f, false, true);
 		}
 		if (guideX != null) {
 			PaneUi.rrect(c, guideX, 0, 1f, this.height, 0f, PaneUi.accent());
@@ -103,26 +145,23 @@ public class PaneHudEditor extends Screen {
 		if (m != null) {
 			if (click.button() == 1) {
 				PaneHud.state(m).on = false;
+				picked = null;
 				PaneConfig.save();
 			} else {
 				held = m;
+				moved = false;
 				grabX = (float) click.x() - left(m);
 				grabY = (float) click.y() - top(m);
 			}
 			return true;
 		}
-		int n = PaneHud.Mod.values().length;
-		for (int i = 0; i <= n; i++) {
+		java.util.List<Button> buttons = buttons();
+		for (int i = 0; i < buttons.size(); i++) {
 			float x = chipX(i);
 			float y = chipY(i);
 			if (click.x() >= x && click.x() < x + chipW() && click.y() >= y && click.y() < y + 16f) {
-				if (i == n) {
-					close();
-				} else {
-					PaneConfig.Hud s = PaneHud.state(PaneHud.Mod.values()[i]);
-					s.on = !s.on;
-					PaneConfig.save();
-				}
+				buttons.get(i).action().run();
+				PaneConfig.save();
 				return true;
 			}
 		}
@@ -138,6 +177,11 @@ public class PaneHudEditor extends Screen {
 		float h = PaneHud.height(held);
 		float x = (float) click.x() - grabX;
 		float y = (float) click.y() - grabY;
+		// a shaky click is not a drag
+		if (!moved && Math.abs(x - left(held)) < 2f && Math.abs(y - top(held)) < 2f) {
+			return true;
+		}
+		moved = true;
 
 		// lines to snap to: {where the mod would start, where the guide is drawn}
 		java.util.List<float[]> xs = new java.util.ArrayList<>();
@@ -190,6 +234,9 @@ public class PaneHudEditor extends Screen {
 	@Override
 	public boolean mouseReleased(Click click) {
 		if (held != null) {
+			if (!moved) {
+				picked = held;
+			}
 			held = null;
 			guideX = null;
 			guideY = null;

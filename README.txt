@@ -1,10 +1,14 @@
-Pane 1.3.0
+Pane 1.4.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.4.0: settings per HUD mod (size, background, colour; direction and biome for coordinates), effects and arrow/totem
+counters, your own keys for the quick menu and zoom, HUD draw time in the editor, a warning when a feature does not
+work in this Minecraft version, Mods tab moved to its own file.
 
 1.3.0: HUD mods (FPS, coordinates, ping, CPS, keystrokes, armor) with a drag and snap editor, zoom (hold C, scroll to
 zoom further), fullbright, toggle sprint, quick menu on Right Shift, server search, pinned servers and worlds, and

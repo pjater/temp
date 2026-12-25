@@ -51,6 +51,13 @@ public class PaneConfig {
 		public boolean on;
 		public float x;
 		public float y;
+		public float scale = 1f;
+		public boolean background = true;
+		/** Index into the HUD text colours. */
+		public int color = 0;
+		/** Coordinates only: extra lines. */
+		public boolean facing = false;
+		public boolean biome = false;
 
 		public Hud() {
 		}
@@ -66,6 +73,8 @@ public class PaneConfig {
 	public boolean zoom = true;
 	/** GLFW key code held to zoom (C). */
 	public int zoomKey = 67;
+	/** GLFW key code of the quick menu (Right Shift). */
+	public int quickKey = 344;
 	public boolean fullbright = false;
 	/** The brightness you had before Fullbright, put back when it goes off. */
 	public double gammaBefore = 0.5;

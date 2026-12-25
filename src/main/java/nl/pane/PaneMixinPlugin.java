@@ -1,0 +1,88 @@
+package nl.pane;
+
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Our injections use require = 0, so a renamed method in Minecraft does not crash the game. This looks
+ * whether each one is really called from the class it was meant for, and reports the ones that are not.
+ */
+public class PaneMixinPlugin implements IMixinConfigPlugin {
+	private record Check(String feature, String... handlers) {
+	}
+
+	private static final Map<String, Check> CHECKS = Map.of(
+		"InGameHudMixin", new Check("HUD", "pane$hud"),
+		"ZoomMixin", new Check("Zoom", "pane$zoom"),
+		"MouseMixin", new Check("CPS / zoom scroll", "pane$click", "pane$zoomWheel", "pane$lookX", "pane$lookY"),
+		"KeyboardMixin", new Check("Quick menu key", "pane$quickMenu"),
+		"GameOptionsMixin", new Check("Fullbright saving", "pane$before", "pane$after"),
+		"MultiplayerScreenMixin", new Check("Server search", "pane$search"),
+		"ServerListMixin", new Check("Server search filter", "pane$filter"),
+		"ServerEntryMixin", new Check("Server pins", "pane$star", "pane$pin", "pane$noMove"),
+		"WorldListMixin", new Check("World pin order", "pane$pinned"),
+		"WorldEntryMixin", new Check("World pins", "pane$star", "pane$pin"));
+
+	@Override
+	public void postApply(String targetClassName, ClassNode target, String mixinClassName, IMixinInfo info) {
+		Check check = CHECKS.get(mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1));
+		if (check == null) {
+			return;
+		}
+		for (String handler : check.handlers()) {
+			if (!called(target, handler)) {
+				PaneHealth.broken(check.feature());
+				LoggerFactory.getLogger("Pane").warn("{} does not work in this version: {} was not injected into {}",
+					check.feature(), handler, targetClassName);
+			}
+		}
+	}
+
+	private static boolean called(ClassNode target, String handler) {
+		for (MethodNode method : target.methods) {
+			for (AbstractInsnNode insn : method.instructions.toArray()) {
+				// Mixin renames handlers but keeps our name at the end
+				if (insn instanceof MethodInsnNode call && call.name.endsWith(handler)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public void onLoad(String mixinPackage) {
+	}
+
+	@Override
+	public String getRefMapperConfig() {
+		return null;
+	}
+
+	@Override
+	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+		return true;
+	}
+
+	@Override
+	public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {
+	}
+
+	@Override
+	public List<String> getMixins() {
+		return null;
+	}
+
+	@Override
+	public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo info) {
+	}
+}
