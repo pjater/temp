@@ -24,7 +24,7 @@ public class PaneMixinPlugin implements IMixinConfigPlugin {
 		"InGameHudMixin", new Check("HUD", "pane$hud"),
 		"ZoomMixin", new Check("Zoom", "pane$zoom"),
 		"MouseMixin", new Check("CPS / zoom scroll", "pane$click", "pane$zoomWheel", "pane$lookX", "pane$lookY"),
-		"KeyboardMixin", new Check("Quick menu key", "pane$quickMenu"),
+		"KeyboardMixin", new Check("Mod keys", "pane$keys"),
 		"GameOptionsMixin", new Check("Fullbright saving", "pane$before", "pane$after"),
 		"MultiplayerScreenMixin", new Check("Server search", "pane$search"),
 		"ServerListMixin", new Check("Server search filter", "pane$filter"),

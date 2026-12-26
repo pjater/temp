@@ -3,6 +3,7 @@ package nl.pane.mixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.sound.SoundManager;
 import nl.pane.PaneAnim;
 import nl.pane.PaneConfig;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,6 +43,16 @@ public abstract class ClickableWidgetMixin {
 		if (this.pane$pushed) {
 			this.pane$pushed = false;
 			context.getMatrices().popMatrix();
+		}
+	}
+
+	/** Every button click goes through the "Click sounds" setting. */
+	@Inject(method = "playDownSound(Lnet/minecraft/client/sound/SoundManager;)V", at = @At("HEAD"),
+		cancellable = true, require = 0)
+	private void pane$click(SoundManager manager, CallbackInfo ci) {
+		if (PaneConfig.get().enabled) {
+			nl.pane.PaneSound.click(1f);
+			ci.cancel();
 		}
 	}
 

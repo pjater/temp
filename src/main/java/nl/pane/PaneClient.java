@@ -4,17 +4,16 @@ import nl.pane.mixin.SimpleOptionAccessor;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.util.InputUtil;
 
 import java.util.ArrayDeque;
 
-/** The gameplay client mods (zoom, fullbright, toggle sprint), click counting and the last joined server. */
+/** The gameplay client mods (zoom, fullbright), click counting and the last joined server. */
 public final class PaneClient {
 	public static final double FULLBRIGHT = 15.0;
 
 	private static final ArrayDeque<Long> LEFT = new ArrayDeque<>();
 	private static final ArrayDeque<Long> RIGHT = new ArrayDeque<>();
-	private static boolean sprintForced;
+	private static boolean zoomToggled;
 	/** How much the scroll wheel has set the zoom to. */
 	private static float zoomLevel = 4f;
 	private static float zoomNow = 1f;
@@ -29,7 +28,9 @@ public final class PaneClient {
 			return;
 		}
 		double gamma = mc.options.getGamma().getValue();
-		if (cfg.enabled && cfg.fullbright) {
+		boolean bright = cfg.enabled && cfg.fullbright
+			&& (!cfg.fullbrightHold || PaneKeys.down(cfg.fullbrightKey));
+		if (bright) {
 			if (gamma < FULLBRIGHT) {
 				cfg.gammaBefore = Math.min(1.0, gamma);
 				setGamma(mc, FULLBRIGHT);
@@ -38,22 +39,10 @@ public final class PaneClient {
 		} else if (gamma > 1.0) {
 			setGamma(mc, cfg.gammaBefore);
 		}
-
-		boolean sprint = cfg.enabled && cfg.toggleSprint;
-		if (mc.player != null && mc.currentScreen == null) {
-			if (sprint) {
-				// works for both "hold" and "toggle" sprint: only press while it is not already down
-				if (!mc.options.sprintKey.isPressed()) {
-					mc.options.sprintKey.setPressed(true);
-				}
-				sprintForced = true;
-			} else if (sprintForced) {
-				sprintForced = false;
-				if (mc.options.sprintKey.isPressed()) {
-					mc.options.sprintKey.setPressed(mc.options.getSprintToggled().getValue());
-				}
-			}
+		if (mc.world == null) {
+			zoomToggled = false;
 		}
+		PaneEditorWorld.tick(mc);
 
 		rememberServer(mc, cfg);
 	}
@@ -97,11 +86,15 @@ public final class PaneClient {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		PaneConfig cfg = PaneConfig.get();
 		boolean on = cfg.enabled && cfg.zoom && mc.currentScreen == null && mc.world != null
-			&& InputUtil.isKeyPressed(mc.getWindow(), cfg.zoomKey);
+			&& (cfg.zoomHold ? PaneKeys.down(cfg.zoomKey) : zoomToggled);
 		if (!on) {
 			zoomLevel = 4f;
 		}
 		return on;
+	}
+
+	static void toggleZoom() {
+		zoomToggled = !zoomToggled;
 	}
 
 	public static void zoomWheel(double amount) {

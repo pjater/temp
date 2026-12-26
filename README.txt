@@ -1,10 +1,16 @@
-Pane 1.5.0
+Pane 1.6.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.6.0: HUD editor (pause menu, Mods tab or Right Shift; outside a world it opens a temporary flat world) instead of the
+quick menu, looks and icons for every HUD mod, a key with hold/toggle per mod, click sounds and volumes, softer sounds
+for Pane's own sliders, "Background" and "Custom main menu" work on their own, mods can be removed from the list (they
+move to mods/pane-removed when the game closes), Pane points out mods that do what it already does, toggle sprint is
+gone (vanilla has it), Skins and Mods animate in from the pause menu.
 
 1.5.0: sliders make a sound, sliders / scrollbars / dimmed boxes can be switched off, transition into the
 screenshot editor, every client mod has its own card and settings, the pause menu says "Mods" and no longer

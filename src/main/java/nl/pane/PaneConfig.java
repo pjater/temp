@@ -22,6 +22,11 @@ public class PaneConfig {
 	/** The dimmed boxes behind lists, menus and tooltips. */
 	public boolean themeBoxes = true;
 	public boolean sliderSounds = true;
+	/** Loudness of the slider sounds, 0 to 1. */
+	public float sliderVolume = 1f;
+	public boolean clickSounds = true;
+	/** Loudness of the click, 1 is as loud as vanilla. */
+	public float clickVolume = 1f;
 	public int configVersion = 0;
 	public boolean overlay = true;
 	public boolean glowAnimation = true;
@@ -63,6 +68,12 @@ public class PaneConfig {
 		/** Coordinates only: extra lines. */
 		public boolean facing = false;
 		public boolean biome = false;
+		/** Key that shows or hides the mod; 0 is none. */
+		public int key = 0;
+		/** True: only visible while the key is held. False: the key switches it. */
+		public boolean hold = false;
+		/** Index into the looks of this mod. */
+		public int style = 0;
 
 		public Hud() {
 		}
@@ -76,14 +87,22 @@ public class PaneConfig {
 
 	public java.util.Map<String, Hud> hud = new java.util.HashMap<>();
 	public boolean zoom = true;
-	/** GLFW key code held to zoom (C). */
+	/** GLFW key code of zoom (C). */
 	public int zoomKey = 67;
-	/** GLFW key code of the quick menu (Right Shift). */
-	public int quickKey = 344;
+	/** True: zoom while held. False: the key switches it. */
+	public boolean zoomHold = true;
+	/** GLFW key code that opens the HUD editor while playing (Right Shift). */
+	public int editorKey = 344;
+	/** Only read once, to carry the old quick menu key over to the editor. */
+	public Integer quickKey;
 	public boolean fullbright = false;
+	public int fullbrightKey = 0;
+	public boolean fullbrightHold = false;
+	public int layersKey = 0;
 	/** The brightness you had before Fullbright, put back when it goes off. */
 	public double gammaBefore = 0.5;
-	public boolean toggleSprint = false;
+	/** Ids of mods you already got the "Pane does this too" question for. */
+	public java.util.Set<String> dupesSeen = new java.util.HashSet<>();
 
 	// ---- worlds and servers
 	public java.util.List<String> favoriteWorlds = new java.util.ArrayList<>();
@@ -131,6 +150,11 @@ public class PaneConfig {
 			// sliders used to be part of "Buttons": keep them the way they looked
 			instance.themeSliders = instance.themeButtons;
 			instance.configVersion = 4;
+			save();
+		}
+		if (instance.quickKey != null) {
+			instance.editorKey = instance.quickKey;
+			instance.quickKey = null;
 			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);

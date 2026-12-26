@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screen.ReconfiguringScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
 import nl.pane.PaneAnim;
+import nl.pane.PaneBackdrop;
 import nl.pane.PaneRender;
 import nl.pane.PaneScene;
 import nl.pane.PaneConfig;
@@ -35,7 +36,7 @@ public abstract class ScreenMixin {
 	private void pane$world(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (!cfg.enabled || !cfg.overlay || !cfg.customTitle || client == null || client.world != null
+		if (!cfg.enabled || !cfg.overlay || client == null || client.world != null
 			|| (Object) this instanceof TitleScreen) {
 			return;
 		}
@@ -47,6 +48,21 @@ public abstract class ScreenMixin {
 			(int) (0x50 + 0x50 * fade) << 24 | 0x0A0C14);
 		PaneRender.drawChrome(context, (Screen) (Object) this);
 		ci.cancel();
+	}
+
+	/** The vanilla title screen keeps its buttons and gets the background world behind them. */
+	@Inject(
+		method = "renderPanoramaBackground(Lnet/minecraft/client/gui/DrawContext;F)V",
+		at = @At("HEAD"),
+		cancellable = true,
+		require = 0
+	)
+	private void pane$backdrop(DrawContext context, float delta, CallbackInfo ci) {
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.enabled && cfg.overlay && (Object) this instanceof TitleScreen) {
+			PaneBackdrop.draw(context, this.width, this.height);
+			ci.cancel();
+		}
 	}
 
 	@Inject(

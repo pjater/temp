@@ -8,13 +8,14 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 import nl.pane.PaneConfig;
+import nl.pane.PaneHudEditor;
 import nl.pane.PaneTitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Skins and mods from the pause menu, so you never have to leave the world or server for them. */
+/** Skins, mods and the HUD editor from the pause menu, so you never have to leave the world or server for them. */
 @Mixin(GameMenuScreen.class)
 public abstract class GameMenuScreenMixin extends Screen {
 	private GameMenuScreenMixin() {
@@ -41,9 +42,11 @@ public abstract class GameMenuScreenMixin extends Screen {
 		int x = this.width / 2 - 102;
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Skins"),
 				b -> MinecraftClient.getInstance().setScreen(new PaneTitleScreen(this, PaneTitleScreen.TAB_WARDROBE)))
-			.dimensions(x, y, 100, 20).build());
+			.dimensions(x, y, 66, 20).build());
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Mods"),
 				b -> MinecraftClient.getInstance().setScreen(new PaneTitleScreen(this, PaneTitleScreen.TAB_MODS)))
-			.dimensions(x + 104, y, 100, 20).build());
+			.dimensions(x + 69, y, 66, 20).build());
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("HUD editor"), b -> PaneHudEditor.open(this))
+			.dimensions(x + 138, y, 66, 20).build());
 	}
 }

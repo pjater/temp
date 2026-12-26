@@ -42,7 +42,9 @@ public class PaneSettingsScreen extends Screen {
 	private int category;
 	/** Row picked with the keyboard, -1 while the mouse is used. */
 	private int selected = -1;
-	private boolean draggingVolume;
+	/** Which volume bar is held: 0 click, 1 slider, 2 menu music; -1 is none. */
+	private int draggingVolume = -1;
+	private static final String[] VOLUMES = {"Click volume", "Slider volume", "Menu music volume"};
 	private float volX;
 	private float volW = 1f;
 	/** The switches scroll when a category has more than fit. */
@@ -62,7 +64,7 @@ public class PaneSettingsScreen extends Screen {
 
 	private List<Option> options() {
 		PaneConfig c = PaneConfig.get();
-		Option menu = new Option("Custom main menu", "The village title screen", () -> c.customTitle,
+		Option menu = new Option("Custom main menu", "Navigation, player and cards", () -> c.customTitle,
 			v -> c.customTitle = v);
 		Option font = new Option("Custom font", "Poppins instead of pixels", () -> c.customFont, v -> c.customFont = v);
 		Option proof = new Option("Pack-proof", "Resource packs can't restyle it", () -> c.packProof,
@@ -70,22 +72,27 @@ public class PaneSettingsScreen extends Screen {
 		return switch (category) {
 			case 0 -> List.of(
 				new Option("Pane", "The whole theme", () -> c.enabled, v -> c.enabled = v),
-				menu, font, proof,
+				proof,
 				new Option("Pane skin on top", "Wins over vanilla and Essential", () -> c.paneSkin, v -> c.paneSkin = v));
 			case 1 -> List.of(
-				menu, font, proof,
-				new Option("Buttons", "Rounded glass buttons", () -> c.themeButtons, v -> c.themeButtons = v),
-				new Option("Sliders", "Rounded sliders", () -> c.themeSliders, v -> c.themeSliders = v),
-				new Option("Scrollbars", "Slim rounded scrollbars", () -> c.themeScrollbars, v -> c.themeScrollbars = v),
-				new Option("Dimmed boxes", "Panels behind lists and menus", () -> c.themeBoxes, v -> c.themeBoxes = v),
-				new Option("Fields & checkboxes", "Text fields and tick boxes", () -> c.themeInputs, v -> c.themeInputs = v),
-				new Option("Background", "The village behind menus", () -> c.overlay, v -> c.overlay = v),
-				new Option("In-game GUI", "Inventories and containers", () -> c.themedGuis, v -> c.themedGuis = v));
+				menu,
+				new Option("Background", "3D world with your live skin", () -> c.overlay, v -> c.overlay = v),
+				font, proof,
+				new Option("Custom buttons", "Rounded glass buttons", () -> c.themeButtons, v -> c.themeButtons = v),
+				new Option("Custom sliders", "Rounded sliders", () -> c.themeSliders, v -> c.themeSliders = v),
+				new Option("Custom scrollbars", "Slim rounded scrollbars", () -> c.themeScrollbars,
+					v -> c.themeScrollbars = v),
+				new Option("Custom dimmed boxes", "Panels behind lists and menus", () -> c.themeBoxes,
+					v -> c.themeBoxes = v),
+				new Option("Custom fields", "Text fields and tick boxes", () -> c.themeInputs, v -> c.themeInputs = v),
+				new Option("Custom in-game GUI", "Inventories and containers", () -> c.themedGuis, v -> c.themedGuis = v));
 			case 2 -> List.of(
 				new Option("Animations", "Slides, fades and hovers", () -> c.animations, v -> c.animations = v),
 				new Option("Glow animation", "Moving light on edges", () -> c.glowAnimation, v -> c.glowAnimation = v),
 				new Option("Particles", "Snow and floating dots", () -> c.particles, v -> c.particles = v));
 			default -> List.of(
+				new Option("Click sounds", "A click when you press something", () -> c.clickSounds,
+					v -> c.clickSounds = v),
 				new Option("Slider sounds", "A soft tick while sliding", () -> c.sliderSounds, v -> c.sliderSounds = v),
 				new Option("Menu music only", "Ignore media playing on your PC", () -> c.menuMusicOnly,
 					v -> c.menuMusicOnly = v));
@@ -181,7 +188,7 @@ public class PaneSettingsScreen extends Screen {
 		List<Option> list = options();
 		listTop = y + 40f;
 		listView = h - 74f;
-		float content = list.size() * ROW + (category == 3 ? ROW : 0f);
+		float content = list.size() * ROW + (category == 3 ? VOLUMES.length * ROW : 0f);
 		scroll.update(content, listView, dt);
 		float ry = y + 42f - scroll.pos;
 		boolean inList = my >= listTop && my < listTop + listView;
@@ -211,7 +218,9 @@ public class PaneSettingsScreen extends Screen {
 			ry += ROW;
 		}
 		if (category == 3) {
-			volume(c, tr, lx, ry, lw, accent);
+			for (int i = 0; i < VOLUMES.length; i++) {
+				volume(c, tr, i, lx, ry + i * ROW, lw, accent, inList);
+			}
 		}
 		c.disableScissor();
 		float barX = lx + lw + 4f;
@@ -262,27 +271,56 @@ public class PaneSettingsScreen extends Screen {
 		PaneUi.rrect(c, knob, y + 1.7f, 9.6f + stretch, 9.6f, 4.8f, 0xFFFFFFFF);
 	}
 
-	private void volume(DrawContext c, TextRenderer tr, float x, float y, float w, int accent) {
-		float level = PaneMusic.muted() ? 0f : PaneMusic.volumeLevel();
-		PaneUi.rrect(c, x, y, w, ROW - 4f, 8f, PaneUi.fade(0x24FFFFFF, 0.35f));
-		PaneUi.text(c, tr, "Menu music volume", x + 9f, y + 5f, PaneUi.TEXT, 0.95f, false, false);
+	private float level(int which) {
+		PaneConfig cfg = PaneConfig.get();
+		return switch (which) {
+			case 0 -> cfg.clickVolume;
+			case 1 -> cfg.sliderVolume;
+			default -> PaneMusic.muted() ? 0f : PaneMusic.volumeLevel();
+		};
+	}
+
+	private void volume(DrawContext c, TextRenderer tr, int which, float x, float y, float w, int accent,
+			boolean inList) {
+		float level = level(which);
+		float hv = hover("set.volume." + which, x, y, w, inList ? ROW - 4f : 0f);
+		float lit = Math.max(hv, draggingVolume == which ? 1f : 0f);
+		float g = PaneAnim.spring(("set.volume.grow." + which).intern(), lit * 2f);
+		PaneUi.rrect(c, x - g - 1f, y - g - 1f, w + 2 * g + 2f, ROW - 2f + 2 * g, 10f, PaneUi.fade(accent, 0.3f * lit));
+		PaneUi.rrect(c, x - g, y - g, w + 2 * g, ROW - 4f + 2 * g, 9f, 0xFF1A1D26);
+		PaneUi.rrect(c, x - g, y - g, w + 2 * g, ROW - 4f + 2 * g, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
+		PaneUi.text(c, tr, VOLUMES[which], x + 9f, y + 5f, PaneUi.TEXT, 0.95f, false, false);
 		String pct = Math.round(level * 100f) + "%";
-		PaneUi.text(c, tr, pct, x + w - 9f - PaneUi.width(tr, pct, 0.8f, false), y + 6f, PaneUi.TEXT_DIM, 0.8f, false, false);
-		volX = x + 9f;
-		volW = w - 18f;
-		PaneUi.rrect(c, volX, y + 20f, volW, 3f, 1.5f, 0x2EFFFFFF);
-		PaneUi.rrect(c, volX, y + 20f, Math.max(3f, volW * level), 3f, 1.5f, accent);
-		PaneUi.disc(c, volX + volW * level, y + 21.5f, 3.5f, 0xFFFFFFFF);
-		clippedHit(x, y + 15f, w, 13f, () -> {
-			draggingVolume = true;
+		PaneUi.text(c, tr, pct, x + w - 9f - PaneUi.width(tr, pct, 0.8f, false), y + 6f,
+			PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, lit), 0.8f, false, false);
+		float bx = x + 9f;
+		float bw = w - 18f;
+		float th = 3f + 1.6f * lit;
+		PaneUi.rrect(c, bx, y + 21.5f - th / 2f, bw, th, th / 2f, 0x2EFFFFFF);
+		PaneUi.rrect(c, bx, y + 21.5f - th / 2f, Math.max(th, bw * level), th, th / 2f, accent);
+		PaneUi.disc(c, bx + bw * level, y + 21.5f, 3.5f + 1.5f * lit, 0xFFFFFFFF);
+		clippedHit(x, y + 14f, w, 15f, () -> {
+			draggingVolume = which;
+			volX = bx;
+			volW = bw;
 			slideVolume(mx);
 		});
 	}
 
 	private void slideVolume(float at) {
 		float level = PaneAnim.clamp01((at - volX) / volW);
-		PaneMusic.setVolume(level);
-		PaneSound.slide(level);
+		PaneConfig cfg = PaneConfig.get();
+		switch (draggingVolume) {
+			case 0 -> cfg.clickVolume = level;
+			case 1 -> {
+				cfg.sliderVolume = level;
+				PaneSound.slide(level);
+			}
+			default -> {
+				PaneMusic.setVolume(level);
+				PaneSound.media(level);
+			}
+		}
 	}
 
 	/** Only the part inside the list can be clicked. */
@@ -317,12 +355,14 @@ public class PaneSettingsScreen extends Screen {
 	private void preview(DrawContext c, TextRenderer tr, float x, float y, float w, float h, int accent) {
 		PaneConfig cfg = PaneConfig.get();
 		boolean on = cfg.enabled && cfg.customTitle;
-		PaneUi.rrect(c, x, y, w, h, 9f, on && cfg.overlay ? 0xFF272C52 : 0xFF2B2B2B);
-		if (on && cfg.overlay) {
+		boolean world = cfg.enabled && cfg.overlay;
+		PaneUi.rrect(c, x, y, w, h, 9f, world ? 0xFF272C52 : 0xFF2B2B2B);
+		if (world) {
 			PaneUi.rrect(c, x + 6f, y + h - 30f, w - 12f, 24f, 8f, 0xFF4E5578);
 			PaneUi.disc(c, x + 34f, y + h - 26f, 5f, 0xFFFF9A3C);
+			PaneUi.iconPerson(c, x + w / 2f, y + 50f, 9f, 0xFFF2F4FA);
 		}
-		if (on && cfg.particles && cfg.animations) {
+		if (world && cfg.particles && cfg.animations) {
 			double t = (System.currentTimeMillis() % 100_000L) / 1000.0;
 			for (int i = 0; i < 14; i++) {
 				float px = x + 6f + (i * 37f) % (w - 12f);
@@ -333,14 +373,14 @@ public class PaneSettingsScreen extends Screen {
 		if (on) {
 			PaneUi.glass(c, x + 6f, y + 6f, w - 12f, 11f, 4f);
 			PaneUi.rrect(c, x + 12f, y + 13f, 18f, 1.5f, 0.7f, accent);
-			PaneUi.iconPerson(c, x + w / 2f, y + 46f, 9f, 0xFFF2F4FA);
+			PaneUi.rrect(c, x + 8f, y + 22f, 30f, 34f, 5f, 0xC0151821);
 			PaneUi.rrect(c, x + w - 58f, y + h - 24f, 50f, 15f, 6f, cfg.themeButtons ? accent : 0xFF6E6E6E);
 		} else {
 			for (int i = 0; i < 3; i++) {
-				PaneUi.rrect(c, x + 30f, y + 30f + i * 17f, w - 60f, 12f, 0f, 0xFF6E6E6E);
+				PaneUi.rrect(c, x + 40f, y + 24f + i * 17f, w - 80f, 11f, 0f, 0xFF6E6E6E);
 			}
 		}
-		String caption = on ? "Live preview" : "Vanilla main menu";
+		String caption = on ? "Live preview" : world ? "Vanilla menu, Pane world" : "Vanilla main menu";
 		PaneUi.text(c, tr, caption, x + (w - PaneUi.width(tr, caption, 0.75f, false)) / 2f, y + h + 6f,
 			PaneUi.TEXT_FAINT, 0.75f, false, false);
 	}
@@ -351,7 +391,7 @@ public class PaneSettingsScreen extends Screen {
 	}
 
 	private void clickSound() {
-		this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+		PaneSound.click(1.0f);
 	}
 
 	@Override
@@ -377,7 +417,7 @@ public class PaneSettingsScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
-		if (draggingVolume) {
+		if (draggingVolume >= 0) {
 			slideVolume((float) click.x() / k);
 			return true;
 		}
@@ -391,8 +431,12 @@ public class PaneSettingsScreen extends Screen {
 	@Override
 	public boolean mouseReleased(Click click) {
 		draggingBar = false;
-		if (draggingVolume) {
-			draggingVolume = false;
+		if (draggingVolume >= 0) {
+			// let go of the click volume: hear how loud it is now
+			if (draggingVolume == 0) {
+				PaneSound.click(1f);
+			}
+			draggingVolume = -1;
 			PaneConfig.save();
 			return true;
 		}

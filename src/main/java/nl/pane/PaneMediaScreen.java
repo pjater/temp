@@ -234,7 +234,7 @@ final class PaneMediaScreen extends Screen {
 		bar(c, volX, y + 14.5f, volW, level, live, () -> {
 			drag = Drag.VOLUME;
 			setVolume((mx - volX) / volW);
-			PaneSound.slide((mx - volX) / volW);
+			PaneSound.media((mx - volX) / volW);
 		});
 
 		float length = pc ? now.length() : PaneMusic.length();
@@ -249,7 +249,7 @@ final class PaneMediaScreen extends Screen {
 		bar(c, barX, y + 35f, barW, frac, live, () -> {
 			drag = Drag.SEEK;
 			scrub = PaneAnim.clamp01((mx - barX) / barW);
-			PaneSound.slide(scrub);
+			PaneSound.media(scrub);
 		});
 		PaneUi.alpha = 1f;
 	}
@@ -418,11 +418,11 @@ final class PaneMediaScreen extends Screen {
 		switch (drag) {
 			case SEEK -> {
 				scrub = PaneAnim.clamp01((x - barX) / barW);
-				PaneSound.slide(scrub);
+				PaneSound.media(scrub);
 			}
 			case VOLUME -> {
 				setVolume((x - volX) / volW);
-				PaneSound.slide((x - volX) / volW);
+				PaneSound.media((x - volX) / volW);
 			}
 			default -> {
 				return false;

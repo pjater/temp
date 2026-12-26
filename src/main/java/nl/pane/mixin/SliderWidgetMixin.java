@@ -31,7 +31,7 @@ public abstract class SliderWidgetMixin {
 	@Inject(method = "setValue(D)V", at = @At("TAIL"), require = 0)
 	private void pane$sound(double next, CallbackInfo ci) {
 		if (this.value != this.pane$before) {
-			PaneSound.slide(this.value);
+			PaneSound.vanilla(this.value);
 		}
 	}
 

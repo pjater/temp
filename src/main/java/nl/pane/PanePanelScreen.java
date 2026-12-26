@@ -153,7 +153,7 @@ abstract class PanePanelScreen extends Screen {
 	}
 
 	protected void clickSound() {
-		this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+		PaneSound.click(1.0f);
 	}
 
 	/** True when the click landed on a button. */

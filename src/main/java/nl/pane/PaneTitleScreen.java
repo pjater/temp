@@ -230,6 +230,7 @@ public class PaneTitleScreen extends Screen {
 
 	@Override
 	protected void init() {
+		shownAt = 0L;
 		layout();
 		mouseDown = false; // the release went to the screen that was opened
 		drag = Drag.NONE;
@@ -263,7 +264,7 @@ public class PaneTitleScreen extends Screen {
 		try {
 			var storage = this.client.getLevelStorage();
 			storage.loadSummaries(storage.getLevelList()).thenAccept(worlds -> this.client.execute(() -> {
-				var last = worlds.stream().filter(w -> w.isSelectable())
+				var last = worlds.stream().filter(w -> w.isSelectable() && !w.getName().startsWith(PaneEditorWorld.NAME))
 					.max(java.util.Comparator.comparingLong(w -> w.getLastPlayed())).orElse(null);
 				lastWorld = last == null ? null : last.getName();
 				lastWorldName = last == null ? null : last.getDisplayName();
@@ -322,10 +323,21 @@ public class PaneTitleScreen extends Screen {
 	public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
 		if (inGame()) {
 			// your world stays visible, darkened enough to read the menu
-			c.fill(0, 0, this.width, this.height, 0xA00A0C12);
+			c.fill(0, 0, this.width, this.height, (int) (0xA0 * enter()) << 24 | 0x0A0C12);
 		} else if (!PaneConfig.get().overlay) {
 			this.renderPanoramaBackground(c, delta);
 		}
+	}
+
+	/** When the first frame of this opening was drawn; loading skins must not eat the animation. */
+	private long shownAt;
+
+	/** 0..1 of the way in, for Skins and Mods on top of the pause menu. */
+	private float enter() {
+		if (!PaneAnim.enabled()) {
+			return 1f;
+		}
+		return shownAt == 0L ? 0f : PaneAnim.easeOut((System.currentTimeMillis() - shownAt) / 380f);
 	}
 
 	// ================================================================== frame
@@ -360,17 +372,29 @@ public class PaneTitleScreen extends Screen {
 		parX = ease(parX, PaneAnim.clamp01(mouseX / (float) Math.max(1, this.width)) * 2f - 1f, 4f);
 		parY = ease(parY, PaneAnim.clamp01(mouseY / (float) Math.max(1, this.height)) * 2f - 1f, 4f);
 
+		if (inGame() && shownAt == 0L) {
+			shownAt = System.currentTimeMillis();
+			PaneAnim.screenOpened();
+		}
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
+		if (inGame()) {
+			// the whole page rises and grows into place
+			float in = enter();
+			c.getMatrices().translate(vw / 2f, vh / 2f + (1f - in) * 26f);
+			c.getMatrices().scale(0.9f + 0.1f * in, 0.9f + 0.1f * in);
+			c.getMatrices().translate(-vw / 2f, -vh / 2f);
+		}
 		boolean village = !inGame() && PaneConfig.get().overlay;
 		if (village) {
 			PaneScene.draw(c, vw, vh, parX, parY);
 		}
 		// where the player stands: in the village, or simply in the middle of the vanilla background
-		anchored = !inGame() && (!village || PaneScene.ready);
-		feetX = village ? PaneScene.playerX : vw / 2f;
-		feetY = village ? PaneScene.playerY : vh * 0.66f;
-		block = village ? PaneScene.block : Math.max(vw / 42f, vh / 24f);
+		// your live skin lives in the background world, so it goes with the "Background" setting
+		anchored = village && PaneScene.ready;
+		feetX = PaneScene.playerX;
+		feetY = PaneScene.playerY;
+		block = PaneScene.block;
 		if (tab == 0 && !inGame()) {
 			figure(c);
 		}
@@ -423,10 +447,41 @@ public class PaneTitleScreen extends Screen {
 		notesPopup(c, tr);
 		accountMenu(c, tr);
 		modsPopup(c, tr);
+		dupeCard(c, tr);
 		accountPopup(c, tr);
 		toast(c, tr);
 		tooltip(c, tr);
 		c.getMatrices().popMatrix();
+		PaneUi.alpha = 1f;
+	}
+
+	/** Asked once per mod: it does what Pane already does, do you still want it? */
+	private void dupeCard(DrawContext c, TextRenderer tr) {
+		if (menuOpen || popup || modsOpen || notesOpen || shotMenu != null || skins.blocking()
+				|| !(tab == TAB_MODS || tab == 0 && !inGame())) {
+			return;
+		}
+		PaneMods.Info mod = PaneDupes.ask();
+		if (mod == null) {
+			return;
+		}
+		float w = 214f;
+		float x = vw - w - 12f;
+		float y = 44f;
+		PaneUi.alpha = PaneAnim.openProgress(200f, 300f);
+		PaneUi.glass(c, x, y, w, 58f, 10f, 0xF5151821, PaneUi.fade(PaneUi.accent(), 0.7f));
+		block(x, y, w, 58f, () -> {
+		});
+		PaneUi.text(c, tr, fit(tr, mod.name(), w - 20f, 0.95f), x + 10f, y + 8f, PaneUi.TEXT, 0.95f, true, false);
+		PaneUi.text(c, tr, fit(tr, "Pane already does this: " + PaneDupes.feature(mod), w - 20f, 0.75f), x + 10f, y + 21f,
+			PaneUi.TEXT_DIM, 0.75f, false, false);
+		popupButton(c, tr, "pane.dupe.delete", "Delete mod", x + 10f, y + 35f, 92f, true, () -> {
+			String problem = PaneRemover.remove(mod.id());
+			PaneDupes.answered(mod.id());
+			say(problem != null ? problem : mod.name() + " is removed when you close the game");
+		});
+		popupButton(c, tr, "pane.dupe.keep", "Keep it", x + w - 102f, y + 35f, 92f, false,
+			() -> PaneDupes.answered(mod.id()));
 		PaneUi.alpha = 1f;
 	}
 
@@ -521,11 +576,11 @@ public class PaneTitleScreen extends Screen {
 		switch (drag) {
 			case SCRUB -> {
 				scrub = PaneAnim.clamp01((x - barX) / barW);
-				PaneSound.slide(scrub);
+				PaneSound.media(scrub);
 			}
 			case VOLUME -> {
 				setVolume((x - volX) / volW);
-				PaneSound.slide((x - volX) / volW);
+				PaneSound.media((x - volX) / volW);
 			}
 			case SEGMENT -> {
 				segDrag = PaneAnim.clamp01((x - segX - segW / 2f) / segW);
@@ -990,6 +1045,7 @@ public class PaneTitleScreen extends Screen {
 			case "pane.ward.import" -> "Only adds skins that are not in your list yet";
 			case "pane.ward.reset" -> "Reset position";
 			case "pane.mods.web" -> "Open website";
+			case "pane.mods.editor" -> "HUD editor";
 			default -> null;
 		};
 	}
@@ -1441,7 +1497,7 @@ public class PaneTitleScreen extends Screen {
 	private float[] columnsArea;
 
 	private void click(float pitch) {
-		this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+		PaneSound.click(pitch);
 	}
 
 	private void setColumns(int cols) {
@@ -2358,7 +2414,7 @@ public class PaneTitleScreen extends Screen {
 			drag = Drag.SCRUB;
 			scrub = PaneAnim.clamp01((mx - barX) / barW);
 			ownSound = PaneConfig.get().sliderSounds;
-			PaneSound.slide(scrub);
+			PaneSound.media(scrub);
 		});
 
 		// volume: speaker mutes, the bar sets the level
@@ -2381,7 +2437,7 @@ public class PaneTitleScreen extends Screen {
 			drag = Drag.VOLUME;
 			setVolume((mx - volX) / volW);
 			ownSound = PaneConfig.get().sliderSounds;
-			PaneSound.slide((mx - volX) / volW);
+			PaneSound.media((mx - volX) / volW);
 		});
 		String pct = Math.round(level * 100f) + "%";
 		PaneUi.text(c, tr, pct, x + w - 8f - PaneUi.width(tr, pct, ts, false), vy - 3.4f, PaneUi.TEXT_DIM, ts, false, false);
