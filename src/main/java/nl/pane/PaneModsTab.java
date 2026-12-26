@@ -19,7 +19,7 @@ final class PaneModsTab {
 	private boolean showLibraries;
 	private String selectedMod;
 	private long detailAt;
-	private String selectedClient = "editor";
+	private String selectedClient = "hud.FPS";
 	private final PaneScroll clientScroll = new PaneScroll();
 	private float listRight;
 	private final PaneModPanel panel;
@@ -28,7 +28,7 @@ final class PaneModsTab {
 
 	PaneModsTab(PaneTitleScreen screen) {
 		this.s = screen;
-		this.panel = new PaneModPanel(() -> PaneHudEditor.open(screen));
+		this.panel = new PaneModPanel();
 	}
 
 	void draw(DrawContext c, TextRenderer tr) {
@@ -60,17 +60,21 @@ final class PaneModsTab {
 		PaneUi.alpha = 1f;
 	}
 
-	/** The cards of our own mods, in the order they are listed. */
-	private static List<String> clients() {
+	/** A named group of our own mods. A new section is one more line in SECTIONS. */
+	private record Section(String title, List<String> ids) {
+	}
+
+	private static final List<Section> SECTIONS = List.of(
+		new Section("HUD", hudIds()),
+		new Section("Gameplay", List.of("zoom", "fullbright")),
+		new Section("Looks", List.of("layers")));
+
+	private static List<String> hudIds() {
 		List<String> list = new ArrayList<>();
-		list.add("editor");
 		for (PaneHud.Mod m : PaneHud.Mod.values()) {
 			list.add("hud." + m.name());
 		}
 		list.add("warnings");
-		list.add("zoom");
-		list.add("fullbright");
-		list.add("layers");
 		return list;
 	}
 
@@ -97,22 +101,35 @@ final class PaneModsTab {
 		float x = r[0] + 10f;
 		listRight = r[0] + listW;
 		searchField(c, tr, r, r[0] + listW - 8f);
-		List<String> list = clients().stream().filter(id -> search.matches(PaneModPanel.name(id))).toList();
 		if (panel.id().isEmpty()) {
 			panel.show(selectedClient);
 		}
 
 		s.beginContent(c, r[0] + 1f, top, listW - 2f, view);
-		clientScroll.update(list.size() * 34f, view, s.dt);
-		s.beginList(c, r[0] + 6f, top, listW - 12f, view);
-		for (int i = 0; i < list.size(); i++) {
-			float y = top + i * 34f + 2f - clientScroll.pos;
-			if (y + 30f < top || y > top + view) {
-				continue;
+		// the sections that have something left after the search
+		List<Section> shown = new ArrayList<>();
+		float total = 0f;
+		for (Section section : SECTIONS) {
+			List<String> ids = section.ids().stream().filter(id -> search.matches(PaneModPanel.name(id))).toList();
+			if (!ids.isEmpty()) {
+				shown.add(new Section(section.title(), ids));
+				total += 15f + ids.size() * 34f;
 			}
-			clientCard(c, tr, list.get(i), x, y, listW - 20f, list.get(i).equals(selectedClient));
 		}
-		if (list.isEmpty()) {
+		clientScroll.update(total, view, s.dt);
+		s.beginList(c, r[0] + 6f, top, listW - 12f, view);
+		float y = top + 2f - clientScroll.pos;
+		for (Section section : shown) {
+			PaneUi.text(c, tr, section.title(), x + 2f, y + 4f, PaneUi.TEXT_DIM, 0.75f, true, false);
+			y += 15f;
+			for (String id : section.ids()) {
+				if (y + 30f >= top && y <= top + view) {
+					clientCard(c, tr, id, x, y, listW - 20f, id.equals(selectedClient));
+				}
+				y += 34f;
+			}
+		}
+		if (shown.isEmpty()) {
 			PaneUi.text(c, tr, "Nothing found", x + 6f, top + 8f, PaneUi.TEXT_DIM, 0.85f, false, false);
 		}
 		s.endList(c);
@@ -136,12 +153,11 @@ final class PaneModsTab {
 		Boolean enabled = PaneModPanel.enabled(id);
 		boolean on = enabled == null || enabled;
 		int accent = PaneUi.accent();
-		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(2f * hv, 0f);
 		float cw = w - 2f;
-		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(0x40FFFFFF, 0.35f + 0.4f * hv + 0.2f * sel));
+		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(0x40FFFFFF, 0.35f + 0.15f * hv + 0.2f * sel));
 		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(accent, 0.2f * sel));
 		PaneUi.rrect(c, x, y + 8f, 2.5f, 14f, 1.2f, PaneUi.fade(accent, sel));
+		PaneUi.hoverGlow(c, x, y, cw, 30f, 8f, hv);
 		PaneUi.rrect(c, x + 6f, y + 5f, 20f, 20f, 6f, PaneUi.fade(accent, on ? 0.4f + 0.3f * hv : 0.12f + 0.15f * hv));
 		PaneUi.iconScale = 1f + 0.14f * hv;
 		PaneUi.vector(c, PaneModPanel.icon(id), x + 16f, y + 15f, 13f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
@@ -154,7 +170,6 @@ final class PaneModsTab {
 			s.area("pane.client." + id + ".on", tx - 2f, y + 4f, 30f, 22f, () -> PaneModPanel.flip(id), null);
 			PaneUi.toggle(c, "client." + id, tx, y + 8.5f, enabled);
 		}
-		c.getMatrices().popMatrix();
 	}
 
 	/** The wheel over the list of our mods scrolls that list, over the settings it scrolls those. */
@@ -253,18 +268,18 @@ final class PaneModsTab {
 		float strength = on ? 0.62f : 0.32f + 0.14f * hv;
 		fadeRight(c, x + h, y, (w - h) * (on ? 0.92f : 0.75f), h, color, strength);
 		modTile(c, tr, mod, x, y, h, 7f, false);
-		float nudge = 2f * hv;
 		float room = w - h - 12f - tools;
 		String feature = PaneDupes.feature(mod);
 		String under = gone ? "Removed when you close the game"
 			: feature != null ? mod.version() + "  -  Pane has this" : mod.version();
-		PaneUi.text(c, tr, s.fit(tr, mod.name(), room, 0.9f), x + h + 7f + nudge, y + 5f, PaneUi.TEXT, 0.9f, on, false);
-		PaneUi.text(c, tr, s.fit(tr, under, room, 0.7f), x + h + 7f + nudge, y + 18f,
+		PaneUi.text(c, tr, s.fit(tr, mod.name(), room, 0.9f), x + h + 7f, y + 5f, PaneUi.TEXT, 0.9f, on, false);
+		PaneUi.text(c, tr, s.fit(tr, under, room, 0.7f), x + h + 7f, y + 18f,
 			gone ? PaneUi.RED : feature != null ? PaneUi.YELLOW
 				: PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, on ? 0.6f : 0f), 0.7f, false, false);
 		if (on) {
 			PaneUi.rrectBorder(c, x, y, w, h, 7f, 1.2f * PaneUi.px, 0xFF000000 | color);
 		}
+		PaneUi.hoverGlow(c, x, y, w, h, 7f, hv);
 		float bx = x + w - 23f;
 		if (trash) {
 			toolButton(c, "pane.mod.trash." + mod.id(), bx, y + 4f, trashIn, gone ? 0x607DB45C : 0xC09E3B36,

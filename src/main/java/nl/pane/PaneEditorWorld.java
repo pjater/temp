@@ -5,7 +5,9 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.resource.DataConfiguration;
 import net.minecraft.resource.featuretoggle.FeatureFlags;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.text.Text;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.gen.GeneratorOptions;
@@ -16,24 +18,22 @@ import net.minecraft.world.rule.GameRules;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.stream.Stream;
 
-/** The throwaway flat world the HUD editor opens when you are not playing. It is deleted afterwards. */
+/**
+ * The flat test world the HUD editor opens when you are not playing. It is kept and opened again next time.
+ * You only leave it with the editor's Leave button or with Save and Quit.
+ */
 final class PaneEditorWorld {
 	static final String NAME = "pane-hud-editor";
-	/** Only a folder with this file in it is ever deleted. */
+	/** Marks a world folder as the test world. */
 	private static final String MARKER = "pane-temporary";
 
-	private enum State {
-		IDLE, LOADING, EDITING, LEAVING
-	}
-
-	private static State state = State.IDLE;
-	private static String folder = NAME;
-	private static boolean cleanedAtStart;
+	private static boolean loading;
+	private static boolean leaving;
 	/** Ticks spent back on the title screen while waiting for the world. */
 	private static int waited;
+	private static MinecraftServer checked;
+	private static boolean checkedResult;
 
 	private PaneEditorWorld() {
 	}
@@ -41,72 +41,67 @@ final class PaneEditorWorld {
 	static void start(Screen parent) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		Path saves = mc.getLevelStorage().getSavesDirectory();
-		delete(saves.resolve(NAME));
 		// a world of your own with that name is left alone
-		folder = Files.exists(saves.resolve(NAME)) ? NAME + "-" + System.currentTimeMillis() : NAME;
+		String folder = NAME;
+		for (int n = 2; Files.exists(saves.resolve(folder)) && !Files.exists(saves.resolve(folder).resolve(MARKER)); n++) {
+			folder = NAME + "-" + n;
+		}
+		loading = true;
+		waited = 0;
+		if (Files.exists(saves.resolve(folder).resolve("level.dat"))) {
+			mc.createIntegratedServerLoader().start(folder, () -> mc.setScreen(parent));
+			return;
+		}
 		try {
 			Files.createDirectories(saves.resolve(folder));
-			Files.writeString(saves.resolve(folder).resolve(MARKER), "Made by the Pane HUD editor.");
+			Files.writeString(saves.resolve(folder).resolve(MARKER), "The test world of the Pane HUD editor.");
 		} catch (IOException ignored) {
 		}
-		state = State.LOADING;
-		waited = 0;
 		LevelInfo info = new LevelInfo(folder, GameMode.SURVIVAL, false, Difficulty.PEACEFUL, true,
 			new GameRules(FeatureFlags.DEFAULT_ENABLED_FEATURES), DataConfiguration.SAFE_MODE);
 		mc.createIntegratedServerLoader().createAndStart(folder, info, new GeneratorOptions(0L, false, false),
 			WorldPresets::createTestOptions, parent);
 	}
 
-	/** True while the editor runs in the temporary world, so closing it must leave that world. */
+	/** True while you are in the test world. */
 	static boolean active() {
-		return state == State.EDITING;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		MinecraftServer server = mc.getServer();
+		if (mc.world == null || server == null) {
+			return false;
+		}
+		if (server != checked) {
+			checked = server;
+			checkedResult = Files.exists(server.getSavePath(WorldSavePath.ROOT).resolve(MARKER));
+		}
+		return checkedResult;
 	}
 
+	/** Leaves the test world on the next tick; the world is saved. */
 	static void leave() {
-		state = State.LEAVING;
+		leaving = true;
 	}
 
 	static void tick(MinecraftClient mc) {
-		if (!cleanedAtStart && mc.world == null) {
-			cleanedAtStart = true;
-			delete(mc.getLevelStorage().getSavesDirectory().resolve(NAME));
-		}
-		switch (state) {
-			case LOADING -> {
-				if (mc.world != null && mc.player != null && mc.currentScreen == null) {
-					state = State.EDITING;
-					mc.setScreen(new PaneHudEditor(null));
-				} else if (mc.world == null
-						&& (mc.currentScreen instanceof TitleScreen || mc.currentScreen instanceof PaneTitleScreen)
-						&& ++waited > 100) {
-					state = State.IDLE; // loading was cancelled or failed
-				}
-			}
-			case LEAVING -> {
-				if (mc.world != null) {
-					mc.disconnect(Text.literal("Left the HUD editor"));
-				} else if (!mc.isIntegratedServerRunning()) {
-					delete(mc.getLevelStorage().getSavesDirectory().resolve(folder));
-					state = State.IDLE;
-				}
-			}
-			case EDITING -> {
-				if (mc.world == null) {
-					state = State.LEAVING;
-				}
-			}
-			default -> {
+		if (leaving) {
+			leaving = false;
+			if (mc.world != null) {
+				mc.disconnect(Text.literal("Saving the test world"));
+				mc.setScreen(null);
 			}
 		}
-	}
-
-	private static void delete(Path world) {
-		if (!Files.exists(world.resolve(MARKER))) {
+		if (!loading) {
 			return;
 		}
-		try (Stream<Path> files = Files.walk(world)) {
-			files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
-		} catch (IOException ignored) {
+		if (mc.world != null && mc.player != null && mc.currentScreen == null) {
+			loading = false;
+			if (active()) {
+				mc.setScreen(new PaneHudEditor(null));
+			}
+		} else if (mc.world == null
+				&& (mc.currentScreen instanceof TitleScreen || mc.currentScreen instanceof PaneTitleScreen)
+				&& ++waited > 100) {
+			loading = false; // loading was cancelled or failed
 		}
 	}
 }

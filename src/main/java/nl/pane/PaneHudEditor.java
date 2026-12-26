@@ -40,8 +40,7 @@ public class PaneHudEditor extends Screen {
 
 	private final Screen parent;
 	private final List<Hit> hits = new ArrayList<>();
-	private final PaneModPanel panel = new PaneModPanel(() -> {
-	});
+	private final PaneModPanel panel = new PaneModPanel();
 	private final Deque<String> history = new ArrayDeque<>();
 	private String saved;
 	private long changedAt;
@@ -268,7 +267,10 @@ public class PaneHudEditor extends Screen {
 		float open = PaneAnim.openProgress(0f, 320f);
 		PaneUi.alpha = open;
 		float total = 0f;
-		for (String label : new String[] {"Undo", "Reset", "Test", "Done"}) {
+		boolean testWorld = PaneEditorWorld.active();
+		String[] labels = testWorld ? new String[] {"Undo", "Reset", "Leave", "Done"}
+			: new String[] {"Undo", "Reset", "Done"};
+		for (String label : labels) {
 			total += PaneUi.width(this.textRenderer, label, 0.75f, false) + (label.equals("Done") ? 24f : 34f);
 		}
 		float bx = (this.width - total + 4f) / 2f;
@@ -276,11 +278,20 @@ public class PaneHudEditor extends Screen {
 		bx += button(c, "undo", "Undo", bx, by, !history.isEmpty() || !snapshot().equals(saved), false, mouseX, mouseY,
 			this::undo);
 		bx += button(c, "reset", "Reset", bx, by, true, false, mouseX, mouseY, this::reset);
-		bx += button(c, "m_keys", "Test", bx, by, true, false, mouseX, mouseY, this::test);
-		button(c, null, "Done", bx, by, true, true, mouseX, mouseY, this::close);
+		if (testWorld) {
+			bx += button(c, null, "Leave", bx, by, true, false, mouseX, mouseY, this::leave);
+		}
+		button(c, null, "Done", bx, by, true, true, mouseX, mouseY, this::hide);
 		String hint = "Drag to move  -  scroll to resize  -  click for settings  -  right click to hide or reset";
 		float tw = PaneUi.width(this.textRenderer, hint, 0.7f, false);
 		PaneUi.text(c, this.textRenderer, hint, (this.width - tw) / 2f, by + 23f, PaneUi.TEXT, 0.7f, false, true);
+		String broken = PaneHealth.summary();
+		if (!broken.isEmpty()) {
+			String warning = "Not working in this Minecraft version: " + broken;
+			float ww = PaneUi.width(this.textRenderer, warning, 0.7f, false);
+			PaneUi.text(c, this.textRenderer, warning, (this.width - ww) / 2f, by + 33f, PaneUi.YELLOW, 0.7f, false,
+				true);
+		}
 
 		drawer(c, mouseX, mouseY);
 		PaneUi.alpha = 1f;
@@ -330,10 +341,11 @@ public class PaneHudEditor extends Screen {
 				Hit hit = new Hit(x + 4f, ry, DRAWER - 8f, rh, () -> pick(id));
 				float hv = PaneAnim.approach(("hude.row." + i).intern(), hit.has(mouseX, mouseY) ? 1f : 0f, 16f);
 				PaneUi.rrect(c, x + 4f, ry, DRAWER - 8f, rh, 6f,
-					id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.7f * hv));
-				PaneUi.vector(c, PaneModPanel.icon(id), x + 15f + 2f * hv, ry + rh / 2f, 11f,
+					id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.2f * hv));
+				PaneUi.hoverGlow(c, x + 4f, ry, DRAWER - 8f, rh, 6f, hv);
+				PaneUi.vector(c, PaneModPanel.icon(id), x + 15f, ry + rh / 2f, 11f,
 					on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
-				PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), x + 26f + 2f * hv, ry + rh / 2f - 3.5f,
+				PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), x + 26f, ry + rh / 2f - 3.5f,
 					on ? PaneUi.TEXT : PaneUi.TEXT_DIM, 0.78f, false, false);
 				PaneUi.toggle(c, "hude." + id, x + DRAWER - 32f, ry + rh / 2f - 6.5f, on);
 				hits.add(hit);
@@ -351,10 +363,17 @@ public class PaneHudEditor extends Screen {
 		hits.add(tab);
 	}
 
-	/** Closes the editor but stays in the world, so you can try the HUD while playing. */
-	private void test() {
+	/** Puts the editor away; you stay in the world. */
+	private void hide() {
 		commit();
 		PaneConfig.save();
+		this.client.setScreen(null);
+	}
+
+	/** Test world only: save it and go back to the menu. */
+	private void leave() {
+		PaneConfig.save();
+		PaneEditorWorld.leave();
 		this.client.setScreen(null);
 	}
 
@@ -432,6 +451,39 @@ public class PaneHudEditor extends Screen {
 		return true;
 	}
 
+	/** Lines that something of w by h can snap to on the mods: {where it would start, where the guide is drawn}. */
+	private void modLines(List<float[]> xs, List<float[]> ys, float w, float h, PaneHud.Mod skip) {
+		for (PaneHud.Mod o : PaneHud.Mod.values()) {
+			if (o == skip || !PaneHud.state(o).on) {
+				continue;
+			}
+			float l = left(o);
+			float t = top(o);
+			float r = l + PaneHud.width(o);
+			float b = t + PaneHud.height(o);
+			xs.add(new float[] {l, l});
+			xs.add(new float[] {r - w, r});
+			xs.add(new float[] {(l + r - w) / 2f, (l + r) / 2f});
+			ys.add(new float[] {t, t});
+			ys.add(new float[] {b - h, b});
+			ys.add(new float[] {b + 2f, b + 1f});
+			ys.add(new float[] {t - h - 2f, t - 1f});
+		}
+	}
+
+	/** The nearest line within reach, or the value itself without a guide. */
+	private static float[] snap(float value, List<float[]> lines) {
+		float best = SNAP;
+		float[] found = {value, Float.NaN};
+		for (float[] line : lines) {
+			if (Math.abs(value - line[0]) < best) {
+				best = Math.abs(value - line[0]);
+				found = line;
+			}
+		}
+		return found;
+	}
+
 	private void dragPart(float mouseX, float mouseY) {
 		float[] o = PaneVanilla.offset(heldPart);
 		float[] b = box(heldPart);
@@ -440,18 +492,19 @@ public class PaneHudEditor extends Screen {
 		float baseY = b[1] - o[1] * this.height;
 		float x = Math.max(0f, Math.min(this.width - b[2], mouseX - grabX));
 		float y = Math.max(0f, Math.min(this.height - b[3], mouseY - grabY));
-		// snaps back to its normal place and to the middle
-		guideX = null;
-		if (Math.abs(x - (this.width - b[2]) / 2f) < SNAP) {
-			x = (this.width - b[2]) / 2f;
-			guideX = this.width / 2f;
-		}
-		if (Math.abs(x - baseX) < SNAP) {
-			x = baseX;
-		}
-		if (Math.abs(y - baseY) < SNAP) {
-			y = baseY;
-		}
+		// snaps to its normal place, to the middle and to the edges of your HUD mods
+		List<float[]> xs = new ArrayList<>();
+		List<float[]> ys = new ArrayList<>();
+		xs.add(new float[] {baseX, Float.NaN});
+		ys.add(new float[] {baseY, Float.NaN});
+		xs.add(new float[] {(this.width - b[2]) / 2f, this.width / 2f});
+		modLines(xs, ys, b[2], b[3], null);
+		float[] sx = snap(x, xs);
+		float[] sy = snap(y, ys);
+		x = sx[0];
+		y = sy[0];
+		guideX = Float.isNaN(sx[1]) ? null : sx[1];
+		guideY = Float.isNaN(sy[1]) ? null : sy[1];
 		o[0] = (x - baseX) / this.width;
 		o[1] = (y - baseY) / this.height;
 	}
@@ -488,35 +541,13 @@ public class PaneHudEditor extends Screen {
 		ys.add(new float[] {(this.height - h) / 2f, this.height / 2f});
 		ys.add(new float[] {0f, 0f});
 		ys.add(new float[] {this.height - h, this.height - 1f});
-		for (PaneHud.Mod o : PaneHud.Mod.values()) {
-			if (o != held && PaneHud.state(o).on) {
-				xs.add(new float[] {left(o), left(o)});
-				xs.add(new float[] {left(o) + PaneHud.width(o) - w, left(o) + PaneHud.width(o)});
-				ys.add(new float[] {top(o), top(o)});
-				ys.add(new float[] {top(o) + PaneHud.height(o) + 2f, top(o) + PaneHud.height(o) + 1f});
-				ys.add(new float[] {top(o) - h - 2f, top(o) - 1f});
-			}
-		}
-		guideX = null;
-		guideY = null;
-		float best = SNAP;
-		float sx = x;
-		for (float[] line : xs) {
-			if (Math.abs(x - line[0]) < best) {
-				best = Math.abs(x - line[0]);
-				sx = line[0];
-				guideX = line[1];
-			}
-		}
-		best = SNAP;
-		float sy = y;
-		for (float[] line : ys) {
-			if (Math.abs(y - line[0]) < best) {
-				best = Math.abs(y - line[0]);
-				sy = line[0];
-				guideY = line[1];
-			}
-		}
+		modLines(xs, ys, w, h, held);
+		float[] snapX = snap(x, xs);
+		float[] snapY = snap(y, ys);
+		float sx = snapX[0];
+		float sy = snapY[0];
+		guideX = Float.isNaN(snapX[1]) ? null : snapX[1];
+		guideY = Float.isNaN(snapY[1]) ? null : snapY[1];
 		PaneConfig.Hud s = PaneHud.state(held);
 		s.x = PaneAnim.clamp01(sx / Math.max(1f, this.width - w));
 		s.y = PaneAnim.clamp01(sy / Math.max(1f, this.height - h));
@@ -551,8 +582,8 @@ public class PaneHudEditor extends Screen {
 			return true;
 		}
 		// the editor key switches back to playing
-		if (input.key() == PaneConfig.get().editorKey) {
-			test();
+		if (PaneBinds.matches("editor", input)) {
+			hide();
 			return true;
 		}
 		return super.keyPressed(input);
@@ -563,14 +594,10 @@ public class PaneHudEditor extends Screen {
 		return false;
 	}
 
+	/** Escape: never leaves a world. In the test world it only hides the editor. */
 	@Override
 	public void close() {
 		PaneConfig.save();
-		if (PaneEditorWorld.active()) {
-			PaneEditorWorld.leave();
-			this.client.setScreen(null);
-		} else {
-			this.client.setScreen(parent);
-		}
+		this.client.setScreen(PaneEditorWorld.active() ? null : parent);
 	}
 }

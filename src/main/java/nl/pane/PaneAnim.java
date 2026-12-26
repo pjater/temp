@@ -22,6 +22,11 @@ public final class PaneAnim {
 	private static final Map<Object, State>[] OBJ = new Map[] {
 		new WeakHashMap<Object, State>(), new WeakHashMap<Object, State>(), new WeakHashMap<Object, State>()
 	};
+	@SuppressWarnings("unchecked")
+	private static final Map<Object, State>[] NAMES = new Map[] {
+		new HashMap<Object, State>(), new HashMap<Object, State>(), new HashMap<Object, State>()
+	};
+	private static final Map<String, State> GLIDES = new HashMap<>();
 	private static final Map<Long, State> KEYED = new HashMap<>();
 
 	private static long openNanos = System.nanoTime();
@@ -105,7 +110,8 @@ public final class PaneAnim {
 
 	/** Glijdt zacht naar target; de eerste keer begint de waarde meteen op target. */
 	public static float approach(Object key, int channel, float target, float speed) {
-		Map<Object, State> m = OBJ[channel];
+		// names are built on the fly: in a weak map they could be collected, and the animation would jump
+		Map<Object, State> m = key instanceof String ? NAMES[channel] : OBJ[channel];
 		long now = System.nanoTime();
 		State s = m.get(key);
 		if (s == null) {
@@ -120,6 +126,29 @@ public final class PaneAnim {
 
 	public static float approach(Object key, float target, float speed) {
 		return approach(key, 0, target, speed);
+	}
+
+	/**
+	 * Like approach, but one slow frame (a click that saves or recolours) can never make it jump to the end:
+	 * each frame counts for at most 1/50 s.
+	 */
+	static float glide(String key, float target) {
+		long now = System.nanoTime();
+		State s = GLIDES.get(key);
+		if (s == null || !enabled()) {
+			s = new State();
+			s.v = target;
+			s.t = now;
+			GLIDES.put(key, s);
+			return target;
+		}
+		float dt = Math.min(0.02f, (now - s.t) / 1_000_000_000f);
+		s.t = now;
+		s.v += (target - s.v) * (1f - (float) Math.exp(-dt * 14f));
+		if (Math.abs(target - s.v) < 0.004f) {
+			s.v = target;
+		}
+		return s.v;
 	}
 
 	public static float approachKey(long key, float target, float speed) {

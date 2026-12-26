@@ -1,63 +1,66 @@
 package nl.pane;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
-import org.lwjgl.glfw.GLFW;
 
-/** The keys of the client mods. A key code of 0 means "no key". */
+/** What the Pane keys do while you are playing. */
 public final class PaneKeys {
 	private PaneKeys() {
 	}
 
-	static boolean down(int key) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return key > 0 && mc.currentScreen == null && InputUtil.isKeyPressed(mc.getWindow(), key);
-	}
-
-	static String name(int key) {
-		return key <= 0 ? "None" : InputUtil.Type.KEYSYM.createFromCode(key).getLocalizedText().getString();
-	}
-
-	/** What a pressed key becomes while a key row waits: Escape keeps the old one, Delete clears it. */
-	static int picked(int pressed, int old) {
-		if (pressed == GLFW.GLFW_KEY_ESCAPE || pressed <= 0) {
-			return old;
-		}
-		return pressed == GLFW.GLFW_KEY_DELETE || pressed == GLFW.GLFW_KEY_BACKSPACE ? 0 : pressed;
-	}
-
 	/** A key went down during play. Returns true when nothing else should see it. */
-	public static boolean press(int key) {
-		PaneConfig cfg = PaneConfig.get();
-		if (key <= 0 || !cfg.enabled) {
+	public static boolean press(KeyInput input) {
+		if (!PaneConfig.get().enabled) {
 			return false;
 		}
-		if (key == cfg.editorKey) {
+		if (PaneBinds.matches("editor", input)) {
 			PaneHudEditor.open(null);
-			return true;
+			return true; // otherwise the editor gets the same press and closes again
 		}
+		act(InputUtil.fromKeyCode(input).getTranslationKey());
+		return false;
+	}
+
+	/** The same for a mouse button, for keys bound to one in Controls. */
+	public static void pressMouse(int button) {
+		if (!PaneConfig.get().enabled) {
+			return;
+		}
+		String pressed = InputUtil.Type.MOUSE.createFromCode(button).getTranslationKey();
+		if (is("editor", pressed)) {
+			PaneHudEditor.open(null);
+			return;
+		}
+		act(pressed);
+	}
+
+	private static boolean is(String id, String pressed) {
+		return !PaneBinds.get(id).isUnbound() && PaneBinds.get(id).getBoundKeyTranslationKey().equals(pressed);
+	}
+
+	private static void act(String pressed) {
+		PaneConfig cfg = PaneConfig.get();
 		boolean changed = false;
 		for (PaneHud.Mod m : PaneHud.Mod.values()) {
 			PaneConfig.Hud s = PaneHud.state(m);
-			if (s.key == key && !s.hold) {
+			if (!s.hold && is("hud." + m.name(), pressed)) {
 				s.on = !s.on;
 				changed = true;
 			}
 		}
-		if (cfg.zoom && !cfg.zoomHold && key == cfg.zoomKey) {
+		if (cfg.zoom && !cfg.zoomHold && is("zoom", pressed)) {
 			PaneClient.toggleZoom();
 		}
-		if (key == cfg.fullbrightKey && !cfg.fullbrightHold) {
+		if (!cfg.fullbrightHold && is("fullbright", pressed)) {
 			cfg.fullbright = !cfg.fullbright;
 			changed = true;
 		}
-		if (key == cfg.layersKey) {
+		if (is("layers", pressed)) {
 			cfg.skinLayers = !cfg.skinLayers;
 			changed = true;
 		}
 		if (changed) {
 			PaneConfig.save();
 		}
-		return false;
 	}
 }

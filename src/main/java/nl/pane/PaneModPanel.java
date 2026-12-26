@@ -32,6 +32,8 @@ final class PaneModPanel {
 		Consumer<Float> slide;
 		IntConsumer pick;
 		Runnable run;
+		/** Notes only: the colour, 0 for the normal dim text. */
+		int tone;
 	}
 
 	private record Hit(float x, float y, float w, float h, Runnable action) {
@@ -42,7 +44,6 @@ final class PaneModPanel {
 
 	private final List<Hit> hits = new ArrayList<>();
 	private final PaneScroll scroll = new PaneScroll();
-	private final Runnable openEditor;
 	private String id = "";
 	/** The key row that waits for a key. */
 	private boolean binding;
@@ -55,10 +56,6 @@ final class PaneModPanel {
 	private float mx;
 	private float my;
 	private float total;
-
-	PaneModPanel(Runnable openEditor) {
-		this.openEditor = openEditor;
-	}
 
 	String id() {
 		return id;
@@ -88,7 +85,7 @@ final class PaneModPanel {
 			case "zoom" -> "Zoom";
 			case "fullbright" -> "Fullbright";
 			case "warnings" -> "Warnings";
-			default -> "HUD editor";
+			default -> id;
 		};
 	}
 
@@ -166,8 +163,13 @@ final class PaneModPanel {
 		r.options = options;
 	}
 
-	private void key(List<Row> out, int code) {
-		row(out, Kind.KEY, "key", "Key").value = binding ? "Press a key..." : PaneKeys.name(code);
+	/** The key of this mod: the same binding as in Options > Controls. */
+	private void key(List<Row> out) {
+		row(out, Kind.KEY, "key", "Key").value = binding ? "Press a key..." : PaneBinds.keyName(id);
+		List<String> clashes = PaneBinds.clashes(id);
+		if (!clashes.isEmpty()) {
+			row(out, Kind.NOTE, null, "Also used by: " + String.join(", ", clashes)).tone = PaneUi.YELLOW;
+		}
 	}
 
 	private List<Row> rows() {
@@ -191,7 +193,7 @@ final class PaneModPanel {
 				toggle(out, "biome", "Biome", hud.biome, () -> hud.biome = !hud.biome);
 			}
 			section(out, "Controls");
-			key(out, hud.key);
+			key(out);
 			choice(out, "mode", "Key mode", hud.hold ? 1 : 0, i -> hud.hold = i == 1, "Toggle", "Hold");
 			return out;
 		}
@@ -208,18 +210,18 @@ final class PaneModPanel {
 				toggle(out, "m_layers", "Sleeves", cfg.layersSleeves, () -> cfg.layersSleeves = !cfg.layersSleeves);
 				toggle(out, "m_layers", "Pants", cfg.layersPants, () -> cfg.layersPants = !cfg.layersPants);
 				section(out, "Controls");
-				key(out, cfg.layersKey);
+				key(out);
 			}
 			case "zoom" -> {
 				row(out, Kind.NOTE, null, "Scroll while zooming to go further.");
 				section(out, "Controls");
-				key(out, cfg.zoomKey);
+				key(out);
 				choice(out, "mode", "Key mode", cfg.zoomHold ? 1 : 0, i -> cfg.zoomHold = i == 1, "Toggle", "Hold");
 			}
 			case "fullbright" -> {
 				row(out, Kind.NOTE, null, "Lights up caves and nights.");
 				section(out, "Controls");
-				key(out, cfg.fullbrightKey);
+				key(out);
 				choice(out, "mode", "Key mode", cfg.fullbrightHold ? 1 : 0, i -> cfg.fullbrightHold = i == 1,
 					"Toggle", "Hold");
 			}
@@ -229,16 +231,17 @@ final class PaneModPanel {
 				toggle(out, "m_totems", "Totems run out", cfg.warnTotem, () -> cfg.warnTotem = !cfg.warnTotem);
 				toggle(out, "m_effects", "An effect is ending", cfg.warnEffect,
 					() -> cfg.warnEffect = !cfg.warnEffect);
+				section(out, "Limits");
+				slider(out, "m_armor", "Armor left", cfg.warnArmorPercent + "%", (cfg.warnArmorPercent - 5) / 45f,
+					v -> cfg.warnArmorPercent = 5 + Math.round(v * 9f) * 5);
+				slider(out, "m_effects", "Effect time", cfg.warnEffectSeconds + "s", (cfg.warnEffectSeconds - 5) / 55f,
+					v -> cfg.warnEffectSeconds = 5 + Math.round(v * 11f) * 5);
 				section(out, "Sound");
 				toggle(out, "sound", "Soft chime", cfg.warnSound, () -> cfg.warnSound = !cfg.warnSound);
 				Row test = row(out, Kind.BUTTON, "m_warnings", "Show an example");
 				test.run = PaneWarnings::example;
 			}
 			default -> {
-				row(out, Kind.NOTE, null, "Place your HUD. The key opens the editor while playing.");
-				section(out, "Controls");
-				key(out, cfg.editorKey);
-				row(out, Kind.BUTTON, "m_editor", "Open the HUD editor").run = openEditor;
 			}
 		}
 		return out;
@@ -305,7 +308,7 @@ final class PaneModPanel {
 				PaneUi.text(c, tr, r.label, x + 10f, ry + 5f, PaneUi.TEXT_DIM, 0.72f, true, false);
 				ry += 15f;
 			} else if (r.kind == Kind.NOTE) {
-				ry = note(c, tr, r.label, x, ry, w);
+				ry = note(c, tr, r.label, x, ry, w, r.tone == 0 ? PaneUi.TEXT_DIM : r.tone);
 			} else {
 				draw(c, tr, r, i, x + 6f, ry, w - 12f, top, view);
 				ry += ROW;
@@ -323,7 +326,8 @@ final class PaneModPanel {
 		Hit whole = new Hit(x, y, w, ROW - 2f, null);
 		float hv = PaneAnim.approach(("panel.row." + id + "." + i).intern(), inside && whole.has(mx, my) ? 1f : 0f, 14f);
 		int accent = PaneUi.accent();
-		PaneUi.rrect(c, x, y, w, ROW - 2f, 7f, PaneUi.fade(0x28FFFFFF, 0.45f + 0.55f * hv));
+		PaneUi.rrect(c, x, y, w, ROW - 2f, 7f, PaneUi.fade(0x28FFFFFF, 0.45f + 0.2f * hv));
+		PaneUi.hoverGlow(c, x, y, w, ROW - 2f, 7f, hv);
 		PaneUi.rrect(c, x + 3f, y + 3f, 16f, 16f, 5f, PaneUi.fade(accent, 0.18f + 0.3f * hv));
 		PaneUi.vector(c, r.icon, x + 11f, y + 11f, 11f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, 0.5f + 0.5f * hv));
 		PaneUi.text(c, tr, r.label, x + 24f, y + 7.5f, PaneUi.TEXT, 0.8f, false, false);
@@ -375,11 +379,12 @@ final class PaneModPanel {
 					int index = o;
 					float cx = left + o * step + step / 2f;
 					Hit dot = new Hit(cx - step / 2f, y, step, ROW - 2f, null);
-					float h = PaneAnim.approach(("panel.color." + o).intern(), dot.has(mx, my) ? 1f : 0f, 16f);
-					if (o == r.active) {
-						PaneUi.circleRing(c, cx, y + 11f, 5.8f, 1f, 0xFFFFFFFF);
+					float h = PaneAnim.glide("panel.color." + o, dot.has(mx, my) ? 1f : 0f);
+					float ring = PaneAnim.glide("panel.color.ring." + id + "." + o, o == r.active ? 1f : 0f);
+					if (ring > 0.01f) {
+						PaneUi.circleRing(c, cx, y + 11f, 4.4f + 1.4f * ring, 1f, PaneUi.fade(0xFFFFFFFF, ring));
 					}
-					PaneUi.disc(c, cx, y + 11f, 3.6f + 0.8f * h, o == 1 ? accent : PaneHud.COLORS[o]);
+					PaneUi.disc(c, cx, y + 11f, 3.6f + 1.2f * h, o == 1 ? accent : PaneHud.COLORS[o]);
 					hit(cx - step / 2f, y, step, ROW - 2f, top, view, saved(() -> r.pick.accept(index)));
 				}
 			}
@@ -392,7 +397,7 @@ final class PaneModPanel {
 				hit(x, y, w, ROW - 2f, top, view, () -> binding = true);
 			}
 			case BUTTON -> {
-				float ax = right - 8f + 2f * hv;
+				float ax = right - 8f;
 				PaneUi.line(c, ax - 3f, y + 7f, ax + 1f, y + 11f, 1.3f, PaneUi.TEXT);
 				PaneUi.line(c, ax + 1f, y + 11f, ax - 3f, y + 15f, 1.3f, PaneUi.TEXT);
 				hit(x, y, w, ROW - 2f, top, view, r.run);
@@ -418,17 +423,17 @@ final class PaneModPanel {
 		}
 	}
 
-	private float note(DrawContext c, TextRenderer tr, String text, float x, float y, float w) {
+	private float note(DrawContext c, TextRenderer tr, String text, float x, float y, float w, int color) {
 		StringBuilder line = new StringBuilder();
 		for (String word : text.split(" ")) {
 			if (line.length() > 0 && PaneUi.width(tr, line + " " + word, 0.78f, false) > w - 20f) {
-				PaneUi.text(c, tr, line.toString(), x + 10f, y + 3f, PaneUi.TEXT_DIM, 0.78f, false, false);
+				PaneUi.text(c, tr, line.toString(), x + 10f, y + 3f, color, 0.78f, false, false);
 				y += 11f;
 				line.setLength(0);
 			}
 			line.append(line.length() > 0 ? " " : "").append(word);
 		}
-		PaneUi.text(c, tr, line.toString(), x + 10f, y + 3f, PaneUi.TEXT_DIM, 0.78f, false, false);
+		PaneUi.text(c, tr, line.toString(), x + 10f, y + 3f, color, 0.78f, false, false);
 		return y + 16f;
 	}
 
@@ -454,19 +459,7 @@ final class PaneModPanel {
 		if (!binding) {
 			return false;
 		}
-		PaneConfig cfg = PaneConfig.get();
-		int key = input.key();
-		PaneHud.Mod mod = hud(id);
-		if (mod != null) {
-			PaneHud.state(mod).key = PaneKeys.picked(key, PaneHud.state(mod).key);
-		} else {
-			switch (id) {
-				case "zoom" -> cfg.zoomKey = PaneKeys.picked(key, cfg.zoomKey);
-				case "fullbright" -> cfg.fullbrightKey = PaneKeys.picked(key, cfg.fullbrightKey);
-				case "layers" -> cfg.layersKey = PaneKeys.picked(key, cfg.layersKey);
-				default -> cfg.editorKey = PaneKeys.picked(key, cfg.editorKey);
-			}
-		}
+		PaneBinds.bind(id, input.key());
 		binding = false;
 		PaneConfig.save();
 		return true;

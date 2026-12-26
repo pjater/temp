@@ -17,7 +17,7 @@ public abstract class KeyboardMixin {
 	private void pane$keys(long window, int action, KeyInput input, CallbackInfo ci) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (action == GLFW.GLFW_PRESS && client.currentScreen == null && client.world != null
-				&& PaneKeys.press(input.key())) {
+				&& PaneKeys.press(input)) {
 			ci.cancel();
 		}
 	}

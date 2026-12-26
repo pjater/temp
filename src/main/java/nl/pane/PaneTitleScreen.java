@@ -798,16 +798,15 @@ public class PaneTitleScreen extends Screen {
 	private void accountRow(DrawContext c, TextRenderer tr, String id, String name, Supplier<SkinTextures> face,
 			float x, float y, float w, Runnable pick, Runnable remove) {
 		float hv = area(id, x, y, w, 21f, pick, null);
-		PaneUi.rrect(c, x, y, w, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
-		float nudge = PaneAnim.spring(("row." + id).intern(), over(x, y, w, 21f) ? 2f : 0f);
+		PaneUi.hoverGlow(c, x, y, w, 21f, 7f, hv);
 		// the face of the signed-in account is already loaded for the top bar
 		Identifier picked = PaneWardrobe.worn(name);
 		if (picked != null) {
-			PaneFace.draw(c, picked, x + 5f + nudge, y + 3.5f, 14f, 4f);
+			PaneFace.draw(c, picked, x + 5f, y + 3.5f, 14f, 4f);
 		} else {
-			head(c, name.equals(username) && skin != null ? skin : face, x + 5f + nudge, y + 3.5f, 14f);
+			head(c, name.equals(username) && skin != null ? skin : face, x + 5f, y + 3.5f, 14f);
 		}
-		PaneUi.text(c, tr, fit(tr, name, w - 42f, 0.95f), x + 23f + nudge, y + 6.2f, PaneUi.TEXT, 0.95f, false, false);
+		PaneUi.text(c, tr, fit(tr, name, w - 42f, 0.95f), x + 23f, y + 6.2f, PaneUi.TEXT, 0.95f, false, false);
 		if (name.equals(username)) {
 			int tick = PaneRender.lerp(PaneUi.accent(), 0xFFFFFFFF, 0.35f);
 			PaneUi.line(c, x + w - 13f, y + 10.5f, x + w - 10.8f, y + 12.8f, 1.2f, tick);
@@ -1365,10 +1364,11 @@ public class PaneTitleScreen extends Screen {
 				}
 			}, null);
 			float g = grow("pane.mods." + i, bx, ry, bw, 23f) * 0.6f;
-			PaneUi.rrect(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.4f * hv));
+			PaneUi.rrect(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.15f * hv));
+			PaneUi.hoverGlow(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, hv);
 			PaneUi.rrect(c, bx + 4f, ry + 2.5f, 18f, 18f, 5f, 0x30000000);
 			PaneModButtons.icon(c, entry, bx + 5f, ry + 3.5f, 16f);
-			PaneUi.text(c, tr, fit(tr, entry.label(), bw - 34f, 0.95f), bx + 28f + 1.5f * hv, ry + 7.2f, PaneUi.TEXT,
+			PaneUi.text(c, tr, fit(tr, entry.label(), bw - 34f, 0.95f), bx + 28f, ry + 7.2f, PaneUi.TEXT,
 				0.95f, false, false);
 		}
 		endList(c);

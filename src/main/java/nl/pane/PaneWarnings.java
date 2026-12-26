@@ -66,7 +66,7 @@ final class PaneWarnings {
 		for (EquipmentSlot slot : ARMOR) {
 			ItemStack stack = mc.player.getEquippedStack(slot);
 			boolean low = stack.isDamageable()
-				&& stack.getMaxDamage() - stack.getDamage() <= Math.max(1, stack.getMaxDamage() / 10);
+				&& stack.getMaxDamage() - stack.getDamage() <= Math.max(1, stack.getMaxDamage() * cfg.warnArmorPercent / 100);
 			if (!low) {
 				BROKEN.remove(slot);
 			} else if (BROKEN.add(slot) && cfg.warnArmor) {
@@ -91,12 +91,12 @@ final class PaneWarnings {
 			if (e.isInfinite() || e.isAmbient()) {
 				continue;
 			}
-			if (e.getDuration() > 300) {
+			if (e.getDuration() > (cfg.warnEffectSeconds + 5) * 20) {
 				EFFECTS.put(name, false);
-			} else if (e.getDuration() <= 200 && Boolean.FALSE.equals(EFFECTS.get(name))) {
+			} else if (e.getDuration() <= cfg.warnEffectSeconds * 20 && Boolean.FALSE.equals(EFFECTS.get(name))) {
 				EFFECTS.put(name, true);
 				if (cfg.warnEffect) {
-					add(name + " ends in 10 seconds", "m_effects");
+					add(name + " ends in " + cfg.warnEffectSeconds + " seconds", "m_effects");
 				}
 			}
 		}

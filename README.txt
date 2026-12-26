@@ -1,10 +1,15 @@
-Pane 1.6.0
+Pane 1.8.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.8.0: all Pane keys are in Options > Controls (clashes are shown there and in Pane), client mods in sections, green
+hover instead of sliding and growing, the HUD editor test world is kept (leave it with Leave or Save and Quit), Done
+hides the editor, vanilla HUD parts snap to HUD mods, sliders for the armor and effect warnings, "Reset all" in Pane
+settings, and the HUD editor says which features do not work in this Minecraft version.
 
 1.7.0: one settings panel with icons for every client mod (Mods tab and HUD editor), search in settings, mods and
 wardrobe, one switch style, Undo/Reset/Test in the HUD editor, move the vanilla HUD, warnings for armor, totems and

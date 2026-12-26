@@ -218,6 +218,20 @@ public final class PaneUi {
 	}
 
 	/** Rounded outline of the given thickness in real pixels. */
+	/** The soft green of everything under the mouse. */
+	static final int HOVER = 0xFF4ADE80;
+
+	/** The hover look of cards and rows: a green tint, outline and soft halo that fade in. Nothing moves. */
+	static void hoverGlow(DrawContext c, float x, float y, float w, float h, float r, float hv) {
+		if (hv < 0.01f) {
+			return;
+		}
+		float e = PaneAnim.easeOut(hv);
+		rrectBorder(c, x - 1.5f, y - 1.5f, w + 3f, h + 3f, r + 1.5f, 1.5f * px, fade(HOVER, 0.16f * e));
+		rrect(c, x, y, w, h, r, fade(HOVER, 0.10f * e));
+		rrectBorder(c, x, y, w, h, r, px, fade(HOVER, 0.85f * e));
+	}
+
 	public static void rrectBorder(DrawContext c, float x, float y, float w, float h, float r, float thickPx, int color) {
 		color = a(color);
 		if ((color >>> 24) == 0 || w <= 0 || h <= 0) {

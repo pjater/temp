@@ -29,7 +29,7 @@ public final class PaneClient {
 		}
 		double gamma = mc.options.getGamma().getValue();
 		boolean bright = cfg.enabled && cfg.fullbright
-			&& (!cfg.fullbrightHold || PaneKeys.down(cfg.fullbrightKey));
+			&& (!cfg.fullbrightHold || PaneBinds.held("fullbright"));
 		if (bright) {
 			if (gamma < FULLBRIGHT) {
 				cfg.gammaBefore = Math.min(1.0, gamma);
@@ -42,6 +42,7 @@ public final class PaneClient {
 		if (mc.world == null) {
 			zoomToggled = false;
 		}
+		PaneBinds.migrate(cfg);
 		PaneEditorWorld.tick(mc);
 		PaneWarnings.tick(mc);
 
@@ -87,7 +88,7 @@ public final class PaneClient {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		PaneConfig cfg = PaneConfig.get();
 		boolean on = cfg.enabled && cfg.zoom && mc.currentScreen == null && mc.world != null
-			&& (cfg.zoomHold ? PaneKeys.down(cfg.zoomKey) : zoomToggled);
+			&& (cfg.zoomHold ? PaneBinds.held("zoom") : zoomToggled);
 		if (!on) {
 			zoomLevel = 4f;
 		}

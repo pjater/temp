@@ -149,7 +149,7 @@ public final class PaneHud {
 	/** Whether a mod is on screen right now: switched on, and its key held when it asks for that. */
 	private static boolean visible(Mod mod) {
 		PaneConfig.Hud s = state(mod);
-		return s.on && (!s.hold || PaneKeys.down(s.key));
+		return s.on && (!s.hold || PaneBinds.held("hud." + mod.name()));
 	}
 
 	/** Called at the end of the in-game HUD. */
@@ -174,9 +174,8 @@ public final class PaneHud {
 		}
 		PaneWarnings.render(c);
 		if (PaneEditorWorld.active() && mc.currentScreen == null) {
-			int key = PaneConfig.get().editorKey;
-			String hint = key > 0 ? PaneKeys.name(key) + ": back to the HUD editor"
-				: "Esc, then HUD editor to go back";
+			String hint = !PaneBinds.get("editor").isUnbound()
+				? PaneBinds.keyName("editor") + ": back to the HUD editor" : "Esc, then HUD editor to go back";
 			float hw = PaneUi.width(mc.textRenderer, hint, 0.8f, false) + 16f;
 			PaneUi.rrect(c, (sw - hw) / 2f, 24f, hw, 15f, 7.5f, 0xC0151821);
 			PaneUi.text(c, mc.textRenderer, hint, (sw - hw) / 2f + 8f, 28f, PaneUi.TEXT, 0.8f, false, false);

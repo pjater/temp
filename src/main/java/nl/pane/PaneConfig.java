@@ -93,6 +93,12 @@ public class PaneConfig {
 	public boolean warnTotem = true;
 	public boolean warnEffect = true;
 	public boolean warnSound = true;
+	/** Armor warns when this much of its durability is left, in percent. */
+	public int warnArmorPercent = 10;
+	/** An effect warns this many seconds before it ends. */
+	public int warnEffectSeconds = 10;
+	/** True once the old keys below were carried over to Minecraft's controls. */
+	public boolean keysMoved = false;
 	public boolean zoom = true;
 	/** GLFW key code of zoom (C). */
 	public int zoomKey = 67;
@@ -187,6 +193,23 @@ public class PaneConfig {
 			Files.writeString(path(), GSON.toJson(get()));
 		} catch (IOException ignored) {
 		}
+	}
+
+	/** Every setting back to the start. Favourites, the last server and what Pane remembers for you stay. */
+	public static void resetAll() {
+		PaneConfig old = get();
+		PaneConfig fresh = new PaneConfig();
+		fresh.configVersion = old.configVersion;
+		fresh.keysMoved = old.keysMoved;
+		fresh.favoriteWorlds = old.favoriteWorlds;
+		fresh.favoriteServers = old.favoriteServers;
+		fresh.lastServerName = old.lastServerName;
+		fresh.lastServerAddress = old.lastServerAddress;
+		fresh.dupesSeen = old.dupesSeen;
+		fresh.gammaBefore = old.gammaBefore;
+		instance = fresh;
+		PaneBinds.resetAll();
+		save();
 	}
 
 	public int accentColor() {

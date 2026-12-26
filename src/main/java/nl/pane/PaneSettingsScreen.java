@@ -34,6 +34,8 @@ public class PaneSettingsScreen extends Screen {
 	private float rippleY;
 	private long rippleAt;
 	private long categoryAt;
+	/** When "Reset all" was clicked once. */
+	private long resetAt;
 	private float pill = Float.NaN;
 	private long frameAt;
 
@@ -171,10 +173,8 @@ public class PaneSettingsScreen extends Screen {
 			final int index = i;
 			float ry = y + 46f + i * 24f;
 			float hv = hover("set.cat." + i, x + 8f, ry, rail - 16f, 21f);
-			if (i != category) {
-				PaneUi.rrect(c, x + 8f, ry, rail - 16f, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
-			}
-			PaneUi.text(c, tr, CATEGORIES[i], x + 18f + 3f * hv, ry + 6f,
+			PaneUi.hoverGlow(c, x + 8f, ry, rail - 16f, 21f, 7f, hv);
+			PaneUi.text(c, tr, CATEGORIES[i], x + 18f, ry + 6f,
 				i == category ? PaneUi.TEXT : PaneUi.TEXT_DIM, 1f, false, false);
 			hits.add(new Hit(x + 8f, ry, rail - 16f, 21f, () -> pickCategory(index)));
 		}
@@ -186,11 +186,13 @@ public class PaneSettingsScreen extends Screen {
 			final int index = i;
 			float cx = x + 22f + i * 19f;
 			float cy = y + h - 19f;
-			float hv = hover("set.accent." + i, cx - 8f, cy - 8f, 16f, 16f);
-			if (i == cfg.accent) {
-				PaneUi.circleRing(c, cx, cy, 8.5f, 1.2f, 0xFFFFFFFF);
+			boolean hot = mx >= cx - 9f && mx < cx + 9f && my >= cy - 9f && my < cy + 9f;
+			float grown = PaneAnim.glide("set.accent." + i, hot ? 1f : 0f);
+			float ring = PaneAnim.glide("set.accent.ring." + i, i == cfg.accent ? 1f : 0f);
+			if (ring > 0.01f) {
+				PaneUi.circleRing(c, cx, cy, 6.5f + 2f * ring, 1.2f, PaneUi.fade(0xFFFFFFFF, ring));
 			}
-			PaneUi.disc(c, cx, cy, 5.5f + PaneAnim.spring(("set.accent.g" + i).intern(), hv * 2f), 0xFF000000 | PaneConfig.ACCENTS[i]);
+			PaneUi.disc(c, cx, cy, 5.5f + 2f * grown, 0xFF000000 | PaneConfig.ACCENTS[i]);
 			hits.add(new Hit(cx - 9f, cy - 9f, 18f, 18f, () -> {
 				cfg.accent = index;
 				PaneConfig.save();
@@ -222,7 +224,7 @@ public class PaneSettingsScreen extends Screen {
 		scroll.update(content, listView, dt);
 		float ry = y + 42f - scroll.pos;
 		boolean inList = my >= listTop && my < listTop + listView;
-		c.enableScissor((int) Math.floor(lx - 5f), (int) Math.floor(listTop), (int) Math.ceil(lx + lw + 5f),
+		c.enableScissor((int) Math.floor(lx - 5f), (int) Math.floor(listTop), (int) Math.ceil(lx + lw + 3f),
 			(int) Math.ceil(listTop + listView));
 		for (int i = 0; i < list.size(); i++) {
 			Option o = list.get(i);
@@ -231,14 +233,13 @@ public class PaneSettingsScreen extends Screen {
 			// rows slide in one after another, and lift towards you under the mouse
 			float in = PaneAnim.enabled()
 				? PaneAnim.easeOut(PaneAnim.clamp01((System.currentTimeMillis() - categoryAt - i * 45L) / 260f)) : 1f;
-			float g = PaneAnim.spring(("set.grow." + category + "." + i).intern(), lit * 2f);
 			float slide = (1f - in) * 26f;
 			PaneUi.alpha = open * in;
 			c.getMatrices().pushMatrix();
 			c.getMatrices().translate(slide, 0f);
-			PaneUi.rrect(c, lx - g - 1f, ry - g - 1f, lw + 2 * g + 2f, ROW - 2f + 2 * g, 10f, PaneUi.fade(accent, 0.3f * lit));
-			PaneUi.rrect(c, lx - g, ry - g, lw + 2 * g, ROW - 4f + 2 * g, 9f, 0xFF1A1D26);
-			PaneUi.rrect(c, lx - g, ry - g, lw + 2 * g, ROW - 4f + 2 * g, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
+			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 9f, 0xFF1A1D26);
+			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.25f * lit));
+			PaneUi.hoverGlow(c, lx, ry, lw, ROW - 4f, 9f, lit);
 			PaneUi.text(c, tr, o.name(), lx + 9f, ry + 5f, PaneUi.TEXT, 0.95f, false, false);
 			PaneUi.text(c, tr, o.info(), lx + 9f, ry + 18f, PaneUi.TEXT_DIM, 0.72f, false, false);
 			PaneUi.toggle(c, "set." + o.name(), lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean());
@@ -279,6 +280,24 @@ public class PaneSettingsScreen extends Screen {
 		float tw = PaneUi.width(tr, "Done", 0.95f, true);
 		PaneUi.text(c, tr, "Done", dx + 35f - tw / 2f, dy + 6f, 0xFFFFFFFF, 0.95f, true, false);
 		hits.add(new Hit(dx, dy, 70f, 20f, this::close));
+
+		// ---- reset all, with a second click to confirm
+		boolean armed = System.currentTimeMillis() - resetAt < 3000L;
+		float rx = dx - 82f;
+		float rh = hover("set.reset", rx, dy, 74f, 20f);
+		PaneUi.rrect(c, rx, dy, 74f, 20f, 8f, armed ? PaneUi.RED : PaneUi.fade(0x30FFFFFF, 0.6f + 0.4f * rh));
+		PaneUi.hoverGlow(c, rx, dy, 74f, 20f, 8f, armed ? 0f : rh);
+		String reset = armed ? "Click again" : "Reset all";
+		PaneUi.text(c, tr, reset, rx + 37f - PaneUi.width(tr, reset, 0.85f, false) / 2f, dy + 6.5f, PaneUi.TEXT, 0.85f,
+			false, false);
+		hits.add(new Hit(rx, dy, 74f, 20f, () -> {
+			if (System.currentTimeMillis() - resetAt < 3000L) {
+				resetAt = 0L;
+				PaneConfig.resetAll();
+			} else {
+				resetAt = System.currentTimeMillis();
+			}
+		}));
 		PaneUi.text(c, tr, "Changes are saved instantly", x + rail + 12f, dy + 7f, PaneUi.TEXT_FAINT, 0.75f, false, false);
 
 		ripple(c, accent);
@@ -310,10 +329,9 @@ public class PaneSettingsScreen extends Screen {
 		float level = level(which);
 		float hv = hover("set.volume." + which, x, y, w, inList ? ROW - 4f : 0f);
 		float lit = Math.max(hv, draggingVolume == which ? 1f : 0f);
-		float g = PaneAnim.spring(("set.volume.grow." + which).intern(), lit * 2f);
-		PaneUi.rrect(c, x - g - 1f, y - g - 1f, w + 2 * g + 2f, ROW - 2f + 2 * g, 10f, PaneUi.fade(accent, 0.3f * lit));
-		PaneUi.rrect(c, x - g, y - g, w + 2 * g, ROW - 4f + 2 * g, 9f, 0xFF1A1D26);
-		PaneUi.rrect(c, x - g, y - g, w + 2 * g, ROW - 4f + 2 * g, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
+		PaneUi.rrect(c, x, y, w, ROW - 4f, 9f, 0xFF1A1D26);
+		PaneUi.rrect(c, x, y, w, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.25f * lit));
+		PaneUi.hoverGlow(c, x, y, w, ROW - 4f, 9f, lit);
 		PaneUi.text(c, tr, VOLUMES[which], x + 9f, y + 5f, PaneUi.TEXT, 0.95f, false, false);
 		String pct = Math.round(level * 100f) + "%";
 		PaneUi.text(c, tr, pct, x + w - 9f - PaneUi.width(tr, pct, 0.8f, false), y + 6f,

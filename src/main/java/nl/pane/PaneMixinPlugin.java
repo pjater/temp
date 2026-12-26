@@ -20,17 +20,22 @@ public class PaneMixinPlugin implements IMixinConfigPlugin {
 	private record Check(String feature, String... handlers) {
 	}
 
-	private static final Map<String, Check> CHECKS = Map.of(
-		"InGameHudMixin", new Check("HUD", "pane$hud"),
-		"ZoomMixin", new Check("Zoom", "pane$zoom"),
-		"MouseMixin", new Check("CPS / zoom scroll", "pane$click", "pane$zoomWheel", "pane$lookX", "pane$lookY"),
-		"KeyboardMixin", new Check("Mod keys", "pane$keys"),
-		"GameOptionsMixin", new Check("Fullbright saving", "pane$before", "pane$after"),
-		"MultiplayerScreenMixin", new Check("Server search", "pane$search"),
-		"ServerListMixin", new Check("Server search filter", "pane$filter"),
-		"ServerEntryMixin", new Check("Server pins", "pane$star", "pane$pin", "pane$noMove"),
-		"WorldListMixin", new Check("World pin order", "pane$pinned"),
-		"WorldEntryMixin", new Check("World pins", "pane$star", "pane$pin"));
+	private static final Map<String, Check> CHECKS = Map.ofEntries(
+		Map.entry("VanillaHudMixin", new Check("Moving the HUD", "pane$mainStart", "pane$mainEnd", "pane$statusStart",
+			"pane$statusEnd", "pane$mountStart", "pane$mountEnd", "pane$scoreStart", "pane$scoreEnd",
+			"pane$effectsStart", "pane$effectsEnd", "pane$actionStart", "pane$actionEnd")),
+		Map.entry("BossBarMixin", new Check("Moving the boss bar", "pane$bossStart", "pane$bossEnd")),
+		Map.entry("KeyRegisterMixin", new Check("Keys in Controls", "pane$registerKeys")),
+		Map.entry("InGameHudMixin", new Check("HUD", "pane$hud")),
+		Map.entry("ZoomMixin", new Check("Zoom", "pane$zoom")),
+		Map.entry("MouseMixin", new Check("CPS / zoom scroll", "pane$click", "pane$zoomWheel", "pane$lookX", "pane$lookY")),
+		Map.entry("KeyboardMixin", new Check("Mod keys", "pane$keys")),
+		Map.entry("GameOptionsMixin", new Check("Fullbright saving", "pane$before", "pane$after")),
+		Map.entry("MultiplayerScreenMixin", new Check("Server search", "pane$search")),
+		Map.entry("ServerListMixin", new Check("Server search filter", "pane$filter")),
+		Map.entry("ServerEntryMixin", new Check("Server pins", "pane$star", "pane$pin", "pane$noMove")),
+		Map.entry("WorldListMixin", new Check("World pin order", "pane$pinned")),
+		Map.entry("WorldEntryMixin", new Check("World pins", "pane$star", "pane$pin")));
 
 	@Override
 	public void postApply(String targetClassName, ClassNode target, String mixinClassName, IMixinInfo info) {

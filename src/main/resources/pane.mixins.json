@@ -37,6 +37,7 @@
     "ZoomMixin",
     "SimpleOptionAccessor",
     "GameOptionsMixin",
+    "KeyRegisterMixin",
     "ServerListMixin",
     "ServerListAccessor",
     "ServerEntryMixin",
