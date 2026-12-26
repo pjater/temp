@@ -89,7 +89,7 @@ public class PaneTitleScreen extends Screen {
 	private final float[] tabWidth = new float[TABS.length];
 	private int navPressed;
 	private float navDrag;
-	private boolean mouseDown;
+	boolean mouseDown;
 
 	// mod buttons popup, screenshots, wardrobe and news
 	private boolean modsOpen;
@@ -113,6 +113,8 @@ public class PaneTitleScreen extends Screen {
 	/** The pause menu we were opened from; null for the main menu. */
 	private final Screen back;
 	private List<PaneWardrobe.Look> looks = List.of();
+	private final PaneSearch lookSearch = new PaneSearch("looks");
+	private String lastLookQuery = "";
 	/** Where each skin card is drawn right now: {x, y, pop-in}. */
 	private final java.util.Map<String, float[]> cardAt = new java.util.HashMap<>();
 	private boolean ownWardrobe;
@@ -233,6 +235,7 @@ public class PaneTitleScreen extends Screen {
 		shownAt = 0L;
 		layout();
 		mouseDown = false; // the release went to the screen that was opened
+		PaneSearch.blur();
 		drag = Drag.NONE;
 		this.username = this.client.getSession().getUsername();
 		if (inGame()) {
@@ -550,6 +553,7 @@ public class PaneTitleScreen extends Screen {
 		mx = cx;
 		my = cy;
 		mouseDown = button == 0;
+		PaneSearch.blur();
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit h = hits.get(i);
 			if (cx >= h.x() && cx < h.x() + h.w() && cy >= h.y() && cy < h.y() + h.h()) {
@@ -683,12 +687,21 @@ public class PaneTitleScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharInput input) {
-		return skins.charTyped(input) || super.charTyped(input);
+		if (skins.charTyped(input)) {
+			return true;
+		}
+		if (tab == TAB_WARDROBE && lookSearch.charTyped(input) || tab == TAB_MODS && modsTab.charTyped(input)) {
+			return true;
+		}
+		return super.charTyped(input);
 	}
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
 		if (skins.keyPressed(input)) {
+			return true;
+		}
+		if (tab == TAB_WARDROBE && lookSearch.keyPressed(input)) {
 			return true;
 		}
 		if (tab == TAB_MODS && modsTab.keyPressed(input)) {
@@ -1447,12 +1460,6 @@ public class PaneTitleScreen extends Screen {
 	}
 
 	// ================================================================== settings rows
-	void toggle(DrawContext c, String id, float x, float y, boolean on) {
-		float k = PaneAnim.approach(id.intern(), on ? 1f : 0f, 16f);
-		PaneUi.rrect(c, x, y, 22f, 11f, 5.5f, PaneRender.lerp(0xFF3A4052, PaneUi.accent(), k));
-		PaneUi.disc(c, x + 5.5f + 11f * k, y + 5.5f, 4f, 0xFFFFFFFF);
-	}
-
 	float settingSlider(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
 			float w, float frac, java.util.function.Consumer<Float> set) {
 		PaneUi.text(c, tr, label, x + 10f, y + 6f, PaneUi.TEXT, 0.85f, false, false);
@@ -1490,7 +1497,7 @@ public class PaneTitleScreen extends Screen {
 		}, null);
 		PaneUi.rrect(c, x + 5f, y + 1f, w - 14f, 18f, 6f, PaneUi.fade(0x20FFFFFF, hv));
 		PaneUi.text(c, tr, label, x + 10f, y + 6f, PaneUi.TEXT, 0.85f, false, false);
-		toggle(c, id + ".knob", x + w - 36f, y + 4.5f, on);
+		PaneUi.toggle(c, id, x + w - 37f, y + 3.5f, on);
 		return y + 20f;
 	}
 
@@ -1610,7 +1617,7 @@ public class PaneTitleScreen extends Screen {
 					}
 					if (armed) {
 						float pill = Math.min(w - 8f, 56f);
-						PaneUi.rrect(c, x + (w - pill) / 2f, y + h / 2f - 6f, pill, 12f, 5f, 0xE6B42828);
+						PaneUi.rrect(c, x + (w - pill) / 2f, y + h / 2f - 6f, pill, 12f, 5f, 0xE69E332E);
 						centered(c, tr, "Click again", x + w / 2f, y + h / 2f - 3f, 0xFFFFFFFF, 0.65f, true);
 						PaneUi.rrect(c, x + (w - pill) / 2f + 2f, y + h / 2f + 8f, (pill - 4f) * shotArmedLeft(), 1.5f,
 							0.75f, PaneUi.RED);
@@ -1714,7 +1721,7 @@ public class PaneTitleScreen extends Screen {
 		c.getMatrices().scale(size, size);
 		c.getMatrices().translate(-cx, -cy);
 		PaneShots.drawLast(c, shotGhost, cx - w / 2f, cy - h / 2f, w, h);
-		PaneUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 6f, PaneUi.fade(0x80F87171, 1f - t));
+		PaneUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 6f, PaneUi.fade(0x80CF4E45, 1f - t));
 		c.getMatrices().popMatrix();
 		float out = PaneAnim.easeOut(t);
 		for (int i = 0; i < 10; i++) {
@@ -1850,6 +1857,13 @@ public class PaneTitleScreen extends Screen {
 		if (ownWardrobe) {
 			folderButton(c, "pane.ward.folder", bx - 23f, r[1] + 28f, PaneWardrobe.folder());
 		}
+		float fx = r[0] + 90f;
+		float fw = Math.max(60f, listW - 94f);
+		lookSearch.draw(c, tr, fx, r[1] + 8f, fw, area("pane.ward.search", fx, r[1] + 8f, fw, 16f, lookSearch::focus, null));
+		if (!lookSearch.query.equals(lastLookQuery)) {
+			lastLookQuery = lookSearch.query;
+			listScroll.reset();
+		}
 		beginContent(c, r[0] + 1f, r[1] + 50f, listW, r[3] - 51f);
 		wardrobeList(c, tr, r, listW);
 		endContent(c);
@@ -1924,6 +1938,12 @@ public class PaneTitleScreen extends Screen {
 			}
 		}
 		float view = r[1] + r[3] - 6f - top;
+		List<PaneWardrobe.Look> looks = lookSearch.query.isBlank() ? this.looks
+			: this.looks.stream().filter(l -> lookSearch.matches(l.name())).toList();
+		if (looks.isEmpty() && !this.looks.isEmpty()) {
+			centered(c, tr, "Nothing found", r[0] + listW / 2f, top + view / 2f - 6f, PaneUi.TEXT_DIM, 0.85f, false);
+			return;
+		}
 		if (looks.isEmpty()) {
 			float cx = r[0] + listW / 2f;
 			String first = ownWardrobe ? "No skins here yet"
@@ -1973,14 +1993,14 @@ public class PaneTitleScreen extends Screen {
 			c.getMatrices().translate(-x - cellW / 2f, -y - cellH / 2f);
 			PaneUi.rrect(c, x, y, cellW, cellH, 8f, PaneUi.fade(0x30FFFFFF, 0.4f + 0.6f * Math.max(hv, picked)));
 			if (armed) {
-				PaneUi.rrect(c, x, y, cellW, cellH, 8f, 0x40F87171);
+				PaneUi.rrect(c, x, y, cellW, cellH, 8f, 0x40CF4E45);
 				PaneUi.rrectBorder(c, x, y, cellW, cellH, 8f, 1.5f, PaneUi.RED);
 			}
 			if (picked > 0.01f) {
 				PaneUi.rrectBorder(c, x, y, cellW, cellH, 8f, 1.5f, PaneUi.fade(0xFFFFFFFF, picked));
 			}
 			if (flash > 0f) {
-				PaneUi.rrect(c, x, y, cellW, cellH, 8f, PaneUi.fade(0x664ADE80, flash));
+				PaneUi.rrect(c, x, y, cellW, cellH, 8f, PaneUi.fade(0x667DB45C, flash));
 				PaneUi.rrectBorder(c, x, y, cellW, cellH, 8f, 2f, PaneUi.fade(PaneUi.GREEN, flash));
 			}
 			Identifier skinId = PaneWardrobe.texture(look);
@@ -1999,7 +2019,7 @@ public class PaneTitleScreen extends Screen {
 				cardButton(c, "pane.look.edit." + i, x + cellW - 31f, y + 3f, false, () -> skins.openEdit(look));
 				cardButton(c, "pane.look.del." + i, x + cellW - 16f, y + 3f, true, () -> skins.delete(look));
 				if (skins.armed(look)) {
-					PaneUi.rrect(c, x + 3f, y + 19f, cellW - 6f, 12f, 5f, 0xE6B42828);
+					PaneUi.rrect(c, x + 3f, y + 19f, cellW - 6f, 12f, 5f, 0xE69E332E);
 					centered(c, tr, "Click again", x + cellW / 2f, y + 22f, 0xFFFFFFFF, 0.65f, true);
 					PaneUi.rrect(c, x + 5f, y + 33f, (cellW - 10f) * skins.armedLeft(), 1.5f, 0.75f, PaneUi.RED);
 				}
@@ -2031,7 +2051,7 @@ public class PaneTitleScreen extends Screen {
 		c.getMatrices().rotate(t * t * 0.5f);
 		c.getMatrices().scale(size, size);
 		c.getMatrices().translate(-cx, -cy);
-		PaneUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 8f, PaneUi.fade(0x80F87171, 1f - t));
+		PaneUi.rrect(c, cx - w / 2f, cy - h / 2f, w, h, 8f, PaneUi.fade(0x80CF4E45, 1f - t));
 		Identifier skinId = PaneWardrobe.texture(gone);
 		if (skinId != null) {
 			cardModel.layers = false;

@@ -4,12 +4,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.util.Util;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 
 /** The Mods tab of the main menu: our own client mods, and everything that is installed. */
@@ -19,15 +19,16 @@ final class PaneModsTab {
 	private boolean showLibraries;
 	private String selectedMod;
 	private long detailAt;
-	private String selectedClient = "layers";
+	private String selectedClient = "editor";
 	private final PaneScroll clientScroll = new PaneScroll();
 	private float listRight;
-	private float settingsHeight;
-	/** The key row that waits for a key, or null. */
-	private String binding;
+	private final PaneModPanel panel;
+	private final PaneSearch search = new PaneSearch("mods");
+	private String lastQuery = "";
 
 	PaneModsTab(PaneTitleScreen screen) {
 		this.s = screen;
+		this.panel = new PaneModPanel(() -> PaneHudEditor.open(screen));
 	}
 
 	void draw(DrawContext c, TextRenderer tr) {
@@ -38,7 +39,7 @@ final class PaneModsTab {
 					installedMods = i == 1;
 					s.changeContent(i == 1 ? 1 : -1);
 					s.listScroll.reset();
-					binding = null;
+					search.clear();
 				}
 			});
 		// the HUD editor, one click away
@@ -59,31 +60,32 @@ final class PaneModsTab {
 		PaneUi.alpha = 1f;
 	}
 
-	/** One of our own mods: a card on the left, its own settings on the right. */
-	private record Client(String id, String name, BooleanSupplier on, Runnable flip, PaneHud.Mod hud) {
-	}
-
-	private static List<Client> clients() {
-		PaneConfig cfg = PaneConfig.get();
-		List<Client> list = new ArrayList<>();
-		list.add(new Client("layers", "3D Skin Layers", () -> cfg.skinLayers, () -> cfg.skinLayers = !cfg.skinLayers,
-			null));
+	/** The cards of our own mods, in the order they are listed. */
+	private static List<String> clients() {
+		List<String> list = new ArrayList<>();
+		list.add("editor");
 		for (PaneHud.Mod m : PaneHud.Mod.values()) {
-			list.add(new Client("hud." + m.name(), m.label, () -> PaneHud.state(m).on,
-				() -> PaneHud.state(m).on = !PaneHud.state(m).on, m));
+			list.add("hud." + m.name());
 		}
-		list.add(new Client("zoom", "Zoom", () -> cfg.zoom, () -> cfg.zoom = !cfg.zoom, null));
-		list.add(new Client("fullbright", "Fullbright", () -> cfg.fullbright, () -> cfg.fullbright = !cfg.fullbright,
-			null));
-		// not a mod of its own, so there is nothing to switch
-		list.add(new Client("editor", "HUD editor", null, null, null));
+		list.add("warnings");
+		list.add("zoom");
+		list.add("fullbright");
+		list.add("layers");
 		return list;
 	}
 
 	private void select(String id) {
-		if (!id.equals(selectedClient)) {
-			selectedClient = id;
-			binding = null;
+		selectedClient = id;
+		panel.show(id);
+	}
+
+	private void searchField(DrawContext c, TextRenderer tr, float[] r, float right) {
+		float x = r[0] + 66f;
+		float w = Math.max(60f, right - x);
+		search.draw(c, tr, x, r[1] + 8f, w, s.area("pane.mods.search", x, r[1] + 8f, w, 16f, search::focus, null));
+		if (!search.query.equals(lastQuery)) {
+			lastQuery = search.query;
+			clientScroll.reset();
 			s.listScroll.reset();
 		}
 	}
@@ -91,219 +93,98 @@ final class PaneModsTab {
 	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
 		float top = r[1] + 54f;
 		float view = r[1] + r[3] - 6f - top;
-		float listW = Math.max(160f, r[2] * 0.42f);
+		float listW = Math.max(160f, r[2] * 0.4f);
 		float x = r[0] + 10f;
 		listRight = r[0] + listW;
-		List<Client> list = clients();
-		Client picked = list.stream().filter(m -> m.id().equals(selectedClient)).findFirst().orElse(list.get(0));
+		searchField(c, tr, r, r[0] + listW - 8f);
+		List<String> list = clients().stream().filter(id -> search.matches(PaneModPanel.name(id))).toList();
+		if (panel.id().isEmpty()) {
+			panel.show(selectedClient);
+		}
 
 		s.beginContent(c, r[0] + 1f, top, listW - 2f, view);
-		clientScroll.update(list.size() * 38f, view, s.dt);
+		clientScroll.update(list.size() * 34f, view, s.dt);
 		s.beginList(c, r[0] + 6f, top, listW - 12f, view);
 		for (int i = 0; i < list.size(); i++) {
-			float y = top + i * 38f + 1f - clientScroll.pos;
-			if (y + 34f < top || y > top + view) {
+			float y = top + i * 34f + 2f - clientScroll.pos;
+			if (y + 30f < top || y > top + view) {
 				continue;
 			}
-			clientCard(c, tr, list.get(i), x, y, listW - 20f, list.get(i) == picked);
+			clientCard(c, tr, list.get(i), x, y, listW - 20f, list.get(i).equals(selectedClient));
+		}
+		if (list.isEmpty()) {
+			PaneUi.text(c, tr, "Nothing found", x + 6f, top + 8f, PaneUi.TEXT_DIM, 0.85f, false, false);
 		}
 		s.endList(c);
 		s.scrollBar(c, clientScroll, r[0] + listW - 8f, top, view);
 		s.endContent(c);
 
-		// settings of the selected mod; its own clip, so the rounded top stays whole
 		float sx = r[0] + listW + 2f;
 		float sw = r[2] - listW - 10f;
-		s.beginContent(c, sx, r[1] + 8f, sw, r[3] - 16f);
-		PaneUi.rrect(c, sx, r[1] + 8f, sw, r[3] - 16f, 10f, PaneUi.FIELD);
-		PaneUi.text(c, tr, s.fit(tr, picked.name(), sw - 20f, 1f), sx + 10f, r[1] + 17f, PaneUi.TEXT, 1f, true, false);
-		float sview = r[3] - 48f;
-		float y0 = r[1] + 34f;
-		s.listScroll.update(settingsHeight, sview, s.dt);
-		s.beginList(c, sx + 2f, y0, sw - 4f, sview);
-		float start = y0 - s.listScroll.pos;
-		settingsHeight = settings(c, tr, picked, sx, start, sw) - start;
-		s.endList(c);
-		s.scrollBar(c, s.listScroll, sx + sw - 5f, y0, sview);
+		float sy = r[1] + 8f;
+		float sh = r[3] - 16f;
+		s.beginContent(c, sx, sy, sw, sh);
+		s.area("pane.mods.panel", sx, sy, sw, sh, () -> panel.click(s.mx, s.my), null);
+		panel.render(c, tr, sx, sy, sw, sh, s.inert ? -1f : s.mx, s.inert ? -1f : s.my, s.mouseDown, s.dt, null);
 		s.endContent(c);
 	}
 
-	private void clientCard(DrawContext c, TextRenderer tr, Client mod, float x, float y, float w, boolean picked) {
-		float hv = s.area("pane.client." + mod.id(), x, y, w, 34f, () -> select(mod.id()), null);
-		float g = PaneAnim.spring(("pane.client.grow." + mod.id()).intern(), hv * 1.6f);
-		boolean on = mod.on() == null || mod.on().getAsBoolean();
+	/** Fixed size: only colour and position move, so hovering stays smooth. */
+	private void clientCard(DrawContext c, TextRenderer tr, String id, float x, float y, float w, boolean picked) {
+		float hv = s.area("pane.client." + id, x, y, w, 30f, () -> select(id), null);
+		float sel = PaneAnim.approach(("pane.client.sel." + id).intern(), picked ? 1f : 0f, 14f);
+		Boolean enabled = PaneModPanel.enabled(id);
+		boolean on = enabled == null || enabled;
 		int accent = PaneUi.accent();
-		PaneUi.rrect(c, x - g, y - g, w + 2f * g, 34f + 2f * g, 9f + g,
-			PaneUi.fade(0x40FFFFFF, (picked ? 0.75f : 0.4f) + 0.45f * hv));
-		PaneUi.rrect(c, x - g, y - g, w + 2f * g, 34f + 2f * g, 9f + g, PaneUi.fade(accent, 0.14f * hv));
-		if (picked || hv > 0.02f) {
-			PaneUi.rrectBorder(c, x - g, y - g, w + 2f * g, 34f + 2f * g, 9f + g, PaneUi.px,
-				PaneUi.fade(accent, picked ? 0.9f : 0.7f * hv));
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(2f * hv, 0f);
+		float cw = w - 2f;
+		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(0x40FFFFFF, 0.35f + 0.4f * hv + 0.2f * sel));
+		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(accent, 0.2f * sel));
+		PaneUi.rrect(c, x, y + 8f, 2.5f, 14f, 1.2f, PaneUi.fade(accent, sel));
+		PaneUi.rrect(c, x + 6f, y + 5f, 20f, 20f, 6f, PaneUi.fade(accent, on ? 0.4f + 0.3f * hv : 0.12f + 0.15f * hv));
+		PaneUi.iconScale = 1f + 0.14f * hv;
+		PaneUi.vector(c, PaneModPanel.icon(id), x + 16f, y + 15f, 13f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
+		PaneUi.iconScale = 1f;
+		float room = w - 34f - (enabled != null ? 32f : 6f);
+		PaneUi.text(c, tr, s.fit(tr, PaneModPanel.name(id), room, 0.85f), x + 32f, y + 11f,
+			PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, on ? 1f : hv), 0.85f, false, false);
+		if (enabled != null) {
+			float tx = x + cw - 30f;
+			s.area("pane.client." + id + ".on", tx - 2f, y + 4f, 30f, 22f, () -> PaneModPanel.flip(id), null);
+			PaneUi.toggle(c, "client." + id, tx, y + 8.5f, enabled);
 		}
-		// icon tile: lights up and lifts under the mouse
-		float lift = 1.2f * hv;
-		PaneUi.rrect(c, x + 6f, y + 7f - lift, 20f, 20f, 6f,
-			on ? PaneUi.fade(accent, 0.35f + 0.35f * hv) : PaneUi.fade(0x40FFFFFF, 0.5f + 0.5f * hv));
-		int ink = on ? PaneUi.TEXT : PaneUi.TEXT_DIM;
-		if (mod.hud() != null) {
-			PaneHud.icon(c, mod.hud(), x + 16f, y + 17f - lift, ink);
-		} else {
-			s.centered(c, tr, mod.name().substring(0, 1), x + 16f, y + 12.5f - lift, ink, 1f, true);
-		}
-		float tx0 = x + 32f + 2f * hv;
-		PaneUi.text(c, tr, s.fit(tr, mod.name(), w - 66f, 0.9f), tx0, y + 7f, PaneUi.TEXT, 0.9f, true, false);
-		String state = mod.on() == null ? "Keys & editor" : mod.on().getAsBoolean() ? "On" : "Off";
-		PaneUi.text(c, tr, state, tx0, y + 21f, PaneUi.TEXT_DIM, 0.72f, false, false);
-		if (mod.on() != null) {
-			float tx = x + w - 30f;
-			float sv = s.area("pane.client." + mod.id() + ".on", tx - 4f, y + 6f, 30f, 22f, () -> {
-				mod.flip().run();
-				PaneConfig.save();
-			}, null);
-			// a halo that says: this part switches, the rest of the card opens the settings
-			PaneUi.rrect(c, tx - 3f * sv, y + 11.5f - 3f * sv, 22f + 6f * sv, 11f + 6f * sv, 5.5f + 3f * sv,
-				PaneUi.fade(mod.on().getAsBoolean() ? accent : 0xFFFFFFFF, 0.28f * sv));
-			s.toggle(c, "pane.client." + mod.id() + ".knob", tx, y + 11.5f, mod.on().getAsBoolean());
-		}
+		c.getMatrices().popMatrix();
 	}
 
-	/** A key setting: click, then press a key. Delete means no key. */
-	private float keyRow(DrawContext c, TextRenderer tr, String target, int key, float sx, float y, float sw) {
-		boolean waiting = target.equals(binding);
-		y = s.settingButton(c, tr, "pane.key." + target, "Key", waiting ? "Press a key..." : PaneKeys.name(key), sx, y,
-			sw, () -> binding = target);
-		return waiting ? note(c, tr, "Del clears, Esc keeps the old one.", sx, y, sw) : y;
-	}
-
-	/** The rows of the picked mod; returns where they end. */
-	private float settings(DrawContext c, TextRenderer tr, Client mod, float sx, float y, float sw) {
-		PaneConfig cfg = PaneConfig.get();
-		if (mod.hud() != null) {
-			return hudSettings(c, tr, mod.hud(), sx, y, sw);
-		}
-		switch (mod.id()) {
-			case "layers" -> {
-				y = s.settingSlider(c, tr, "pane.layers.depth", "Thickness", Math.round(cfg.layersDepth * 100) + "%", sx,
-					y, sw, cfg.layersDepth - 1f, v -> cfg.layersDepth = 1f + Math.round(v * 10f) / 10f);
-				y = s.settingSlider(c, tr, "pane.layers.range", "Distance", cfg.layersDistance + " blocks", sx, y, sw,
-					(cfg.layersDistance - 8) / 56f, v -> cfg.layersDistance = 8 + Math.round(v * 56f));
-				y = s.settingSwitch(c, tr, "pane.layers.hat", "Hat", sx, y, sw, cfg.layersHat,
-					() -> cfg.layersHat = !cfg.layersHat);
-				y = s.settingSwitch(c, tr, "pane.layers.jacket", "Jacket", sx, y, sw, cfg.layersJacket,
-					() -> cfg.layersJacket = !cfg.layersJacket);
-				y = s.settingSwitch(c, tr, "pane.layers.sleeves", "Sleeves", sx, y, sw, cfg.layersSleeves,
-					() -> cfg.layersSleeves = !cfg.layersSleeves);
-				y = s.settingSwitch(c, tr, "pane.layers.pants", "Pants", sx, y, sw, cfg.layersPants,
-					() -> cfg.layersPants = !cfg.layersPants);
-				return keyRow(c, tr, "layers", cfg.layersKey, sx, y, sw);
-			}
-			case "zoom" -> {
-				y = note(c, tr, (cfg.zoomHold ? "Hold" : "Press") + " the key in game, scroll to zoom further.", sx, y, sw);
-				y = keyRow(c, tr, "zoom", cfg.zoomKey, sx, y, sw);
-				return s.settingButton(c, tr, "pane.zoom.mode", "Key mode", cfg.zoomHold ? "Hold" : "Toggle", sx, y, sw,
-					() -> {
-						cfg.zoomHold = !cfg.zoomHold;
-						PaneConfig.save();
-					});
-			}
-			case "fullbright" -> {
-				y = note(c, tr, "Lights up caves and nights. Your own brightness comes back when it goes off.", sx, y, sw);
-				y = keyRow(c, tr, "fullbright", cfg.fullbrightKey, sx, y, sw);
-				return s.settingButton(c, tr, "pane.fullbright.mode", "Key mode",
-					cfg.fullbrightHold ? "Hold" : "Toggle", sx, y, sw, () -> {
-						cfg.fullbrightHold = !cfg.fullbrightHold;
-						PaneConfig.save();
-					});
-			}
-			default -> {
-				y = note(c, tr, "Place and style your HUD. The key switches between playing and editing.", sx, y, sw);
-				y = keyRow(c, tr, "editor", cfg.editorKey, sx, y, sw);
-				return s.settingButton(c, tr, "pane.editor.open", "HUD editor", "Open", sx, y, sw,
-					() -> PaneHudEditor.open(s));
-			}
-		}
-	}
-
-	private float hudSettings(DrawContext c, TextRenderer tr, PaneHud.Mod mod, float sx, float y, float sw) {
-		PaneConfig.Hud hud = PaneHud.state(mod);
-		String id = "pane.hud." + mod.name();
-		float scale = PaneHud.scale(mod);
-		y = s.settingSlider(c, tr, id + ".size", "Size", Math.round(scale * 100f) + "%", sx, y, sw, (scale - 0.5f) / 1.5f,
-			v -> hud.scale = 0.5f + Math.round(v * 15f) / 10f);
-		y = s.settingButton(c, tr, id + ".style", "Style", mod.styles[PaneHud.style(mod)], sx, y, sw, () -> {
-			hud.style = (PaneHud.style(mod) + 1) % mod.styles.length;
-			PaneConfig.save();
-		});
-		y = s.settingSwitch(c, tr, id + ".bg", "Background", sx, y, sw, hud.background,
-			() -> hud.background = !hud.background);
-		int color = Math.floorMod(hud.color, PaneHud.COLOR_NAMES.length);
-		y = s.settingButton(c, tr, id + ".color", "Text colour", PaneHud.COLOR_NAMES[color], sx, y, sw, () -> {
-			hud.color = (color + 1) % PaneHud.COLOR_NAMES.length;
-			PaneConfig.save();
-		});
-		if (mod == PaneHud.Mod.COORDS) {
-			y = s.settingSwitch(c, tr, id + ".facing", "Direction", sx, y, sw, hud.facing, () -> hud.facing = !hud.facing);
-			y = s.settingSwitch(c, tr, id + ".biome", "Biome", sx, y, sw, hud.biome, () -> hud.biome = !hud.biome);
-		}
-		y = keyRow(c, tr, mod.name(), hud.key, sx, y, sw);
-		y = s.settingButton(c, tr, id + ".mode", "Key mode", hud.hold ? "Hold" : "Toggle", sx, y, sw, () -> {
-			hud.hold = !hud.hold;
-			PaneConfig.save();
-		});
-		return s.settingButton(c, tr, id + ".move", "Position", "Edit HUD", sx, y, sw, () -> PaneHudEditor.open(s));
-	}
-
-	/** A few lines of explanation, wrapped to the card. */
-	private float note(DrawContext c, TextRenderer tr, String text, float sx, float y, float sw) {
-		StringBuilder line = new StringBuilder();
-		for (String word : text.split(" ")) {
-			if (line.length() > 0 && PaneUi.width(tr, line + " " + word, 0.8f, false) > sw - 20f) {
-				PaneUi.text(c, tr, line.toString(), sx + 10f, y + 2f, PaneUi.TEXT_DIM, 0.8f, false, false);
-				y += 11f;
-				line.setLength(0);
-			}
-			line.append(line.length() > 0 ? " " : "").append(word);
-		}
-		PaneUi.text(c, tr, line.toString(), sx + 10f, y + 2f, PaneUi.TEXT_DIM, 0.8f, false, false);
-		return y + 17f;
-	}
-
-	/** The wheel over the list of our mods scrolls that list; elsewhere the screen decides. */
+	/** The wheel over the list of our mods scrolls that list, over the settings it scrolls those. */
 	boolean wheel(float x, double amount) {
-		if (installedMods || x >= listRight) {
+		if (installedMods) {
 			return false;
 		}
-		clientScroll.wheel(amount);
+		if (x < listRight) {
+			clientScroll.wheel(amount);
+		} else {
+			panel.wheel(amount);
+		}
 		return true;
 	}
 
-	/** Takes the key press while one of the key rows is waiting for it. */
 	boolean keyPressed(KeyInput input) {
-		if (binding == null || installedMods) {
-			return false;
-		}
-		PaneConfig cfg = PaneConfig.get();
-		int key = input.key();
-		switch (binding) {
-			case "zoom" -> cfg.zoomKey = PaneKeys.picked(key, cfg.zoomKey);
-			case "fullbright" -> cfg.fullbrightKey = PaneKeys.picked(key, cfg.fullbrightKey);
-			case "layers" -> cfg.layersKey = PaneKeys.picked(key, cfg.layersKey);
-			case "editor" -> cfg.editorKey = PaneKeys.picked(key, cfg.editorKey);
-			default -> {
-				PaneConfig.Hud hud = PaneHud.state(PaneHud.Mod.valueOf(binding));
-				hud.key = PaneKeys.picked(key, hud.key);
-			}
-		}
-		binding = null;
-		PaneConfig.save();
-		return true;
+		return search.keyPressed(input) || !installedMods && panel.keyPressed(input);
+	}
+
+	boolean charTyped(CharInput input) {
+		return search.charTyped(input);
 	}
 
 	private void installedPanel(DrawContext c, TextRenderer tr, float[] r) {
-		List<PaneMods.Info> mods = PaneMods.list().stream().filter(m -> showLibraries || !m.library()).toList();
+		List<PaneMods.Info> mods = PaneMods.list().stream()
+			.filter(m -> (showLibraries || !m.library()) && search.matches(m.name() + " " + m.id())).toList();
 		float listW = Math.max(242f, r[2] * 0.5f);
 		float top = r[1] + 54f;
 		float view = r[1] + r[3] - 6f - top;
+		searchField(c, tr, r, r[0] + listW - 8f);
 		float bx = r[0] + 188f;
 		float bv = s.area("pane.mods.libs", bx, r[1] + 30f, 52f, 16f, () -> {
 			showLibraries = !showLibraries;
@@ -360,11 +241,13 @@ final class PaneModsTab {
 		}, null);
 		boolean gone = PaneRemover.queued(mod.id());
 		boolean over = !s.inert && s.mx >= x && s.mx < x + w && s.my >= y && s.my < y + h;
-		float reveal = PaneAnim.approach(("pane.mod.tools." + mod.id()).intern(), over ? 1f : 0f, 16f);
-		boolean gear = over && PaneMods.hasConfig(mod.id(), s);
-		boolean trash = gone || over && PaneRemover.jar(mod.id()) != null;
+		float reveal = PaneAnim.approach(("pane.mod.tools." + mod.id()).intern(), over ? 1f : 0f, 14f);
+		boolean near = reveal > 0.01f;
+		boolean gear = near && PaneMods.hasConfig(mod.id(), s);
+		boolean trash = gone || near && PaneRemover.jar(mod.id()) != null;
+		float trashIn = gone ? 1f : reveal;
 		// room the buttons take from the text
-		float tools = (gear ? 20f : 0f) + (trash ? 20f : 0f);
+		float tools = (gear ? 22f * reveal : 0f) + (trash ? 22f * trashIn : 0f);
 		int color = PaneMods.color(mod.id()) & 0xFFFFFF;
 		PaneUi.rrect(c, x, y, w, h, 7f, PaneUi.fade(0x40FFFFFF, 0.3f + 0.35f * hv));
 		float strength = on ? 0.62f : 0.32f + 0.14f * hv;
@@ -384,31 +267,60 @@ final class PaneModsTab {
 		}
 		float bx = x + w - 23f;
 		if (trash) {
-			float hot = s.area("pane.mod.trash." + mod.id(), bx, y + 4f, 20f, 20f, () -> delete(mod), null);
-			PaneUi.rrect(c, bx, y + 4f, 20f, 20f, 6f, PaneRender.lerp(0xD0222633, 0xF0B03A46, hot));
-			float cx = bx + 10f;
-			float cy = y + 14f;
-			if (gone) {
-				// an arrow back: undo
-				PaneUi.line(c, cx - 4f, cy - 1f, cx + 4f, cy - 1f, 1.3f, PaneUi.TEXT);
-				PaneUi.line(c, cx - 4f, cy - 1f, cx - 1f, cy - 4f, 1.3f, PaneUi.TEXT);
-				PaneUi.line(c, cx - 4f, cy - 1f, cx - 1f, cy + 2f, 1.3f, PaneUi.TEXT);
-				PaneUi.line(c, cx + 4f, cy - 1f, cx + 4f, cy + 4f, 1.3f, PaneUi.TEXT);
-			} else {
-				PaneUi.rrect(c, cx - 5f, cy - 4f, 10f, 1.4f, 0.7f, PaneUi.TEXT);
-				PaneUi.rrect(c, cx - 1.8f, cy - 6f, 3.6f, 1.4f, 0.7f, PaneUi.TEXT);
-				PaneUi.rrectBorder(c, cx - 3.6f, cy - 2f, 7.2f, 8f, 1.6f, 1.2f * PaneUi.px, PaneUi.TEXT);
-			}
-			bx -= 21f;
+			toolButton(c, "pane.mod.trash." + mod.id(), bx, y + 4f, trashIn, gone ? 0x607DB45C : 0xC09E3B36,
+				() -> delete(mod), (d, cx, cy, hot) -> {
+					if (gone) {
+						d.getMatrices().pushMatrix();
+						d.getMatrices().translate(cx, cy);
+						d.getMatrices().rotate(-0.6f * hot);
+						PaneUi.vector(d, "undo", 0f, 0f, 11f, PaneUi.TEXT);
+						d.getMatrices().popMatrix();
+						return;
+					}
+					// the lid lifts and tilts under the mouse
+					float lift = 1.8f * hot;
+					PaneUi.line(d, cx - 5f, cy - 3.5f - lift, cx + 5f, cy - 3.5f - lift - 1.2f * hot, 1.3f, PaneUi.TEXT);
+					PaneUi.line(d, cx - 1.5f, cy - 5.5f - lift, cx + 1.5f, cy - 5.5f - lift - 0.4f * hot, 1.3f,
+						PaneUi.TEXT);
+					PaneUi.rrectBorder(d, cx - 3.8f, cy - 2f, 7.6f, 8f, 1.6f, 1.2f * PaneUi.px, PaneUi.TEXT);
+					PaneUi.line(d, cx - 1.3f, cy, cx - 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
+					PaneUi.line(d, cx + 1.3f, cy, cx + 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
+				});
+			bx -= 22f;
 		}
 		if (gear) {
-			float hot = s.area("pane.mod.gear." + mod.id(), bx, y + 4f, 20f, 20f, () -> openConfig(mod), null);
-			PaneUi.rrect(c, bx, y + 4f, 20f, 20f, 6f,
-				PaneRender.lerp(0xD0222633, PaneUi.accent(), hot));
-			PaneUi.iconScale = 0.9f + 0.15f * hot + 0.1f * reveal;
-			PaneUi.iconGear(c, bx + 10f, y + 14f, PaneUi.TEXT);
-			PaneUi.iconScale = 1f;
+			toolButton(c, "pane.mod.gear." + mod.id(), bx, y + 4f, reveal, PaneUi.fade(PaneUi.accent(), 0.85f),
+				() -> openConfig(mod), (d, cx, cy, hot) -> {
+					// the gear turns under the mouse
+					d.getMatrices().pushMatrix();
+					d.getMatrices().translate(cx, cy);
+					d.getMatrices().rotate(1.1f * hot);
+					PaneUi.iconGear(d, 0f, 0f, PaneUi.TEXT);
+					d.getMatrices().popMatrix();
+				});
 		}
+	}
+
+	private interface ToolPainter {
+		void paint(DrawContext c, float cx, float cy, float hot);
+	}
+
+	/** A button that slides in, grows with a bounce and squeezes on press, like the refresh button of Skins. */
+	private void toolButton(DrawContext c, String id, float x, float y, float in, int fill, Runnable action,
+			ToolPainter painter) {
+		float hot = s.area(id, x, y, 20f, 20f, in > 0.6f ? action : null, null);
+		float g = s.grow(id, x, y, 20f, 20f);
+		float alpha = PaneUi.alpha;
+		PaneUi.alpha = alpha * in;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate((1f - in) * 10f, 0f);
+		PaneUi.rrect(c, x - g, y - g, 20f + 2f * g, 20f + 2f * g, 6f + g, 0xD0222633);
+		PaneUi.rrect(c, x - g, y - g, 20f + 2f * g, 20f + 2f * g, 6f + g, PaneUi.fade(fill, hot));
+		PaneUi.iconScale = 1f + 0.22f * hot;
+		painter.paint(c, x + 10f, y + 10f, hot);
+		PaneUi.iconScale = 1f;
+		c.getMatrices().popMatrix();
+		PaneUi.alpha = alpha;
 	}
 
 	private void delete(PaneMods.Info mod) {

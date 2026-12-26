@@ -30,6 +30,8 @@
     "ListHoverMixin",
     "GameMenuScreenMixin",
     "InGameHudMixin",
+    "VanillaHudMixin",
+    "BossBarMixin",
     "MouseMixin",
     "KeyboardMixin",
     "ZoomMixin",

@@ -811,7 +811,7 @@ public final class PaneRender {
 			if (path.endsWith("_border")) {
 				pill(c, x, y, w, h, 5, pal(0xFF2E3A66), pal(0xFF0A0D1B));
 			} else {
-				roundedRect(c, x, y, x + w, y + h, 4, path.endsWith("_full") ? 0xFFF87171 : accent);
+				roundedRect(c, x, y, x + w, y + h, 4, path.endsWith("_full") ? 0xFFCF4E45 : accent);
 			}
 			return true;
 		}

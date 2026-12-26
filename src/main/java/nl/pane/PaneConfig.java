@@ -86,6 +86,13 @@ public class PaneConfig {
 	}
 
 	public java.util.Map<String, Hud> hud = new java.util.HashMap<>();
+	/** Shifts of vanilla HUD parts, by PaneVanilla.Part name, as a part of the screen. */
+	public java.util.Map<String, float[]> vanilla = new java.util.HashMap<>();
+	public boolean warnings = true;
+	public boolean warnArmor = true;
+	public boolean warnTotem = true;
+	public boolean warnEffect = true;
+	public boolean warnSound = true;
 	public boolean zoom = true;
 	/** GLFW key code of zoom (C). */
 	public int zoomKey = 67;
@@ -110,7 +117,7 @@ public class PaneConfig {
 	public String lastServerName = null;
 	public String lastServerAddress = null;
 
-	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x22C55E, 0xEF4444, 0xF59E0B};
+	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x5E9E48, 0xC2433B, 0xD99A32};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};
 	/** Strength of the veil behind menus. */
 	public static final int DIM_ALPHA = 0xA0;
@@ -155,6 +162,21 @@ public class PaneConfig {
 		if (instance.quickKey != null) {
 			instance.editorKey = instance.quickKey;
 			instance.quickKey = null;
+			save();
+		}
+		if (instance.vanilla == null) {
+			instance.vanilla = new java.util.HashMap<>();
+		}
+		// arrows and totems used to be one mod
+		Hud both = instance.hud.remove("COUNT");
+		if (both != null) {
+			instance.hud.put("ARROWS", GSON.fromJson(GSON.toJson(both), Hud.class));
+			Hud totems = GSON.fromJson(GSON.toJson(both), Hud.class);
+			totems.x = PaneAnim.clamp01(totems.x + 0.08f);
+			totems.key = 0;
+			totems.style = 0;
+			instance.hud.put("TOTEMS", totems);
+			instance.hud.get("ARROWS").style = 0;
 			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);

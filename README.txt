@@ -6,6 +6,10 @@ Pane 1.6.0
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
 
+1.7.0: one settings panel with icons for every client mod (Mods tab and HUD editor), search in settings, mods and
+wardrobe, one switch style, Undo/Reset/Test in the HUD editor, move the vanilla HUD, warnings for armor, totems and
+effects, separate arrow and totem counters, new icons and colours.
+
 1.6.0: HUD editor (pause menu, Mods tab or Right Shift; outside a world it opens a temporary flat world) instead of the
 quick menu, looks and icons for every HUD mod, a key with hold/toggle per mod, click sounds and volumes, softer sounds
 for Pane's own sliders, "Background" and "Custom main menu" work on their own, mods can be removed from the list (they

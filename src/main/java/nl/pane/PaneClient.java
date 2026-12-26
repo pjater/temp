@@ -43,6 +43,7 @@ public final class PaneClient {
 			zoomToggled = false;
 		}
 		PaneEditorWorld.tick(mc);
+		PaneWarnings.tick(mc);
 
 		rememberServer(mc, cfg);
 	}

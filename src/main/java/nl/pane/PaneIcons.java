@@ -49,7 +49,11 @@ final class PaneIcons {
 			case "note" -> note(g);
 			case "pause" -> pause(g);
 			case "globe" -> globe(g);
-			default -> g.fill(oval(8, 8, 6));
+			default -> {
+				if (!PaneModIcons.paint(g, name)) {
+					g.fill(oval(8, 8, 6));
+				}
+			}
 		}
 		g.dispose();
 		return img;

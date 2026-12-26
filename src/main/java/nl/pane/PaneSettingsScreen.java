@@ -37,6 +37,8 @@ public class PaneSettingsScreen extends Screen {
 	private float pill = Float.NaN;
 	private long frameAt;
 
+	private final PaneSearch search = new PaneSearch("settings");
+	private String lastQuery = "";
 	private final Screen parent;
 	private final List<Hit> hits = new ArrayList<>();
 	private int category;
@@ -62,7 +64,23 @@ public class PaneSettingsScreen extends Screen {
 		this.parent = parent;
 	}
 
+	/** The options on screen: of one category, or everything that matches the search. */
 	private List<Option> options() {
+		if (search.query.isBlank()) {
+			return options(category);
+		}
+		java.util.Map<String, Option> found = new java.util.LinkedHashMap<>();
+		for (int i = 0; i < CATEGORIES.length; i++) {
+			for (Option o : options(i)) {
+				if (search.matches(o.name() + " " + o.info() + " " + CATEGORIES[i])) {
+					found.putIfAbsent(o.name(), o);
+				}
+			}
+		}
+		return new ArrayList<>(found.values());
+	}
+
+	private List<Option> options(int category) {
 		PaneConfig c = PaneConfig.get();
 		Option menu = new Option("Custom main menu", "Navigation, player and cards", () -> c.customTitle,
 			v -> c.customTitle = v);
@@ -111,6 +129,7 @@ public class PaneSettingsScreen extends Screen {
 		}
 		category = i;
 		selected = -1;
+		search.clear();
 	}
 
 	@Override
@@ -184,11 +203,22 @@ public class PaneSettingsScreen extends Screen {
 		float preview = showPreview ? 150f : 0f;
 		float lx = x + rail + 12f;
 		float lw = w - rail - 24f - (showPreview ? preview + 10f : 0f);
-		PaneUi.text(c, tr, CATEGORIES[category], lx, y + 18f, PaneUi.TEXT, 1.15f, true, false);
+		boolean searching = !search.query.isBlank();
+		PaneUi.text(c, tr, searching ? "Results" : CATEGORIES[category], lx, y + 18f, PaneUi.TEXT, 1.15f, true, false);
+		float fw = Math.min(130f, lw * 0.55f);
+		float fx = lx + lw - fw;
+		search.draw(c, tr, fx, y + 15f, fw, hover("set.search", fx, y + 15f, fw, 16f));
+		hits.add(new Hit(fx, y + 15f, fw, 16f, search::focus));
+		if (!search.query.equals(lastQuery)) {
+			lastQuery = search.query;
+			selected = -1;
+			scroll.reset();
+		}
 		List<Option> list = options();
 		listTop = y + 40f;
 		listView = h - 74f;
-		float content = list.size() * ROW + (category == 3 ? VOLUMES.length * ROW : 0f);
+		boolean volumes = category == 3 && !searching;
+		float content = list.size() * ROW + (volumes ? VOLUMES.length * ROW : 0f);
 		scroll.update(content, listView, dt);
 		float ry = y + 42f - scroll.pos;
 		boolean inList = my >= listTop && my < listTop + listView;
@@ -211,13 +241,16 @@ public class PaneSettingsScreen extends Screen {
 			PaneUi.rrect(c, lx - g, ry - g, lw + 2 * g, ROW - 4f + 2 * g, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
 			PaneUi.text(c, tr, o.name(), lx + 9f, ry + 5f, PaneUi.TEXT, 0.95f, false, false);
 			PaneUi.text(c, tr, o.info(), lx + 9f, ry + 18f, PaneUi.TEXT_DIM, 0.72f, false, false);
-			toggle(c, "set.sw." + category + "." + i, lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean(), accent);
+			PaneUi.toggle(c, "set." + o.name(), lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean());
 			c.getMatrices().popMatrix();
 			PaneUi.alpha = open;
 			clippedHit(lx, ry, lw, ROW - 4f, () -> flip(o));
 			ry += ROW;
 		}
-		if (category == 3) {
+		if (searching && list.isEmpty()) {
+			PaneUi.text(c, tr, "Nothing found", lx + 4f, listTop + 8f, PaneUi.TEXT_DIM, 0.85f, false, false);
+		}
+		if (volumes) {
 			for (int i = 0; i < VOLUMES.length; i++) {
 				volume(c, tr, i, lx, ry + i * ROW, lw, accent, inList);
 			}
@@ -261,14 +294,6 @@ public class PaneSettingsScreen extends Screen {
 		}
 		float out = PaneAnim.easeOut(t);
 		PaneUi.circleRing(c, rippleX, rippleY, 2f + 6f * out, 1f, PaneUi.fade(accent, 0.6f * (1f - t)));
-	}
-
-	private void toggle(DrawContext c, String id, float x, float y, boolean on, int accent) {
-		float p = PaneAnim.approach(id.intern(), on ? 1f : 0f, 16f);
-		PaneUi.rrect(c, x, y, 24f, 13f, 6.5f, PaneRender.lerp(0xFF3A4052, accent, p));
-		float stretch = (float) Math.sin(p * Math.PI) * 4f;
-		float knob = x + 1.7f + 11f * p - stretch / 2f;
-		PaneUi.rrect(c, knob, y + 1.7f, 9.6f + stretch, 9.6f, 4.8f, 0xFFFFFFFF);
 	}
 
 	private float level(int which) {
@@ -400,6 +425,7 @@ public class PaneSettingsScreen extends Screen {
 			mx = (float) click.x() / k;
 			my = (float) click.y() / k;
 			selected = -1;
+			PaneSearch.blur();
 			for (int i = hits.size() - 1; i >= 0; i--) {
 				Hit h = hits.get(i);
 				if (mx >= h.x() && mx < h.x() + h.w() && my >= h.y() && my < h.y() + h.h()) {
@@ -445,7 +471,13 @@ public class PaneSettingsScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
+		if (search.keyPressed(input)) {
+			return true;
+		}
 		List<Option> list = options();
+		if (list.isEmpty() && input.key() != GLFW.GLFW_KEY_TAB) {
+			return super.keyPressed(input);
+		}
 		switch (input.key()) {
 			case GLFW.GLFW_KEY_DOWN -> {
 				selected = (selected + 1) % list.size();
@@ -470,7 +502,13 @@ public class PaneSettingsScreen extends Screen {
 	}
 
 	@Override
+	public boolean charTyped(net.minecraft.client.input.CharInput input) {
+		return search.charTyped(input) || super.charTyped(input);
+	}
+
+	@Override
 	public void close() {
+		PaneSearch.blur();
 		this.client.setScreen(parent);
 	}
 }

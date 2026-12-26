@@ -29,7 +29,8 @@ public final class PaneHud {
 		KEYS("Keystrokes", false, 1f, 0.45f, "Glass", "Outline"),
 		ARMOR("Armor", false, 1f, 1f, "Bars", "Numbers", "Row"),
 		EFFECTS("Effects", false, 1f, 0f, "Cards", "Icons", "Text"),
-		COUNT("Arrows/totems", false, 0f, 1f, "Stacked", "Row");
+		ARROWS("Arrows", false, 0f, 1f, "Icon", "Text"),
+		TOTEMS("Totems", false, 0.08f, 1f, "Icon", "Text");
 
 		final String label;
 		final boolean startOn;
@@ -57,7 +58,7 @@ public final class PaneHud {
 		EquipmentSlot.FEET, EquipmentSlot.MAINHAND};
 	private static final int BOX = 0x8C0E1016;
 	static final String[] COLOR_NAMES = {"White", "Theme", "Yellow", "Green", "Red", "Aqua", "Pink"};
-	private static final int[] COLORS = {0xFFF2F4FA, 0, 0xFFFACC15, 0xFF4ADE80, 0xFFF87171, 0xFF22D3EE,
+	static final int[] COLORS = {0xFFF2F4FA, 0, 0xFFE0B04A, 0xFF7DB45C, 0xFFCF4E45, 0xFF22D3EE,
 		0xFFF472B6};
 
 	/** Average time the HUD takes per frame, in milliseconds; shown in the editor. */
@@ -100,7 +101,7 @@ public final class PaneHud {
 			case KEYS -> 62f;
 			case ARMOR -> style == 0 ? 56f : style == 1 ? 52f : SLOTS.length * 22f + 2f;
 			case EFFECTS -> style == 0 ? 118f : style == 1 ? Math.max(1, effects().size()) * 24f + 2f : 112f;
-			case COUNT -> style == 0 ? 46f : 86f;
+			case ARROWS, TOTEMS -> style == 0 ? 46f : 62f;
 		};
 	}
 
@@ -114,7 +115,7 @@ public final class PaneHud {
 			case ARMOR -> style == 2 ? 30f : SLOTS.length * 18f + 2f;
 			case EFFECTS -> style == 0 ? Math.max(1, effects().size()) * 26f - 2f
 				: style == 1 ? 32f : Math.max(1, effects().size()) * 13f + 4f;
-			case COUNT -> style == 0 ? 38f : 20f;
+			case ARROWS, TOTEMS -> style == 0 ? 20f : 15f;
 		};
 	}
 
@@ -171,6 +172,15 @@ public final class PaneHud {
 				draw(c, mod, s.x * (sw - width(mod)), s.y * (sh - height(mod)));
 			}
 		}
+		PaneWarnings.render(c);
+		if (PaneEditorWorld.active() && mc.currentScreen == null) {
+			int key = PaneConfig.get().editorKey;
+			String hint = key > 0 ? PaneKeys.name(key) + ": back to the HUD editor"
+				: "Esc, then HUD editor to go back";
+			float hw = PaneUi.width(mc.textRenderer, hint, 0.8f, false) + 16f;
+			PaneUi.rrect(c, (sw - hw) / 2f, 24f, hw, 15f, 7.5f, 0xC0151821);
+			PaneUi.text(c, mc.textRenderer, hint, (sw - hw) / 2f + 8f, 28f, PaneUi.TEXT, 0.8f, false, false);
+		}
 		PaneUi.px = oldPx;
 		PaneUi.alpha = oldAlpha;
 		cost += ((System.nanoTime() - started) / 1_000_000f - cost) * 0.02f;
@@ -178,51 +188,7 @@ public final class PaneHud {
 
 	/** The small picture of a mod, centred on cx, cy and about 10 units wide. */
 	static void icon(DrawContext c, Mod mod, float cx, float cy, int color) {
-		switch (mod) {
-			case FPS -> {
-				PaneUi.rrectBorder(c, cx - 5f, cy - 4.5f, 10f, 7.5f, 2f, 1.2f * PaneUi.px, color);
-				PaneUi.rrect(c, cx - 2.5f, cy + 4f, 5f, 1.2f, 0.6f, color);
-				PaneUi.line(c, cx - 2.5f, cy + 0.5f, cx - 0.5f, cy - 2f, 1f, color);
-				PaneUi.line(c, cx - 0.5f, cy - 2f, cx + 2.5f, cy - 0.5f, 1f, color);
-			}
-			case PING -> {
-				for (int i = 0; i < 3; i++) {
-					float h = 3f + i * 3f;
-					PaneUi.rrect(c, cx - 4.5f + i * 3.4f, cy + 4.5f - h, 2.2f, h, 1f, color);
-				}
-			}
-			case CPS -> {
-				PaneUi.rrectBorder(c, cx - 3.5f, cy - 5f, 7f, 10f, 3.5f, 1.2f * PaneUi.px, color);
-				PaneUi.rrect(c, cx - 0.6f, cy - 3.5f, 1.2f, 3f, 0.6f, color);
-			}
-			case COORDS -> {
-				PaneUi.circleRing(c, cx, cy, 5f, 1.1f, color);
-				PaneUi.line(c, cx - 2f, cy + 2f, cx + 2f, cy - 2f, 1.8f, color);
-				PaneUi.disc(c, cx + 2f, cy - 2f, 1.3f, PaneUi.RED);
-			}
-			case KEYS -> {
-				PaneUi.rrect(c, cx - 1.7f, cy - 5f, 3.4f, 4.4f, 1f, color);
-				for (int i = -1; i <= 1; i++) {
-					PaneUi.rrect(c, cx - 1.7f + i * 4f, cy + 0.2f, 3.4f, 4.4f, 1f, color);
-				}
-			}
-			case ARMOR -> {
-				PaneUi.rrect(c, cx - 4.5f, cy - 5f, 9f, 6f, 1.5f, color);
-				PaneUi.line(c, cx - 3f, cy + 1f, cx, cy + 4.5f, 2.6f, color);
-				PaneUi.line(c, cx, cy + 4.5f, cx + 3f, cy + 1f, 2.6f, color);
-			}
-			case EFFECTS -> {
-				PaneUi.rrect(c, cx - 1.8f, cy - 5f, 3.6f, 4f, 0.8f, color);
-				PaneUi.disc(c, cx, cy + 1.5f, 3.8f, color);
-			}
-			case COUNT -> {
-				PaneUi.line(c, cx - 4f, cy + 4f, cx + 4f, cy - 4f, 1.4f, color);
-				PaneUi.line(c, cx + 4f, cy - 4f, cx + 0.5f, cy - 4f, 1.4f, color);
-				PaneUi.line(c, cx + 4f, cy - 4f, cx + 4f, cy - 0.5f, 1.4f, color);
-				PaneUi.line(c, cx - 4f, cy + 4f, cx - 4f, cy + 1.5f, 1.4f, color);
-				PaneUi.line(c, cx - 4f, cy + 4f, cx - 1.5f, cy + 4f, 1.4f, color);
-			}
-		}
+		PaneUi.vector(c, "m_" + mod.name().toLowerCase(java.util.Locale.ROOT), cx, cy, 11f, color);
 	}
 
 	/** Draws one mod with its top left corner at x, y. Without a world it shows example values. */
@@ -278,7 +244,8 @@ public final class PaneHud {
 			}
 			case ARMOR -> armor(c, tr, mc, w, h, style);
 			case EFFECTS -> potions(c, tr, w, h, style);
-			case COUNT -> counts(c, tr, mc, w, h, style);
+			case ARROWS -> count(c, tr, mc, w, h, style, false);
+			case TOTEMS -> count(c, tr, mc, w, h, style, true);
 		}
 	}
 
@@ -426,29 +393,30 @@ public final class PaneHud {
 		}
 	}
 
-	private static void counts(DrawContext c, TextRenderer tr, MinecraftClient mc, float w, float h, int style) {
-		box(c, w, h);
-		int arrows = 0;
-		int totems = 0;
+	private static void count(DrawContext c, TextRenderer tr, MinecraftClient mc, float w, float h, int style,
+			boolean totem) {
+		int amount = 0;
 		if (mc.player != null) {
 			var inv = mc.player.getInventory();
 			for (int i = 0; i < inv.size(); i++) {
 				ItemStack stack = inv.getStack(i);
-				if (stack.isOf(Items.ARROW) || stack.isOf(Items.SPECTRAL_ARROW) || stack.isOf(Items.TIPPED_ARROW)) {
-					arrows += stack.getCount();
-				} else if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
-					totems += stack.getCount();
+				if (totem ? stack.isOf(Items.TOTEM_OF_UNDYING)
+						: stack.isOf(Items.ARROW) || stack.isOf(Items.SPECTRAL_ARROW) || stack.isOf(Items.TIPPED_ARROW)) {
+					amount += stack.getCount();
 				}
 			}
 		}
-		int tx = style == 0 ? 3 : 45;
-		int ty = style == 0 ? 20 : 2;
-		if (mc.world != null) {
-			c.drawItem(new ItemStack(Items.ARROW), 3, 2);
-			c.drawItem(new ItemStack(Items.TOTEM_OF_UNDYING), tx, ty);
+		if (style == 1) {
+			label(c, tr, w, amount + "", totem ? "totems" : "arrows");
+			return;
 		}
-		text(c, tr, arrows + "", 23f, 6f, ink, 0.85f, true);
-		text(c, tr, totems + "", tx + 20f, ty + 4f, ink, 0.85f, true);
+		box(c, w, h);
+		if (mc.world != null) {
+			c.drawItem(new ItemStack(totem ? Items.TOTEM_OF_UNDYING : Items.ARROW), 3, 2);
+		} else {
+			icon(c, totem ? Mod.TOTEMS : Mod.ARROWS, 11f, 10f, ink);
+		}
+		text(c, tr, amount + "", 23f, 6f, ink, 0.85f, true);
 	}
 
 	private static void key(DrawContext c, TextRenderer tr, KeyBinding binding, String name, float x, float y,

@@ -26,9 +26,9 @@ public final class PaneUi {
 	public static final int TEXT = 0xFFF2F4FA;
 	public static final int TEXT_DIM = 0xFF9AA3B8;
 	public static final int TEXT_FAINT = 0xFF6B7488;
-	public static final int GREEN = 0xFF4ADE80;
-	public static final int YELLOW = 0xFFFACC15;
-	public static final int RED = 0xFFF87171;
+	public static final int GREEN = 0xFF7DB45C;
+	public static final int YELLOW = 0xFFE0B04A;
+	public static final int RED = 0xFFCF4E45;
 	/** Approximate colour of the glass, used to "punch holes" in small icons. */
 	public static final int HOLE = 0xFF1B1E27;
 
@@ -425,6 +425,19 @@ public final class PaneUi {
 	}
 
 	// ------------------------------------------------------------------ icons (all centred on cx, cy)
+	/** A vector icon from PaneIcons by name. */
+	static void vector(DrawContext c, String name, float cx, float cy, float size, int color) {
+		icon(c, name, cx, cy, size, color);
+	}
+
+	/** The one switch of the whole mod, 24 by 13: the knob stretches while it slides. */
+	static void toggle(DrawContext c, String id, float x, float y, boolean on) {
+		float p = PaneAnim.approach(("toggle." + id).intern(), on ? 1f : 0f, 16f);
+		rrect(c, x, y, 24f, 13f, 6.5f, PaneRender.lerp(0xFF3A4052, accent(), p));
+		float stretch = (float) Math.sin(p * Math.PI) * 4f;
+		rrect(c, x + 1.7f + 11f * p - stretch / 2f, y + 1.7f, 9.6f + stretch, 9.6f, 4.8f, 0xFFFFFFFF);
+	}
+
 	public static void iconPlus(DrawContext c, float cx, float cy, float s, int color) {
 		float t = Math.max(1.2f, s * 0.18f);
 		rrect(c, cx - s / 2, cy - t / 2, s, t, t / 2, color);
