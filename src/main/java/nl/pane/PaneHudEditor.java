@@ -55,6 +55,9 @@ public class PaneHudEditor extends Screen {
 	private boolean panelLeft;
 	private boolean moved;
 	private boolean drawer = true;
+	/** When the drawer was last folded or unfolded; 0 until the first frame. */
+	private long drawerAt;
+	private boolean snapMenu;
 	private boolean down;
 	private long frameAt;
 	private float panelX;
@@ -186,6 +189,9 @@ public class PaneHudEditor extends Screen {
 		PaneHud.Mod m = PaneModPanel.hud(id);
 		// the panel opens on the side away from the mod
 		panelLeft = m != null && left(m) + PaneHud.width(m) / 2f > this.width / 2f;
+		if (picked != null) {
+			PaneAnim.springAt("hude.panel", 0.4f); // a small new pop when another mod is chosen
+		}
 		picked = id;
 		panel.show(id);
 	}
@@ -224,6 +230,15 @@ public class PaneHudEditor extends Screen {
 		long now = System.nanoTime();
 		float dt = Math.min(0.1f, (now - frameAt) / 1_000_000_000f);
 		frameAt = now;
+		if (drawerAt == 0L) {
+			drawerAt = System.currentTimeMillis();
+			PaneAnim.springAt("hude.drawer", 0f);
+			for (int i = 0; i <= PaneHud.Mod.values().length; i++) {
+				PaneAnim.springAt("hude.drawer." + i, 0f);
+			}
+			PaneAnim.springAt("hude.panel", 0f);
+			PaneAnim.springAt("hude.snap", 0f);
+		}
 		if (saved == null) {
 			saved = snapshot();
 		} else if (!down && System.currentTimeMillis() - changedAt > 400L) {
@@ -268,16 +283,17 @@ public class PaneHudEditor extends Screen {
 		PaneUi.alpha = open;
 		float total = 0f;
 		boolean testWorld = PaneEditorWorld.active();
-		String[] labels = testWorld ? new String[] {"Undo", "Reset", "Leave", "Done"}
-			: new String[] {"Undo", "Reset", "Done"};
+		String[] labels = testWorld ? new String[] {"Undo", "Reset", "Snap", "Leave", "Done"}
+			: new String[] {"Undo", "Reset", "Snap", "Done"};
 		for (String label : labels) {
-			total += PaneUi.width(this.textRenderer, label, 0.75f, false) + (label.equals("Done") ? 24f : 34f);
+			total += PaneUi.width(this.textRenderer, label, 0.75f, false) + (label.equals("Undo") || label.equals("Reset") ? 34f : 24f);
 		}
 		float bx = (this.width - total + 4f) / 2f;
 		float by = 24f - (1f - open) * 16f;
 		bx += button(c, "undo", "Undo", bx, by, !history.isEmpty() || !snapshot().equals(saved), false, mouseX, mouseY,
 			this::undo);
 		bx += button(c, "reset", "Reset", bx, by, true, false, mouseX, mouseY, this::reset);
+		bx += button(c, null, "Snap", bx, by, true, false, mouseX, mouseY, () -> snapMenu = !snapMenu);
 		if (testWorld) {
 			bx += button(c, null, "Leave", bx, by, true, false, mouseX, mouseY, this::leave);
 		}
@@ -295,23 +311,71 @@ public class PaneHudEditor extends Screen {
 
 		drawer(c, mouseX, mouseY);
 		PaneUi.alpha = 1f;
+		snapMenu(c, mouseX, mouseY, by + 45f);
 
-		// ---- the settings of one mod
-		if (picked != null) {
-			float p = PaneAnim.appear(("hude.panel." + picked).hashCode(), 16f);
+		// ---- the settings of one mod; it springs open and shrinks away again
+		float p = PaneAnim.spring("hude.panel", picked != null ? 1f : 0f);
+		if (p > 0.02f && !panel.id().isEmpty()) {
+			boolean open2 = picked != null;
 			float w = Math.min(PANEL, this.width - 12f);
 			panelH = Math.min(this.height - 12f, 320f);
 			panelY = (this.height - panelH) / 2f;
 			panelX = panelLeft ? (drawer ? DRAWER + 24f : 20f) : this.width - w - 6f;
+			float pivot = panelLeft ? panelX : panelX + w;
+			float grown = 0.86f + 0.14f * p;
 			c.getMatrices().pushMatrix();
-			c.getMatrices().translate((1f - p) * (panelLeft ? -18f : 18f), 0f);
-			PaneUi.alpha = p;
+			c.getMatrices().translate(pivot + (1f - p) * (panelLeft ? -30f : 30f), this.height / 2f);
+			c.getMatrices().scale(grown, grown);
+			c.getMatrices().translate(-pivot, -this.height / 2f);
+			PaneUi.alpha = PaneAnim.clamp01(p);
 			PaneUi.glass(c, panelX, panelY, w, panelH, 10f, 0xF4151821, 0x30FFFFFF);
-			panel.render(c, this.textRenderer, panelX, panelY, w, panelH, mouseX, mouseY, down, dt,
-				() -> picked = null);
+			panel.render(c, this.textRenderer, panelX, panelY, w, panelH, open2 ? mouseX : -1f,
+				open2 ? mouseY : -1f, open2 && down, dt, () -> picked = null);
 			PaneUi.alpha = 1f;
 			c.getMatrices().popMatrix();
 		}
+		PaneWarnings.render(c);
+		PaneWarnings.markers(c, true);
+	}
+
+	/** The three kinds of snapping, each with its own switch. */
+	private void snapMenu(DrawContext c, int mouseX, int mouseY, float y) {
+		float p = PaneAnim.spring("hude.snap", snapMenu ? 1f : 0f);
+		if (p <= 0.02f) {
+			return;
+		}
+		PaneConfig cfg = PaneConfig.get();
+		String[] names = {"Screen centre and edges", "Other HUD mods", "Vanilla positions"};
+		boolean[] on = {cfg.snapScreen, cfg.snapMods, cfg.snapVanilla};
+		Runnable[] flip = {() -> cfg.snapScreen = !cfg.snapScreen, () -> cfg.snapMods = !cfg.snapMods,
+			() -> cfg.snapVanilla = !cfg.snapVanilla};
+		float w = 164f;
+		float h = 3 * 20f + 8f;
+		float x = (this.width - w) / 2f;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(this.width / 2f, y);
+		c.getMatrices().scale(0.85f + 0.15f * p, Math.max(0f, p));
+		c.getMatrices().translate(-this.width / 2f, -y);
+		PaneUi.alpha = PaneAnim.clamp01(p);
+		PaneUi.glass(c, x, y, w, h, 8f, 0xF4151821, 0x30FFFFFF);
+		if (snapMenu) {
+			hits.add(new Hit(x, y, w, h, () -> {
+			}));
+		}
+		for (int i = 0; i < 3; i++) {
+			float ry = y + 4f + i * 20f;
+			Hit hit = new Hit(x + 4f, ry, w - 8f, 18f, flip[i]);
+			float hv = PaneAnim.approach(("hude.snap." + i).intern(), hit.has(mouseX, mouseY) ? 1f : 0f, 16f);
+			PaneUi.rrect(c, x + 4f, ry, w - 8f, 18f, 6f, PaneUi.fade(0x30FFFFFF, 0.3f + 0.5f * hv));
+			PaneUi.text(c, this.textRenderer, names[i], x + 10f, ry + 6f, on[i] ? PaneUi.TEXT : PaneUi.TEXT_DIM, 0.75f,
+				false, false);
+			PaneUi.toggle(c, "hude.snap." + i, x + w - 32f, ry + 2.5f, on[i]);
+			if (snapMenu) {
+				hits.add(hit);
+			}
+		}
+		PaneUi.alpha = 1f;
+		c.getMatrices().popMatrix();
 	}
 
 	private boolean overPanel(double x, double y) {
@@ -321,43 +385,60 @@ public class PaneHudEditor extends Screen {
 
 	/** The fold-out list of every HUD mod on the left edge. */
 	private void drawer(DrawContext c, int mouseX, int mouseY) {
-		float p = PaneAnim.approach("hude.drawer".intern(), drawer ? 1f : 0f, 14f);
 		PaneHud.Mod[] all = PaneHud.Mod.values();
 		int rows = all.length + 1;
+		long since = System.currentTimeMillis() - drawerAt;
+		// until its delay has passed, each piece keeps heading for where it was
+		float p = PaneAnim.spring("hude.drawer", (since >= (drawer ? 0 : 110) ? drawer : !drawer) ? 1f : 0f);
 		float step = Math.min(22f, (this.height - 34f) / rows);
 		float h = rows * step + 28f;
 		float y = Math.max(2f, (this.height - h) / 2f);
 		float x = -DRAWER - 4f + (DRAWER + 8f) * p;
+		float alpha = PaneUi.alpha;
 		if (p > 0.01f) {
 			PaneUi.glass(c, x, y, DRAWER, h, 10f, 0xF0151821, 0x30FFFFFF);
 			PaneUi.text(c, this.textRenderer, "HUD mods", x + 9f, y + 8f, PaneUi.TEXT, 0.95f, true, false);
-			hits.add(new Hit(x, y, DRAWER, h, () -> {
-			}));
+			if (drawer) {
+				hits.add(new Hit(x, y, DRAWER, h, () -> {
+				}));
+			}
 			for (int i = 0; i < rows; i++) {
 				String id = i < all.length ? "hud." + all[i].name() : "warnings";
 				boolean on = Boolean.TRUE.equals(PaneModPanel.enabled(id));
+				long delay = drawer ? 50 + i * 24L : (rows - 1 - i) * 12L;
+				float q = PaneAnim.spring("hude.drawer." + i, (since >= delay ? drawer : !drawer) ? 1f : 0f);
 				float ry = y + 23f + i * step;
 				float rh = step - 2f;
-				Hit hit = new Hit(x + 4f, ry, DRAWER - 8f, rh, () -> pick(id));
-				float hv = PaneAnim.approach(("hude.row." + i).intern(), hit.has(mouseX, mouseY) ? 1f : 0f, 16f);
-				PaneUi.rrect(c, x + 4f, ry, DRAWER - 8f, rh, 6f,
-					id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.2f * hv));
-				PaneUi.hoverGlow(c, x + 4f, ry, DRAWER - 8f, rh, 6f, hv);
-				PaneUi.vector(c, PaneModPanel.icon(id), x + 15f, ry + rh / 2f, 11f,
-					on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
-				PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), x + 26f, ry + rh / 2f - 3.5f,
+				float rx = x - (1f - q) * 48f;
+				PaneUi.alpha = alpha * PaneAnim.clamp01(q);
+				Hit hit = new Hit(rx + 4f, ry, DRAWER - 8f, rh, () -> pick(id));
+				boolean hot = drawer && hit.has(mouseX, mouseY);
+				float hv = PaneAnim.approach(("hude.row." + i).intern(), hot ? 1f : 0f, 16f);
+				PaneUi.pushHover(c, "hude.row." + i, hot, rx + 4f, ry, DRAWER - 8f, rh);
+				PaneUi.rrect(c, rx + 4f, ry, DRAWER - 8f, rh, 6f,
+					id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.7f * hv));
+				PaneUi.vector(c, PaneModPanel.icon(id), rx + 15f, ry + rh / 2f, 11f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
+				PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), rx + 26f, ry + rh / 2f - 3.5f,
 					on ? PaneUi.TEXT : PaneUi.TEXT_DIM, 0.78f, false, false);
-				PaneUi.toggle(c, "hude." + id, x + DRAWER - 32f, ry + rh / 2f - 6.5f, on);
-				hits.add(hit);
-				hits.add(new Hit(x + DRAWER - 34f, ry, 30f, rh, () -> PaneModPanel.flip(id)));
+				PaneUi.toggle(c, "hude." + id, rx + DRAWER - 32f, ry + rh / 2f - 6.5f, on);
+				PaneUi.popHover(c);
+				PaneUi.alpha = alpha;
+				if (drawer) {
+					hits.add(hit);
+					hits.add(new Hit(rx + DRAWER - 34f, ry, 30f, rh, () -> PaneModPanel.flip(id)));
+				}
 			}
 		}
 		// the tab that folds it out, riding on the edge of the drawer
 		float tx = Math.max(0f, x + DRAWER);
 		float ty = this.height / 2f - 20f;
-		Hit tab = new Hit(tx, ty, 14f, 40f, () -> drawer = !drawer);
+		Hit tab = new Hit(tx, ty, 14f, 40f, () -> {
+			drawer = !drawer;
+			drawerAt = System.currentTimeMillis();
+		});
 		PaneUi.rrect(c, tx, ty, 14f, 40f, 5f, tab.has(mouseX, mouseY) ? PaneUi.accent() : 0xF0222633);
-		float dir = drawer ? -1f : 1f;
+		// the chevron turns over while the drawer moves
+		float dir = 1f - 2f * PaneAnim.glide("hude.tab", drawer ? 1f : 0f);
 		PaneUi.line(c, tx + 7f - 2f * dir, ty + 16f, tx + 7f + 2f * dir, ty + 20f, 1.4f, PaneUi.TEXT);
 		PaneUi.line(c, tx + 7f + 2f * dir, ty + 20f, tx + 7f - 2f * dir, ty + 24f, 1.4f, PaneUi.TEXT);
 		hits.add(tab);
@@ -451,6 +532,20 @@ public class PaneHudEditor extends Screen {
 		return true;
 	}
 
+	/** The margin, the middle and the edges of the screen. */
+	private void screenLines(List<float[]> xs, List<float[]> ys, float w, float h) {
+		xs.add(new float[] {MARGIN, MARGIN});
+		xs.add(new float[] {this.width - MARGIN - w, this.width - MARGIN});
+		xs.add(new float[] {(this.width - w) / 2f, this.width / 2f});
+		xs.add(new float[] {0f, 0f});
+		xs.add(new float[] {this.width - w, this.width - 1f});
+		ys.add(new float[] {MARGIN, MARGIN});
+		ys.add(new float[] {this.height - MARGIN - h, this.height - MARGIN});
+		ys.add(new float[] {(this.height - h) / 2f, this.height / 2f});
+		ys.add(new float[] {0f, 0f});
+		ys.add(new float[] {this.height - h, this.height - 1f});
+	}
+
 	/** Lines that something of w by h can snap to on the mods: {where it would start, where the guide is drawn}. */
 	private void modLines(List<float[]> xs, List<float[]> ys, float w, float h, PaneHud.Mod skip) {
 		for (PaneHud.Mod o : PaneHud.Mod.values()) {
@@ -495,10 +590,17 @@ public class PaneHudEditor extends Screen {
 		// snaps to its normal place, to the middle and to the edges of your HUD mods
 		List<float[]> xs = new ArrayList<>();
 		List<float[]> ys = new ArrayList<>();
-		xs.add(new float[] {baseX, Float.NaN});
-		ys.add(new float[] {baseY, Float.NaN});
-		xs.add(new float[] {(this.width - b[2]) / 2f, this.width / 2f});
-		modLines(xs, ys, b[2], b[3], null);
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.snapVanilla) {
+			xs.add(new float[] {baseX, Float.NaN});
+			ys.add(new float[] {baseY, Float.NaN});
+		}
+		if (cfg.snapScreen) {
+			screenLines(xs, ys, b[2], b[3]);
+		}
+		if (cfg.snapMods) {
+			modLines(xs, ys, b[2], b[3], null);
+		}
 		float[] sx = snap(x, xs);
 		float[] sy = snap(y, ys);
 		x = sx[0];
@@ -531,17 +633,12 @@ public class PaneHudEditor extends Screen {
 		// lines to snap to: {where the mod would start, where the guide is drawn}
 		List<float[]> xs = new ArrayList<>();
 		List<float[]> ys = new ArrayList<>();
-		xs.add(new float[] {MARGIN, MARGIN});
-		xs.add(new float[] {this.width - MARGIN - w, this.width - MARGIN});
-		xs.add(new float[] {(this.width - w) / 2f, this.width / 2f});
-		xs.add(new float[] {0f, 0f});
-		xs.add(new float[] {this.width - w, this.width - 1f});
-		ys.add(new float[] {MARGIN, MARGIN});
-		ys.add(new float[] {this.height - MARGIN - h, this.height - MARGIN});
-		ys.add(new float[] {(this.height - h) / 2f, this.height / 2f});
-		ys.add(new float[] {0f, 0f});
-		ys.add(new float[] {this.height - h, this.height - 1f});
-		modLines(xs, ys, w, h, held);
+		if (PaneConfig.get().snapScreen) {
+			screenLines(xs, ys, w, h);
+		}
+		if (PaneConfig.get().snapMods) {
+			modLines(xs, ys, w, h, held);
+		}
 		float[] snapX = snap(x, xs);
 		float[] snapY = snap(y, ys);
 		float sx = snapX[0];

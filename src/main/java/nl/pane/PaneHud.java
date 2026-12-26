@@ -63,6 +63,9 @@ public final class PaneHud {
 
 	/** Average time the HUD takes per frame, in milliseconds; shown in the editor. */
 	static float cost;
+	/** Where the red armor marker comes from, so it stays on screen: from the right, and from below. */
+	private static boolean markRight;
+	private static boolean markBelow;
 	/** Set from the mod that is being drawn. */
 	private static boolean boxed = true;
 	private static int ink = 0xFFF2F4FA;
@@ -173,6 +176,7 @@ public final class PaneHud {
 			}
 		}
 		PaneWarnings.render(c);
+		PaneWarnings.markers(c, visible(Mod.ARMOR));
 		if (PaneEditorWorld.active() && mc.currentScreen == null) {
 			String hint = !PaneBinds.get("editor").isUnbound()
 				? PaneBinds.keyName("editor") + ": back to the HUD editor" : "Esc, then HUD editor to go back";
@@ -198,6 +202,8 @@ public final class PaneHud {
 		int color = Math.floorMod(s.color, COLORS.length);
 		ink = color == 1 ? PaneUi.accent() : COLORS[color];
 		float oldPx = PaneUi.px;
+		markRight = x + width(mod) / 2f < c.getScaledWindowWidth() / 2f;
+		markBelow = y < 14f;
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x, y);
 		c.getMatrices().scale(scale, scale);
@@ -445,6 +451,10 @@ public final class PaneHud {
 			String value = "-";
 			int color = PaneUi.TEXT_FAINT;
 			float part = -1f;
+			boolean low = i < 4 && !stack.isEmpty() && PaneWarnings.marked(stack);
+			if (low) {
+				PaneWarnings.halo(c, ix + 8f, iy + 8f);
+			}
 			if (!stack.isEmpty()) {
 				c.getMatrices().pushMatrix();
 				c.getMatrices().translate(ix, iy);
@@ -473,6 +483,13 @@ public final class PaneHud {
 			} else {
 				float tw = PaneUi.width(tr, value, 0.65f, true);
 				text(c, tr, value, ix + 8f - tw / 2f, 20f, color, 0.65f, true);
+			}
+			if (low) {
+				if (style == 2) {
+					PaneWarnings.arrow(c, ix + 8f, markBelow ? h + 2f : -2f, 0f, markBelow ? -1f : 1f);
+				} else {
+					PaneWarnings.arrow(c, markRight ? w + 2f : -2f, iy + 8f, markRight ? -1f : 1f, 0f);
+				}
 			}
 		}
 	}

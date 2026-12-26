@@ -1,10 +1,14 @@
-Pane 1.8.0
+Pane 1.9.0
 ==========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.9.0: hover grows instead of turning green, category filter for client mods, transitions for opening mod settings,
+the HUD editor panel and the mod list, flat key chips, a red warning with an alarm and a moving marker at nearly broken
+armor (message, marker and sound each switch off on their own), and a Snap menu in the HUD editor.
 
 1.8.0: all Pane keys are in Options > Controls (clashes are shown there and in Pane), client mods in sections, green
 hover instead of sliding and growing, the HUD editor test world is kept (leave it with Leave or Save and Quit), Done

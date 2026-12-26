@@ -26,6 +26,12 @@ public abstract class ScreenMixin {
 	@Shadow public int width;
 	@Shadow public int height;
 
+	/** The fade after opening a mod's settings. */
+	@Inject(method = "renderWithTooltip", at = @At("TAIL"), require = 0)
+	private void pane$reveal(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		nl.pane.PaneOpenFx.reveal(context, this.width, this.height);
+	}
+
 	/** Outside a world every menu stands in front of the same miniature world as the main menu. */
 	@Inject(
 		method = "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V",

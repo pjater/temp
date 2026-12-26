@@ -22,6 +22,10 @@ final class PaneModsTab {
 	private String selectedClient = "hud.FPS";
 	private final PaneScroll clientScroll = new PaneScroll();
 	private float listRight;
+	/** 0 shows everything, otherwise one section. */
+	private int filter;
+	private float filterAt = Float.NaN;
+	private float filterW;
 	private final PaneModPanel panel;
 	private final PaneSearch search = new PaneSearch("mods");
 	private String lastQuery = "";
@@ -94,11 +98,58 @@ final class PaneModsTab {
 		}
 	}
 
+	/** All, or one section; the highlight glides to the chosen one. */
+	private void filterChips(DrawContext c, TextRenderer tr, float x, float y, float w) {
+		String[] labels = new String[SECTIONS.size() + 1];
+		labels[0] = "All";
+		float text = PaneUi.width(tr, "All", 0.72f, false);
+		for (int i = 1; i < labels.length; i++) {
+			labels[i] = SECTIONS.get(i - 1).title();
+			text += PaneUi.width(tr, labels[i], 0.72f, false);
+		}
+		float pad = Math.max(2f, (w - text) / labels.length);
+		float cx = x;
+		float pillX = x;
+		float pillW = 0f;
+		float[] left = new float[labels.length];
+		float[] size = new float[labels.length];
+		for (int i = 0; i < labels.length; i++) {
+			left[i] = cx;
+			size[i] = PaneUi.width(tr, labels[i], 0.72f, false) + pad;
+			cx += size[i];
+			if (i == filter) {
+				pillX = left[i];
+				pillW = size[i];
+			}
+		}
+		if (Float.isNaN(filterAt) || !PaneAnim.enabled()) {
+			filterAt = pillX;
+			filterW = pillW;
+		}
+		float step = 1f - (float) Math.exp(-s.dt * 16f);
+		filterAt += (pillX - filterAt) * step;
+		filterW += (pillW - filterW) * step;
+		PaneUi.rrect(c, x - 2f, y, cx - x + 4f, 16f, 6f, PaneUi.FIELD);
+		PaneUi.rrect(c, filterAt, y + 2f, filterW, 12f, 5f, PaneUi.fade(PaneUi.accent(), 0.55f));
+		for (int i = 0; i < labels.length; i++) {
+			int index = i;
+			float hv = s.area("pane.mods.filter." + i, left[i], y, size[i], 16f, () -> {
+				if (filter != index) {
+					filter = index;
+					clientScroll.reset();
+				}
+			}, null);
+			s.centered(c, tr, labels[i], left[i] + size[i] / 2f, y + 5f,
+				PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, i == filter ? 1f : hv), 0.72f, false);
+		}
+	}
+
 	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
-		float top = r[1] + 54f;
+		float top = r[1] + 70f;
 		float view = r[1] + r[3] - 6f - top;
 		float listW = Math.max(160f, r[2] * 0.4f);
 		float x = r[0] + 10f;
+		filterChips(c, tr, x, r[1] + 51f, listW - 18f);
 		listRight = r[0] + listW;
 		searchField(c, tr, r, r[0] + listW - 8f);
 		if (panel.id().isEmpty()) {
@@ -109,7 +160,11 @@ final class PaneModsTab {
 		// the sections that have something left after the search
 		List<Section> shown = new ArrayList<>();
 		float total = 0f;
-		for (Section section : SECTIONS) {
+		for (int n = 0; n < SECTIONS.size(); n++) {
+			Section section = SECTIONS.get(n);
+			if (filter != 0 && filter != n + 1) {
+				continue;
+			}
 			List<String> ids = section.ids().stream().filter(id -> search.matches(PaneModPanel.name(id))).toList();
 			if (!ids.isEmpty()) {
 				shown.add(new Section(section.title(), ids));
@@ -154,10 +209,10 @@ final class PaneModsTab {
 		boolean on = enabled == null || enabled;
 		int accent = PaneUi.accent();
 		float cw = w - 2f;
-		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(0x40FFFFFF, 0.35f + 0.15f * hv + 0.2f * sel));
+		PaneUi.pushHover(c, "client." + id, s.hovering(x, y, w, 30f), x, y, w, 30f);
+		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(0x40FFFFFF, 0.35f + 0.4f * hv + 0.2f * sel));
 		PaneUi.rrect(c, x, y, cw, 30f, 8f, PaneUi.fade(accent, 0.2f * sel));
 		PaneUi.rrect(c, x, y + 8f, 2.5f, 14f, 1.2f, PaneUi.fade(accent, sel));
-		PaneUi.hoverGlow(c, x, y, cw, 30f, 8f, hv);
 		PaneUi.rrect(c, x + 6f, y + 5f, 20f, 20f, 6f, PaneUi.fade(accent, on ? 0.4f + 0.3f * hv : 0.12f + 0.15f * hv));
 		PaneUi.iconScale = 1f + 0.14f * hv;
 		PaneUi.vector(c, PaneModPanel.icon(id), x + 16f, y + 15f, 13f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
@@ -170,6 +225,7 @@ final class PaneModsTab {
 			s.area("pane.client." + id + ".on", tx - 2f, y + 4f, 30f, 22f, () -> PaneModPanel.flip(id), null);
 			PaneUi.toggle(c, "client." + id, tx, y + 8.5f, enabled);
 		}
+		PaneUi.popHover(c);
 	}
 
 	/** The wheel over the list of our mods scrolls that list, over the settings it scrolls those. */
@@ -262,8 +318,9 @@ final class PaneModsTab {
 		boolean trash = gone || near && PaneRemover.jar(mod.id()) != null;
 		float trashIn = gone ? 1f : reveal;
 		// room the buttons take from the text
-		float tools = (gear ? 22f * reveal : 0f) + (trash ? 22f * trashIn : 0f);
+		float tools = (gear ? 25f * reveal : 0f) + (trash ? 25f * trashIn : 0f) + (gear || trash ? 4f : 0f);
 		int color = PaneMods.color(mod.id()) & 0xFFFFFF;
+		PaneUi.pushHover(c, "mod." + mod.id(), s.hovering(x, y, w, h), x, y, w, h);
 		PaneUi.rrect(c, x, y, w, h, 7f, PaneUi.fade(0x40FFFFFF, 0.3f + 0.35f * hv));
 		float strength = on ? 0.62f : 0.32f + 0.14f * hv;
 		fadeRight(c, x + h, y, (w - h) * (on ? 0.92f : 0.75f), h, color, strength);
@@ -279,29 +336,42 @@ final class PaneModsTab {
 		if (on) {
 			PaneUi.rrectBorder(c, x, y, w, h, 7f, 1.2f * PaneUi.px, 0xFF000000 | color);
 		}
-		PaneUi.hoverGlow(c, x, y, w, h, 7f, hv);
-		float bx = x + w - 23f;
+		float bx = x + w - 27f;
+		// 0 = bin, 1 = undo; the button turns from one into the other
+		float undo = PaneAnim.glide("pane.mod.undo." + mod.id(), gone ? 1f : 0f);
 		if (trash) {
-			toolButton(c, "pane.mod.trash." + mod.id(), bx, y + 4f, trashIn, gone ? 0x607DB45C : 0xC09E3B36,
+			toolButton(c, "pane.mod.trash." + mod.id(), bx, y + 4f, trashIn, PaneRender.lerp(0xC09E3B36, 0xC03E7A4A, undo),
 				() -> delete(mod), (d, cx, cy, hot) -> {
-					if (gone) {
+					float a = PaneUi.alpha;
+					if (undo > 0.02f) {
+						PaneUi.alpha = a * undo;
 						d.getMatrices().pushMatrix();
 						d.getMatrices().translate(cx, cy);
-						d.getMatrices().rotate(-0.6f * hot);
+						d.getMatrices().rotate((1f - undo) * 2.6f - 0.6f * hot);
+						d.getMatrices().scale(0.4f + 0.6f * undo, 0.4f + 0.6f * undo);
 						PaneUi.vector(d, "undo", 0f, 0f, 11f, PaneUi.TEXT);
 						d.getMatrices().popMatrix();
-						return;
 					}
-					// the lid lifts and tilts under the mouse
-					float lift = 1.8f * hot;
-					PaneUi.line(d, cx - 5f, cy - 3.5f - lift, cx + 5f, cy - 3.5f - lift - 1.2f * hot, 1.3f, PaneUi.TEXT);
-					PaneUi.line(d, cx - 1.5f, cy - 5.5f - lift, cx + 1.5f, cy - 5.5f - lift - 0.4f * hot, 1.3f,
-						PaneUi.TEXT);
-					PaneUi.rrectBorder(d, cx - 3.8f, cy - 2f, 7.6f, 8f, 1.6f, 1.2f * PaneUi.px, PaneUi.TEXT);
-					PaneUi.line(d, cx - 1.3f, cy, cx - 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
-					PaneUi.line(d, cx + 1.3f, cy, cx + 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
+					if (undo < 0.98f) {
+						PaneUi.alpha = a * (1f - undo);
+						d.getMatrices().pushMatrix();
+						d.getMatrices().translate(cx, cy);
+						d.getMatrices().rotate(-undo * 2.6f);
+						d.getMatrices().scale(1f - 0.6f * undo, 1f - 0.6f * undo);
+						d.getMatrices().translate(-cx, -cy);
+						// the lid lifts and tilts under the mouse
+						float lift = 1.8f * hot;
+						PaneUi.line(d, cx - 5f, cy - 3.5f - lift, cx + 5f, cy - 3.5f - lift - 1.2f * hot, 1.3f, PaneUi.TEXT);
+						PaneUi.line(d, cx - 1.5f, cy - 5.5f - lift, cx + 1.5f, cy - 5.5f - lift - 0.4f * hot, 1.3f,
+							PaneUi.TEXT);
+						PaneUi.rrectBorder(d, cx - 3.8f, cy - 2f, 7.6f, 8f, 1.6f, 1.2f * PaneUi.px, PaneUi.TEXT);
+						PaneUi.line(d, cx - 1.3f, cy, cx - 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
+						PaneUi.line(d, cx + 1.3f, cy, cx + 1.3f, cy + 3.5f, 0.9f, PaneUi.TEXT);
+						d.getMatrices().popMatrix();
+					}
+					PaneUi.alpha = a;
 				});
-			bx -= 22f;
+			bx -= 25f;
 		}
 		if (gear) {
 			toolButton(c, "pane.mod.gear." + mod.id(), bx, y + 4f, reveal, PaneUi.fade(PaneUi.accent(), 0.85f),
@@ -314,6 +384,7 @@ final class PaneModsTab {
 					d.getMatrices().popMatrix();
 				});
 		}
+		PaneUi.popHover(c);
 	}
 
 	private interface ToolPainter {
@@ -349,13 +420,16 @@ final class PaneModsTab {
 	}
 
 	private void openConfig(PaneMods.Info mod) {
+		if (PaneOpenFx.busy()) {
+			return;
+		}
 		if (mod.id().equals("pane")) {
-			s.openPaneSettings();
+			PaneOpenFx.start(mod.name(), s.mx, s.my, s::openPaneSettings);
 			return;
 		}
 		Screen screen = PaneMods.config(mod.id(), s);
 		if (screen != null) {
-			MinecraftClient.getInstance().setScreen(screen);
+			PaneOpenFx.start(mod.name(), s.mx, s.my, () -> MinecraftClient.getInstance().setScreen(screen));
 		} else {
 			s.say("Could not open these settings");
 		}

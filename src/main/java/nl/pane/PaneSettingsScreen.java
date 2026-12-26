@@ -173,9 +173,14 @@ public class PaneSettingsScreen extends Screen {
 			final int index = i;
 			float ry = y + 46f + i * 24f;
 			float hv = hover("set.cat." + i, x + 8f, ry, rail - 16f, 21f);
-			PaneUi.hoverGlow(c, x + 8f, ry, rail - 16f, 21f, 7f, hv);
+			boolean on = mx >= x + 8f && mx < x + rail - 8f && my >= ry && my < ry + 21f;
+			PaneUi.pushHover(c, "set.cat." + i, on, x + 8f, ry, rail - 16f, 21f);
+			if (i != category) {
+				PaneUi.rrect(c, x + 8f, ry, rail - 16f, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
+			}
 			PaneUi.text(c, tr, CATEGORIES[i], x + 18f, ry + 6f,
 				i == category ? PaneUi.TEXT : PaneUi.TEXT_DIM, 1f, false, false);
+			PaneUi.popHover(c);
 			hits.add(new Hit(x + 8f, ry, rail - 16f, 21f, () -> pickCategory(index)));
 		}
 
@@ -237,12 +242,14 @@ public class PaneSettingsScreen extends Screen {
 			PaneUi.alpha = open * in;
 			c.getMatrices().pushMatrix();
 			c.getMatrices().translate(slide, 0f);
+			boolean on = inList && mx >= lx && mx < lx + lw && my >= ry && my < ry + ROW - 4f;
+			PaneUi.pushHover(c, "set.row." + category + "." + i, on || i == selected, lx, ry, lw, ROW - 4f);
 			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 9f, 0xFF1A1D26);
-			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.25f * lit));
-			PaneUi.hoverGlow(c, lx, ry, lw, ROW - 4f, 9f, lit);
+			PaneUi.rrect(c, lx, ry, lw, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
 			PaneUi.text(c, tr, o.name(), lx + 9f, ry + 5f, PaneUi.TEXT, 0.95f, false, false);
 			PaneUi.text(c, tr, o.info(), lx + 9f, ry + 18f, PaneUi.TEXT_DIM, 0.72f, false, false);
 			PaneUi.toggle(c, "set." + o.name(), lx + lw - 32f, ry + 8.5f, o.get().getAsBoolean());
+			PaneUi.popHover(c);
 			c.getMatrices().popMatrix();
 			PaneUi.alpha = open;
 			clippedHit(lx, ry, lw, ROW - 4f, () -> flip(o));
@@ -285,8 +292,9 @@ public class PaneSettingsScreen extends Screen {
 		boolean armed = System.currentTimeMillis() - resetAt < 3000L;
 		float rx = dx - 82f;
 		float rh = hover("set.reset", rx, dy, 74f, 20f);
-		PaneUi.rrect(c, rx, dy, 74f, 20f, 8f, armed ? PaneUi.RED : PaneUi.fade(0x30FFFFFF, 0.6f + 0.4f * rh));
-		PaneUi.hoverGlow(c, rx, dy, 74f, 20f, 8f, armed ? 0f : rh);
+		float rg = PaneAnim.spring("set.reset.g", rh * 2f);
+		PaneUi.rrect(c, rx - rg, dy - rg, 74f + 2 * rg, 20f + 2 * rg, 8f + rg,
+			armed ? PaneUi.RED : PaneUi.fade(0x30FFFFFF, 0.6f + 0.4f * rh));
 		String reset = armed ? "Click again" : "Reset all";
 		PaneUi.text(c, tr, reset, rx + 37f - PaneUi.width(tr, reset, 0.85f, false) / 2f, dy + 6.5f, PaneUi.TEXT, 0.85f,
 			false, false);
@@ -329,9 +337,10 @@ public class PaneSettingsScreen extends Screen {
 		float level = level(which);
 		float hv = hover("set.volume." + which, x, y, w, inList ? ROW - 4f : 0f);
 		float lit = Math.max(hv, draggingVolume == which ? 1f : 0f);
+		PaneUi.pushHover(c, "set.volume." + which, inList && mx >= x && mx < x + w && my >= y && my < y + ROW - 4f
+			|| draggingVolume == which, x, y, w, ROW - 4f);
 		PaneUi.rrect(c, x, y, w, ROW - 4f, 9f, 0xFF1A1D26);
-		PaneUi.rrect(c, x, y, w, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.25f * lit));
-		PaneUi.hoverGlow(c, x, y, w, ROW - 4f, 9f, lit);
+		PaneUi.rrect(c, x, y, w, ROW - 4f, 9f, PaneUi.fade(0x24FFFFFF, 0.35f + 0.65f * lit));
 		PaneUi.text(c, tr, VOLUMES[which], x + 9f, y + 5f, PaneUi.TEXT, 0.95f, false, false);
 		String pct = Math.round(level * 100f) + "%";
 		PaneUi.text(c, tr, pct, x + w - 9f - PaneUi.width(tr, pct, 0.8f, false), y + 6f,
@@ -342,6 +351,7 @@ public class PaneSettingsScreen extends Screen {
 		PaneUi.rrect(c, bx, y + 21.5f - th / 2f, bw, th, th / 2f, 0x2EFFFFFF);
 		PaneUi.rrect(c, bx, y + 21.5f - th / 2f, Math.max(th, bw * level), th, th / 2f, accent);
 		PaneUi.disc(c, bx + bw * level, y + 21.5f, 3.5f + 1.5f * lit, 0xFFFFFFFF);
+		PaneUi.popHover(c);
 		clippedHit(x, y + 14f, w, 15f, () -> {
 			draggingVolume = which;
 			volX = bx;

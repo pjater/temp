@@ -232,6 +232,7 @@ public class PaneTitleScreen extends Screen {
 
 	@Override
 	protected void init() {
+		PaneOpenFx.cancel();
 		shownAt = 0L;
 		layout();
 		mouseDown = false; // the release went to the screen that was opened
@@ -453,6 +454,7 @@ public class PaneTitleScreen extends Screen {
 		dupeCard(c, tr);
 		accountPopup(c, tr);
 		toast(c, tr);
+		PaneOpenFx.draw(c, vw, vh);
 		tooltip(c, tr);
 		c.getMatrices().popMatrix();
 		PaneUi.alpha = 1f;
@@ -798,7 +800,8 @@ public class PaneTitleScreen extends Screen {
 	private void accountRow(DrawContext c, TextRenderer tr, String id, String name, Supplier<SkinTextures> face,
 			float x, float y, float w, Runnable pick, Runnable remove) {
 		float hv = area(id, x, y, w, 21f, pick, null);
-		PaneUi.hoverGlow(c, x, y, w, 21f, 7f, hv);
+		PaneUi.pushHover(c, id, hovering(x, y, w, 21f), x, y, w, 21f);
+		PaneUi.rrect(c, x, y, w, 21f, 7f, PaneUi.fade(0x26FFFFFF, hv));
 		// the face of the signed-in account is already loaded for the top bar
 		Identifier picked = PaneWardrobe.worn(name);
 		if (picked != null) {
@@ -815,6 +818,7 @@ public class PaneTitleScreen extends Screen {
 			float rh = area(id + ".x", x + w - 17f, y + 3f, 15f, 15f, remove, null);
 			PaneUi.text(c, tr, "x", x + w - 12f, y + 5.8f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.RED, rh), 1f, false, false);
 		}
+		PaneUi.popHover(c);
 	}
 
 	private void addAccount() {
@@ -980,6 +984,13 @@ public class PaneTitleScreen extends Screen {
 
 	private boolean over(float x, float y, float w, float h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
+	}
+
+	/** Whether the mouse is really on this rectangle, inside the list it belongs to. */
+	boolean hovering(float x, float y, float w, float h) {
+		boolean inClip = clip == null || mx >= clip[0] && mx < clip[0] + clip[2] && my >= clip[1]
+			&& my < clip[1] + clip[3];
+		return !inert && inClip && over(x, y, w, h);
 	}
 
 	/** Registers a clickable rectangle and returns its smoothed hover amount (0..1). */
@@ -1364,8 +1375,7 @@ public class PaneTitleScreen extends Screen {
 				}
 			}, null);
 			float g = grow("pane.mods." + i, bx, ry, bw, 23f) * 0.6f;
-			PaneUi.rrect(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.15f * hv));
-			PaneUi.hoverGlow(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, hv);
+			PaneUi.rrect(c, bx - g, ry - g, bw + 2 * g, 23f + 2 * g, 8f, PaneUi.fade(0x40FFFFFF, 0.45f + 0.4f * hv));
 			PaneUi.rrect(c, bx + 4f, ry + 2.5f, 18f, 18f, 5f, 0x30000000);
 			PaneModButtons.icon(c, entry, bx + 5f, ry + 3.5f, 16f);
 			PaneUi.text(c, tr, fit(tr, entry.label(), bw - 34f, 0.95f), bx + 28f, ry + 7.2f, PaneUi.TEXT,

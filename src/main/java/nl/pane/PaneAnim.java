@@ -200,6 +200,14 @@ public final class PaneAnim {
 		return s.v;
 	}
 
+	/** Puts a named spring at a value without moving there. */
+	static void springAt(String key, float value) {
+		Spring s = new Spring();
+		s.v = value;
+		s.t = System.nanoTime();
+		NAMED.put(key, s);
+	}
+
 	/** Groeit van 0 naar 1; begint opnieuw zodra het onderdeel even niet getekend is (bv. hover-tegel). */
 	public static float appear(long key, float speed) {
 		long now = System.nanoTime();

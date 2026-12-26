@@ -236,8 +236,10 @@ final class PaneModPanel {
 					v -> cfg.warnArmorPercent = 5 + Math.round(v * 9f) * 5);
 				slider(out, "m_effects", "Effect time", cfg.warnEffectSeconds + "s", (cfg.warnEffectSeconds - 5) / 55f,
 					v -> cfg.warnEffectSeconds = 5 + Math.round(v * 11f) * 5);
-				section(out, "Sound");
-				toggle(out, "sound", "Soft chime", cfg.warnSound, () -> cfg.warnSound = !cfg.warnSound);
+				section(out, "How");
+				toggle(out, "m_warnings", "Red message", cfg.warnPill, () -> cfg.warnPill = !cfg.warnPill);
+				toggle(out, "m_armor", "Marker at armor", cfg.warnMarker, () -> cfg.warnMarker = !cfg.warnMarker);
+				toggle(out, "sound", "Alarm sound", cfg.warnSound, () -> cfg.warnSound = !cfg.warnSound);
 				Row test = row(out, Kind.BUTTON, "m_warnings", "Show an example");
 				test.run = PaneWarnings::example;
 			}
@@ -326,8 +328,11 @@ final class PaneModPanel {
 		Hit whole = new Hit(x, y, w, ROW - 2f, null);
 		float hv = PaneAnim.approach(("panel.row." + id + "." + i).intern(), inside && whole.has(mx, my) ? 1f : 0f, 14f);
 		int accent = PaneUi.accent();
-		PaneUi.rrect(c, x, y, w, ROW - 2f, 7f, PaneUi.fade(0x28FFFFFF, 0.45f + 0.2f * hv));
-		PaneUi.hoverGlow(c, x, y, w, ROW - 2f, 7f, hv);
+		// only rows that used to slide their arrow get the hover growth
+		if (r.kind == Kind.BUTTON) {
+			PaneUi.pushHover(c, "panel.button." + id + "." + i, inside && whole.has(mx, my), x, y, w, ROW - 2f);
+		}
+		PaneUi.rrect(c, x, y, w, ROW - 2f, 7f, PaneUi.fade(0x28FFFFFF, 0.45f + 0.55f * hv));
 		PaneUi.rrect(c, x + 3f, y + 3f, 16f, 16f, 5f, PaneUi.fade(accent, 0.18f + 0.3f * hv));
 		PaneUi.vector(c, r.icon, x + 11f, y + 11f, 11f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, 0.5f + 0.5f * hv));
 		PaneUi.text(c, tr, r.label, x + 24f, y + 7.5f, PaneUi.TEXT, 0.8f, false, false);
@@ -390,9 +395,12 @@ final class PaneModPanel {
 			}
 			case KEY -> {
 				float kw = Math.max(34f, PaneUi.width(tr, r.value, 0.72f, false) + 12f);
-				PaneUi.rrect(c, right - kw, y + 4f, kw, 15f, 4f, 0x50000000);
-				PaneUi.rrect(c, right - kw, y + 3f, kw, 14f, 4f, binding ? PaneUi.fade(accent, 0.8f) : 0xFF343A4A);
-				PaneUi.text(c, tr, r.value, right - kw / 2f - PaneUi.width(tr, r.value, 0.72f, false) / 2f, y + 6.5f,
+				// flat, like the Toggle/Hold control; it breathes while it waits for a key
+				float wait = binding ? 0.62f + 0.2f * (float) Math.sin(System.currentTimeMillis() / 160.0) : 0f;
+				PaneUi.rrect(c, right - kw - 1f, y + 3f, kw + 2f, 16f, 6f, 0x30000000);
+				PaneUi.rrect(c, right - kw, y + 4f, kw, 14f, 5f,
+					binding ? PaneUi.fade(accent, wait) : PaneUi.fade(accent, 0.28f + 0.22f * hv));
+				PaneUi.text(c, tr, r.value, right - kw / 2f - PaneUi.width(tr, r.value, 0.72f, false) / 2f, y + 7.5f,
 					PaneUi.TEXT, 0.72f, false, false);
 				hit(x, y, w, ROW - 2f, top, view, () -> binding = true);
 			}
@@ -401,6 +409,7 @@ final class PaneModPanel {
 				PaneUi.line(c, ax - 3f, y + 7f, ax + 1f, y + 11f, 1.3f, PaneUi.TEXT);
 				PaneUi.line(c, ax + 1f, y + 11f, ax - 3f, y + 15f, 1.3f, PaneUi.TEXT);
 				hit(x, y, w, ROW - 2f, top, view, r.run);
+				PaneUi.popHover(c);
 			}
 			default -> {
 			}

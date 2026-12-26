@@ -93,6 +93,14 @@ public class PaneConfig {
 	public boolean warnTotem = true;
 	public boolean warnEffect = true;
 	public boolean warnSound = true;
+	/** The red message at the top of the screen. */
+	public boolean warnPill = true;
+	/** The moving red arrow at a nearly broken piece of armor. */
+	public boolean warnMarker = true;
+	/** HUD editor: what dragging snaps to. */
+	public boolean snapScreen = true;
+	public boolean snapMods = true;
+	public boolean snapVanilla = true;
 	/** Armor warns when this much of its durability is left, in percent. */
 	public int warnArmorPercent = 10;
 	/** An effect warns this many seconds before it ends. */

@@ -50,16 +50,15 @@ final class PaneMenu {
 		boolean danger = icon == Icon.DELETE;
 		int color = danger ? PaneUi.RED : PaneUi.TEXT;
 		PaneUi.alpha = open * PaneAnim.easeOut(t);
+		PaneUi.pushHover(c, id, s.hovering(x + 4f, y, w - 8f, 19f), x + 4f, y, w - 8f, 19f);
 		PaneUi.rrect(c, x + 4f, y, w - 8f, 19f, 6f, PaneUi.fade(danger ? 0x55CF4E45 : 0x30FFFFFF, waiting ? 1f : hv));
-		if (!danger) {
-			PaneUi.hoverGlow(c, x + 4f, y, w - 8f, 19f, 6f, hv);
-		}
 		if (waiting) {
 			// runs out with the time you have to confirm
 			PaneUi.rrect(c, x + 8f, y + 16.5f, (w - 16f) * armedLeft, 1.5f, 0.75f, PaneUi.RED);
 		}
 		icon(c, icon, x + 14f + slide, y + 9.5f, hv, waiting, color);
 		PaneUi.text(c, tr, label, x + 23f + slide, y + 5.5f, color, 0.85f, false, false);
+		PaneUi.popHover(c);
 		PaneUi.alpha = open;
 	}
 

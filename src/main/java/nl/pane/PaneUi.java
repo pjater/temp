@@ -218,18 +218,23 @@ public final class PaneUi {
 	}
 
 	/** Rounded outline of the given thickness in real pixels. */
-	/** The soft green of everything under the mouse. */
-	static final int HOVER = 0xFF4ADE80;
+	/**
+	 * The hover of cards and rows: the whole thing swells a few units around its middle with a soft bounce,
+	 * and gives a little when pressed. Always close with popHover.
+	 */
+	static void pushHover(DrawContext c, String id, boolean hot, float x, float y, float w, float h) {
+		boolean pressed = hot && org.lwjgl.glfw.GLFW.glfwGetMouseButton(
+			net.minecraft.client.MinecraftClient.getInstance().getWindow().getHandle(), 0) == 1;
+		float s = PaneAnim.spring(("pop." + id).intern(), hot ? (pressed ? 0.25f : 1f) : 0f);
+		float k = 1f + 6f * s / Math.max(90f, w);
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(x + w / 2f, y + h / 2f);
+		c.getMatrices().scale(k, k);
+		c.getMatrices().translate(-(x + w / 2f), -(y + h / 2f));
+	}
 
-	/** The hover look of cards and rows: a green tint, outline and soft halo that fade in. Nothing moves. */
-	static void hoverGlow(DrawContext c, float x, float y, float w, float h, float r, float hv) {
-		if (hv < 0.01f) {
-			return;
-		}
-		float e = PaneAnim.easeOut(hv);
-		rrectBorder(c, x - 1.5f, y - 1.5f, w + 3f, h + 3f, r + 1.5f, 1.5f * px, fade(HOVER, 0.16f * e));
-		rrect(c, x, y, w, h, r, fade(HOVER, 0.10f * e));
-		rrectBorder(c, x, y, w, h, r, px, fade(HOVER, 0.85f * e));
+	static void popHover(DrawContext c) {
+		c.getMatrices().popMatrix();
 	}
 
 	public static void rrectBorder(DrawContext c, float x, float y, float w, float h, float r, float thickPx, int color) {
