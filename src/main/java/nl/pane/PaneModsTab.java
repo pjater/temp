@@ -24,8 +24,7 @@ final class PaneModsTab {
 	private float listRight;
 	/** 0 shows everything, otherwise one section. */
 	private int filter;
-	private float filterAt = Float.NaN;
-	private float filterW;
+	private boolean filterOpen;
 	private final PaneModPanel panel;
 	private final PaneSearch search = new PaneSearch("mods");
 	private String lastQuery = "";
@@ -98,49 +97,49 @@ final class PaneModsTab {
 		}
 	}
 
-	/** All, or one section; the highlight glides to the chosen one. */
-	private void filterChips(DrawContext c, TextRenderer tr, float x, float y, float w) {
-		String[] labels = new String[SECTIONS.size() + 1];
-		labels[0] = "All";
-		float text = PaneUi.width(tr, "All", 0.72f, false);
-		for (int i = 1; i < labels.length; i++) {
-			labels[i] = SECTIONS.get(i - 1).title();
-			text += PaneUi.width(tr, labels[i], 0.72f, false);
+	private String filterLabel(int i) {
+		return i == 0 ? "All" : SECTIONS.get(i - 1).title();
+	}
+
+	/** All, or one section, as a dropdown. Drawn after the list so it lies on top and gets the clicks first. */
+	private void filterDropdown(DrawContext c, TextRenderer tr, float x, float y) {
+		float w = 100f;
+		float hv = s.area("pane.mods.filter", x, y, w, 16f, () -> filterOpen = !filterOpen, null);
+		if (filterOpen) {
+			// a click anywhere else only closes the menu
+			s.area("pane.mods.filter.away", 0f, 0f, 10000f, 10000f, () -> filterOpen = false, () -> filterOpen = false);
+			s.area("pane.mods.filter.head", x, y, w, 16f, () -> filterOpen = false, null);
 		}
-		float pad = Math.max(2f, (w - text) / labels.length);
-		float cx = x;
-		float pillX = x;
-		float pillW = 0f;
-		float[] left = new float[labels.length];
-		float[] size = new float[labels.length];
-		for (int i = 0; i < labels.length; i++) {
-			left[i] = cx;
-			size[i] = PaneUi.width(tr, labels[i], 0.72f, false) + pad;
-			cx += size[i];
-			if (i == filter) {
-				pillX = left[i];
-				pillW = size[i];
-			}
+		PaneUi.rrect(c, x, y, w, 16f, 6f, PaneUi.FIELD);
+		PaneUi.rrect(c, x, y, w, 16f, 6f, PaneUi.fade(0x30FFFFFF, hv));
+		PaneUi.text(c, tr, filterLabel(filter), x + 7f, y + 5f, PaneUi.TEXT, 0.72f, false, false);
+		float ax = x + w - 10f;
+		float tip = filterOpen ? -1.5f : 1.5f;
+		PaneUi.line(c, ax - 3f, y + 8f - tip, ax, y + 8f + tip, 1f, PaneUi.TEXT_DIM);
+		PaneUi.line(c, ax, y + 8f + tip, ax + 3f, y + 8f - tip, 1f, PaneUi.TEXT_DIM);
+		if (!filterOpen) {
+			return;
 		}
-		if (Float.isNaN(filterAt) || !PaneAnim.enabled()) {
-			filterAt = pillX;
-			filterW = pillW;
-		}
-		float step = 1f - (float) Math.exp(-s.dt * 16f);
-		filterAt += (pillX - filterAt) * step;
-		filterW += (pillW - filterW) * step;
-		PaneUi.rrect(c, x - 2f, y, cx - x + 4f, 16f, 6f, PaneUi.FIELD);
-		PaneUi.rrect(c, filterAt, y + 2f, filterW, 12f, 5f, PaneUi.fade(PaneUi.accent(), 0.55f));
-		for (int i = 0; i < labels.length; i++) {
+		float top = y + 19f;
+		float h = (SECTIONS.size() + 1) * 16f + 4f;
+		PaneUi.rrect(c, x, top, w, h, 7f, PaneUi.HOLE);
+		PaneUi.rrectBorder(c, x, top, w, h, 7f, 1f, 0x30FFFFFF);
+		for (int i = 0; i <= SECTIONS.size(); i++) {
 			int index = i;
-			float hv = s.area("pane.mods.filter." + i, left[i], y, size[i], 16f, () -> {
+			float iy = top + 2f + i * 16f;
+			float over = s.area("pane.mods.filter." + i, x + 2f, iy, w - 4f, 16f, () -> {
+				filterOpen = false;
 				if (filter != index) {
 					filter = index;
 					clientScroll.reset();
 				}
 			}, null);
-			s.centered(c, tr, labels[i], left[i] + size[i] / 2f, y + 5f,
-				PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, i == filter ? 1f : hv), 0.72f, false);
+			if (i == filter) {
+				PaneUi.rrect(c, x + 2f, iy + 1f, w - 4f, 14f, 5f, PaneUi.fade(PaneUi.accent(), 0.55f));
+			}
+			PaneUi.rrect(c, x + 2f, iy + 1f, w - 4f, 14f, 5f, PaneUi.fade(0x30FFFFFF, over));
+			PaneUi.text(c, tr, filterLabel(i), x + 8f, iy + 5f,
+				PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, i == filter ? 1f : over), 0.72f, false, false);
 		}
 	}
 
@@ -149,7 +148,9 @@ final class PaneModsTab {
 		float view = r[1] + r[3] - 6f - top;
 		float listW = Math.max(160f, r[2] * 0.4f);
 		float x = r[0] + 10f;
-		filterChips(c, tr, x, r[1] + 51f, listW - 18f);
+		// with the dropdown open, nothing underneath reacts to the mouse
+		boolean wasInert = s.inert;
+		s.inert = wasInert || filterOpen;
 		listRight = r[0] + listW;
 		searchField(c, tr, r, r[0] + listW - 8f);
 		if (panel.id().isEmpty()) {
@@ -199,6 +200,8 @@ final class PaneModsTab {
 		s.area("pane.mods.panel", sx, sy, sw, sh, () -> panel.click(s.mx, s.my), null);
 		panel.render(c, tr, sx, sy, sw, sh, s.inert ? -1f : s.mx, s.inert ? -1f : s.my, s.mouseDown, s.dt, null);
 		s.endContent(c);
+		s.inert = wasInert;
+		filterDropdown(c, tr, x, r[1] + 51f);
 	}
 
 	/** Fixed size: only colour and position move, so hovering stays smooth. */
@@ -233,6 +236,7 @@ final class PaneModsTab {
 		if (installedMods) {
 			return false;
 		}
+		filterOpen = false;
 		if (x < listRight) {
 			clientScroll.wheel(amount);
 		} else {
@@ -242,6 +246,10 @@ final class PaneModsTab {
 	}
 
 	boolean keyPressed(KeyInput input) {
+		if (filterOpen && input.key() == 256) { // Escape closes the dropdown first
+			filterOpen = false;
+			return true;
+		}
 		return search.keyPressed(input) || !installedMods && panel.keyPressed(input);
 	}
 
