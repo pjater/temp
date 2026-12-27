@@ -402,7 +402,8 @@ public final class PaneUi {
 	 * assets/pane/font). Drawing it at exactly that size maps every font pixel to one screen pixel.
 	 */
 	private static int step(float scale) {
-		return Math.max(2, Math.min(24, Math.round(px * scale * 2f)));
+		// never below 1.5 pixel per font unit: smaller text turns into grain in small windows
+		return Math.max(3, Math.min(24, Math.round(px * scale * 2f)));
 	}
 
 	private static boolean customFont() {
@@ -419,19 +420,26 @@ public final class PaneUi {
 
 	/** Text at a fractional position, snapped to real pixels. Returns the drawn width in layout units. */
 	public static float text(DrawContext c, TextRenderer tr, String s, float x, float y, int color, float scale, boolean bold, boolean shadow) {
-		int step = step(scale);
+		// real screen pixels per unit right here, including layout, hover and intro scaling
+		float gui = (float) net.minecraft.client.MinecraftClient.getInstance().getWindow().getScaleFactor();
+		float unit = Math.abs(c.getMatrices().m00) * gui;
+		if (unit < 0.01f) {
+			unit = px;
+		}
+		int step = Math.max(3, Math.min(24, Math.round(unit * scale * 2f)));
 		Text t = styled(s, step, bold);
-		float exact = customFont() ? step / (2f * px) : scale;
+		float exact = customFont() ? step / (2f * unit) : scale;
 		float width = tr.getWidth(t) * exact;
 		int col = a(color);
 		// vanilla treats very low alpha as opaque, so skip nearly invisible text
 		if ((col >>> 24) < 8) {
 			return width;
 		}
-		float sx = Math.round(x * px) / px;
-		float sy = Math.round(y * px) / px;
 		c.getMatrices().pushMatrix();
-		c.getMatrices().translate(sx, sy);
+		c.getMatrices().translate(x, y);
+		// snap the final position to whole screen pixels, not just the position inside the panel
+		c.getMatrices().m20 = Math.round(c.getMatrices().m20 * gui) / gui;
+		c.getMatrices().m21 = Math.round(c.getMatrices().m21 * gui) / gui;
 		c.getMatrices().scale(exact, exact);
 		c.drawText(tr, t, 0, 0, col, shadow);
 		c.getMatrices().popMatrix();
