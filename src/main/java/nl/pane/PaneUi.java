@@ -59,13 +59,31 @@ public final class PaneUi {
 	}
 
 	// ------------------------------------------------------------------ pixel-space plumbing
+	private static final java.util.ArrayDeque<Float> outerPx = new java.util.ArrayDeque<>();
+
+	/**
+	 * Switches to real screen pixels. The pixel size is read from the current matrix, so shapes stay 1:1
+	 * (no jagged resampling) inside hover, intro and layout scaling.
+	 */
 	private static void begin(DrawContext c) {
+		outerPx.push(px);
 		c.getMatrices().pushMatrix();
+		float gui = (float) net.minecraft.client.MinecraftClient.getInstance().getWindow().getScaleFactor();
+		float unit = Math.abs(c.getMatrices().m00) * gui;
+		boolean straight = c.getMatrices().m01 == 0f && c.getMatrices().m10 == 0f && unit >= 0.01f;
+		if (straight) {
+			px = unit;
+		}
 		c.getMatrices().scale(1f / px, 1f / px);
+		if (straight) {
+			c.getMatrices().m20 = Math.round(c.getMatrices().m20 * gui) / gui;
+			c.getMatrices().m21 = Math.round(c.getMatrices().m21 * gui) / gui;
+		}
 	}
 
 	private static void end(DrawContext c) {
 		c.getMatrices().popMatrix();
+		px = outerPx.pop();
 	}
 
 	private static void fillPx(DrawContext c, int x1, int y1, int x2, int y2, int color) {
@@ -423,7 +441,7 @@ public final class PaneUi {
 		// real screen pixels per unit right here, including layout, hover and intro scaling
 		float gui = (float) net.minecraft.client.MinecraftClient.getInstance().getWindow().getScaleFactor();
 		float unit = Math.abs(c.getMatrices().m00) * gui;
-		if (unit < 0.01f) {
+		if (unit < 0.01f || c.getMatrices().m01 != 0f) {
 			unit = px;
 		}
 		int step = Math.max(3, Math.min(24, Math.round(unit * scale * 2f)));
