@@ -124,6 +124,7 @@ final class PanePlayer {
 	private float[] depth;
 	private int canvasW, canvasH;
 	private long drawn;
+	private long drawnAt;
 
 	/** Draws the whole figure with a depth buffer; false when the flat drawing has to be used. */
 	private boolean solid(DrawContext c, Identifier skin, boolean slim, List<Part> parts, float px, float py,
@@ -173,8 +174,11 @@ final class PanePlayer {
 			drawn = 0L;
 		}
 		long key = 31L * faces.hashCode() + pixels.hashCode();
-		if (key != drawn) {
+		// painted on the CPU, so at most about 30 times a second; in between the last picture is reused
+		long time = System.nanoTime();
+		if (key != drawn && (drawn == 0L || time - drawnAt >= 33_000_000L)) {
 			drawn = key;
+			drawnAt = time;
 			PaneRaster.render(out, depth, w, h, pixels, faces, 20f * scale, 44f * scale, scale);
 			NativeImage image = canvas.getImage();
 			for (int y = 0; y < h; y++) {

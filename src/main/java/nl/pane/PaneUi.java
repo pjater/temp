@@ -428,12 +428,29 @@ public final class PaneUi {
 		return PaneConfig.get().enabled && PaneConfig.get().customFont;
 	}
 
+	private record TextKey(String s, int step, boolean bold) {
+	}
+
+	/** Styled texts are reused between frames instead of being built again for every label. */
+	private static final java.util.LinkedHashMap<TextKey, Text> TEXTS = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(java.util.Map.Entry<TextKey, Text> eldest) {
+			return size() > 1024;
+		}
+	};
+
 	private static Text styled(String s, int step, boolean bold) {
-		Identifier font = Identifier.of("pane", (bold ? "semibold_" : "medium_") + step);
 		if (!customFont()) {
 			return Text.literal(s);
 		}
-		return Text.literal(s).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(font)));
+		TextKey key = new TextKey(s, step, bold);
+		Text cached = TEXTS.get(key);
+		if (cached == null) {
+			Identifier font = Identifier.of("pane", (bold ? "semibold_" : "medium_") + step);
+			cached = Text.literal(s).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(font)));
+			TEXTS.put(key, cached);
+		}
+		return cached;
 	}
 
 	/** Text at a fractional position, snapped to real pixels. Returns the drawn width in layout units. */
