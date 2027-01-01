@@ -118,6 +118,7 @@ public class PaneTitleScreen extends Screen {
 	/** Where each skin card is drawn right now: {x, y, pop-in}. */
 	private final java.util.Map<String, float[]> cardAt = new java.util.HashMap<>();
 	private boolean ownWardrobe;
+	private boolean capeTab;
 	private String looksSignature = "";
 	private long looksChecked;
 	private long essentialChecked;
@@ -1086,6 +1087,7 @@ public class PaneTitleScreen extends Screen {
 			case "pane.ward.folder" -> "Open skin folder";
 			case "pane.ward.refresh" -> "Refresh the list";
 			case "pane.ward.add" -> "Add a skin";
+			case "pane.ward.addcape" -> "Add a cape (64x32 PNG)";
 			case "pane.ward.import" -> "Only adds skins that are not in your list yet";
 			case "pane.ward.reset" -> "Reset position";
 			case "pane.mods.web" -> "Open website";
@@ -1889,10 +1891,12 @@ public class PaneTitleScreen extends Screen {
 		float[] r = panel(c, tr, "Wardrobe");
 		float previewW = Math.max(130f, Math.min(230f, r[2] * 0.42f));
 		float listW = r[2] - previewW - 8f;
-		choice(c, tr, "pane.ward.tab", new String[] {"Launcher", "Pane"}, ownWardrobe ? 1 : 0, r[0] + 10f, r[1] + 28f,
-			48f, i -> {
-				if (ownWardrobe != (i == 1)) {
-					changeContent(i == 1 ? 1 : -1);
+		int tab = capeTab ? 2 : ownWardrobe ? 1 : 0;
+		choice(c, tr, "pane.ward.tab", new String[] {"Launcher", "Pane", "Capes"}, tab, r[0] + 10f, r[1] + 28f,
+			40f, i -> {
+				if (tab != i) {
+					changeContent(i > tab ? 1 : -1);
+					capeTab = i == 2;
 					ownWardrobe = i == 1;
 					listScroll.reset();
 					cardAt.clear();
@@ -1901,8 +1905,9 @@ public class PaneTitleScreen extends Screen {
 			});
 		float bx = r[0] + listW - 20f;
 		refreshButton(c, bx, r[1] + 28f);
-		if (ownWardrobe) {
-			folderButton(c, "pane.ward.folder", bx - 23f, r[1] + 28f, PaneWardrobe.folder());
+		if (ownWardrobe || capeTab) {
+			folderButton(c, "pane.ward.folder", bx - 23f, r[1] + 28f,
+				capeTab ? PaneCape.folder() : PaneWardrobe.folder());
 		}
 		float fx = r[0] + 90f;
 		float fw = Math.max(60f, listW - 94f);
@@ -1912,11 +1917,60 @@ public class PaneTitleScreen extends Screen {
 			listScroll.reset();
 		}
 		beginContent(c, r[0] + 1f, r[1] + 50f, listW, r[3] - 51f);
-		wardrobeList(c, tr, r, listW);
+		if (capeTab) {
+			capeList(c, tr, r, listW);
+		} else {
+			wardrobeList(c, tr, r, listW);
+		}
 		endContent(c);
 		// the preview is the same on both tabs, so it stays still
 		preview(c, tr, r[0] + listW + 2f, r[1] + 8f, previewW - 2f, r[3] - 16f);
 		PaneUi.alpha = 1f;
+	}
+
+	/** "No cape", your account capes and your own files. */
+	private void capeList(DrawContext c, TextRenderer tr, float[] r, float listW) {
+		float top = r[1] + 54f;
+		smallButton(c, tr, "pane.ward.addcape", "Add cape", r[0] + 10f, top, false, () -> PaneCape.addFromFile(this::say));
+		top += 24f;
+		float view = r[1] + r[3] - 6f - top;
+		List<PaneCape.Cape> capes = new java.util.ArrayList<>();
+		capes.add(null); // no cape
+		PaneCape.list().stream().filter(cape -> lookSearch.query.isBlank() || lookSearch.matches(cape.name()))
+			.forEach(capes::add);
+		int cols = Math.max(1, (int) ((listW - 18f) / 60f));
+		float cellW = (listW - 22f - (cols - 1) * 5f) / cols;
+		float cellH = 88f;
+		int rows = (capes.size() + cols - 1) / cols;
+		listScroll.update(rows * (cellH + 5f) + 4f, view, dt);
+		beginList(c, r[0] + 3f, top, listW - 11f, view);
+		for (int i = 0; i < capes.size(); i++) {
+			PaneCape.Cape cape = capes.get(i);
+			float x = r[0] + 8f + (i % cols) * (cellW + 5f);
+			float y = top + 2f + (i / cols) * (cellH + 5f) - listScroll.pos;
+			if (y + cellH < top || y > top + view) {
+				continue;
+			}
+			float hv = area("pane.cape." + i, x, y, cellW, cellH, () -> PaneCape.wear(cape, this::say), null);
+			PaneUi.rrect(c, x, y, cellW, cellH, 8f, PaneUi.fade(0x30FFFFFF, 0.4f + 0.6f * hv));
+			if (cape == null ? PaneCape.noneWorn() : PaneCape.isWorn(cape)) {
+				PaneUi.rrectBorder(c, x, y, cellW, cellH, 8f, 1.5f, PaneUi.accent());
+			}
+			Identifier id = cape == null ? null : PaneCape.texture(cape.png());
+			if (id != null) {
+				// the outside of the cape: 10x16 at 1,1 of a 64x32 layout
+				c.getMatrices().pushMatrix();
+				c.getMatrices().translate(x + cellW / 2f - 20f, y + 7f);
+				c.getMatrices().scale(4f, 4f);
+				c.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, id, 0, 0, 1f, 1f, 10, 16, 64, 32,
+					PaneUi.a(0xFFFFFFFF));
+				c.getMatrices().popMatrix();
+			}
+			centered(c, tr, fit(tr, cape == null ? "No cape" : cape.name(), cellW - 6f, 0.75f), x + cellW / 2f,
+				y + cellH - 11f, PaneUi.TEXT, 0.75f, false);
+		}
+		endList(c);
+		scrollBar(c, listScroll, r[0] + listW - 5f, top, view);
 	}
 
 	/** Add a skin, and bring over Essential's. Returns the height used. */
@@ -1950,7 +2004,7 @@ public class PaneTitleScreen extends Screen {
 		if (done) {
 			PaneUi.line(c, ix - 3.5f, iy, ix - 1f, iy + 2.5f, 1.2f, PaneUi.GREEN);
 			PaneUi.line(c, ix - 1f, iy + 2.5f, ix + 3.5f, iy - 2.5f, 1.2f, PaneUi.GREEN);
-		} else if (id.equals("pane.ward.add")) {
+		} else if (id.startsWith("pane.ward.add")) {
 			PaneUi.iconPlus(c, ix, iy, 7f, PaneUi.TEXT);
 		} else {
 			PaneUi.line(c, ix, iy - 4f, ix, iy + 1.5f, 1.2f, PaneUi.TEXT);
@@ -2055,6 +2109,7 @@ public class PaneTitleScreen extends Screen {
 			Identifier skinId = PaneWardrobe.texture(look);
 			if (skinId != null) {
 				cardModel.layers = false;
+				cardModel.cape = false;
 				cardModel.model(c, skinId, look.slim(), x + cellW / 2f, y + cellH - 19f - 2f * hv, 2.15f + 0.1f * hv,
 					0.45f + 0.25f * hv, 0.2f);
 				if (skinId.equals(wornNow)) {
@@ -2145,6 +2200,7 @@ public class PaneTitleScreen extends Screen {
 		iconButton(c, "pane.ward.refresh", x, y, 20f, () -> {
 			refreshedAt = System.currentTimeMillis();
 			loadLooks();
+			PaneCape.refresh();
 			say("List refreshed");
 		}, null, (d, cx, cy, col) -> {
 			// an open circle, clockwise, with a head that points along the circle; one turn after a click

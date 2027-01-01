@@ -27,6 +27,8 @@ final class PanePlayer {
 	float yaw = 0.2f;
 	/** Draws the outer skin layer as blocks, when that client mod is on. */
 	boolean layers = true;
+	/** Shows your cape on the figure. */
+	boolean cape = true;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
@@ -93,12 +95,19 @@ final class PanePlayer {
 		PaneScene.soft(c, 0f, 0f, unit * 10f * (1f - jump / 30f), 0xA0000008);
 		m.popMatrix();
 
-		if (solid(c, skin, slim, parts, px, py - jump * unit, unit)) {
-			return;
+		// seen from the front the cape is behind the figure, seen from the back it is in front
+		boolean back = Math.cos(yaw) < 0;
+		if (!back) {
+			cape(c, px, py - jump * unit, unit);
 		}
-		for (Part p : parts) {
-			box(c, skin, p, p.u(), p.v(), 0f, px, py - jump * unit, unit);
-			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py - jump * unit, unit);
+		if (!solid(c, skin, slim, parts, px, py - jump * unit, unit)) {
+			for (Part p : parts) {
+				box(c, skin, p, p.u(), p.v(), 0f, px, py - jump * unit, unit);
+				box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py - jump * unit, unit);
+			}
+		}
+		if (back) {
+			cape(c, px, py - jump * unit, unit);
 		}
 	}
 
@@ -107,13 +116,35 @@ final class PanePlayer {
 		camera(pitch);
 		yaw = turn;
 		List<Part> still = parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f);
-		if (solid(c, skin, slim, still, px, py, unit)) {
+		boolean back = Math.cos(yaw) < 0;
+		if (!back) {
+			cape(c, px, py, unit);
+		}
+		if (!solid(c, skin, slim, still, px, py, unit)) {
+			for (Part p : still) {
+				box(c, skin, p, p.u(), p.v(), 0f, px, py, unit);
+				box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
+			}
+		}
+		if (back) {
+			cape(c, px, py, unit);
+		}
+	}
+
+	/** The cape hangs behind the body: 10 wide, 16 long, 1 thick, on a 64x32 texture. */
+	private void cape(DrawContext c, float px, float py, float unit) {
+		Identifier id = cape ? PaneCape.menuTexture() : null;
+		if (id == null) {
 			return;
 		}
-		for (Part p : still) {
-			box(c, skin, p, p.u(), p.v(), 0f, px, py, unit);
-			box(c, skin, p, p.ou(), p.ov(), 0.3f, px, py, unit);
-		}
+		Part p = new Part(-5, 8, -3.3f, 10, 16, 1, 0, 0, 0, 0, 0, 24, 0, 0, 0);
+		float x0 = -5, x1 = 5, y0 = 8, y1 = 24, z0 = -3.3f, z1 = -2.3f;
+		// the outside of the cape (at 1,1 of the texture) is the side you see from behind
+		face(c, id, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, 1, 1, 10, 16, 32);
+		face(c, id, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, 12, 1, 10, 16, 32);
+		face(c, id, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, 0, 1, 1, 16, 32);
+		face(c, id, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, 11, 1, 1, 16, 32);
+		face(c, id, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, 1, 0, 10, 1, 32);
 	}
 
 	// ------------------------------------------------------------------ with 3D layers
@@ -282,17 +313,17 @@ final class PanePlayer {
 		float z0 = p.z0() - grow, z1 = p.z0() + p.d() + grow;
 		int w = (int) p.w(), h = (int) p.h(), d = (int) p.d();
 		// corners per face: texture top-left, top-right, bottom-left
-		face(c, skin, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, u + d, v + d, w, h);           // front
-		face(c, skin, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, u + d + w + d, v + d, w, h);   // back
-		face(c, skin, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h);               // right
-		face(c, skin, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h);       // left
-		face(c, skin, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d);               // top
-		face(c, skin, p, px, py, unit, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d);           // bottom
+		face(c, skin, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, u + d, v + d, w, h, 64);           // front
+		face(c, skin, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, u + d + w + d, v + d, w, h, 64);   // back
+		face(c, skin, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h, 64);               // right
+		face(c, skin, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h, 64);       // left
+		face(c, skin, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d, 64);               // top
+		face(c, skin, p, px, py, unit, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d, 64);           // bottom
 	}
 
 	private void face(DrawContext c, Identifier skin, Part p, float px, float py, float unit,
 			float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
-			int u, int v, int tw, int th) {
+			int u, int v, int tw, int th, int textureHeight) {
 		float[] a = place(p, ax, ay, az), b = place(p, bx, by, bz), d = place(p, cx, cy, cz);
 		float x = px + a[0] * unit, y = py - (a[1] * cosP - a[2] * sinP) * unit;
 		float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
@@ -308,7 +339,7 @@ final class PanePlayer {
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
 		m.mul(new Matrix3x2f(ux / tw, uy / tw, vx / th, vy / th, x, y));
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, 64, PaneUi.a(color));
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, textureHeight, PaneUi.a(color));
 		m.popMatrix();
 	}
 }

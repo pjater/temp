@@ -449,7 +449,7 @@ final class PaneWardrobe {
 		});
 	}
 
-	private static byte[] get(URI uri) throws Exception {
+	static byte[] get(URI uri) throws Exception {
 		HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
 			.connectTimeout(Duration.ofSeconds(8)).build();
 		HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))

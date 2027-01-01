@@ -167,16 +167,19 @@ public final class PaneSkin {
 		}
 	}
 
-	/** The textures your own player should be drawn with. */
+	/** The textures your own player should be drawn with: the picked skin, then the picked cape. */
 	public static SkinTextures apply(SkinTextures original) {
 		load();
 		PaneConfig cfg = PaneConfig.get();
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (!cfg.enabled || !cfg.paneSkin || png == null || !mc.getSession().getUsername().equals(user) || !register()) {
+		if (!cfg.enabled || !cfg.paneSkin) {
 			return original;
 		}
-		return original.withOverride(SkinTextures.SkinOverride.create(
-			Optional.of(new AssetInfo.TextureAssetInfo(asset)), Optional.empty(), Optional.empty(),
-			Optional.of(slim ? PlayerSkinType.SLIM : PlayerSkinType.WIDE)));
+		SkinTextures textures = original;
+		if (png != null && MinecraftClient.getInstance().getSession().getUsername().equals(user) && register()) {
+			textures = original.withOverride(SkinTextures.SkinOverride.create(
+				Optional.of(new AssetInfo.TextureAssetInfo(asset)), Optional.empty(), Optional.empty(),
+				Optional.of(slim ? PlayerSkinType.SLIM : PlayerSkinType.WIDE)));
+		}
+		return PaneCape.apply(textures);
 	}
 }
