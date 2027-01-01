@@ -24,6 +24,18 @@ import java.util.concurrent.Executors;
 final class PaneWebIcons {
 	private static final Map<String, PaneImages.Tex> DONE = new HashMap<>();
 	private static final Map<String, Boolean> ASKED = new HashMap<>();
+	/** Gallery pictures for the browser; the ones not seen for longest are thrown away. */
+	private static final Map<String, PaneImages.Tex> BANNERS = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, PaneImages.Tex> eldest) {
+			if (size() <= 60) {
+				return false;
+			}
+			eldest.getValue().close();
+			ASKED.remove("banner " + eldest.getKey());
+			return true;
+		}
+	};
 	private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
 		Thread t = new Thread(r, "pane-icons");
 		t.setDaemon(true);
@@ -44,6 +56,39 @@ final class PaneWebIcons {
 			POOL.execute(() -> load(url));
 		}
 		return DONE.get(url);
+	}
+
+	/** A 16:9 cut from the middle of the picture. Null while loading. Render thread only. */
+	static PaneImages.Tex banner(String url) {
+		if (url == null || !url.startsWith("https://")) {
+			return null;
+		}
+		PaneImages.Tex found = BANNERS.get(url);
+		if (found == null && ASKED.putIfAbsent("banner " + url, true) == null) {
+			picture(url, 16f / 9f, tex -> BANNERS.put(url, tex));
+		}
+		return found;
+	}
+
+	private static void picture(String url, float shape, java.util.function.Consumer<PaneImages.Tex> done) {
+		POOL.execute(() -> {
+			try {
+				HttpRequest request = HttpRequest.newBuilder(URI.create(url.replace(" ", "%20")))
+					.header("User-Agent", "pjater/pane (Minecraft mod)").timeout(Duration.ofSeconds(30)).build();
+				HttpResponse<byte[]> r = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+				BufferedImage img = r.statusCode() != 200 || r.body().length > 8_000_000 ? null : decode(r.body());
+				if (img == null) {
+					return;
+				}
+				int w = Math.min(img.getWidth(), Math.max(1, Math.round(img.getHeight() * shape)));
+				int h = Math.min(img.getHeight(), Math.max(1, Math.round(img.getWidth() / shape)));
+				BufferedImage cut = PaneImages.scale(
+					img.getSubimage((img.getWidth() - w) / 2, (img.getHeight() - h) / 2, w, h), 384, 216);
+				MinecraftClient.getInstance().execute(() -> done.accept(PaneImages.texture(cut)));
+			} catch (Exception ignored) {
+				// the placeholder stays
+			}
+		});
 	}
 
 	/** A bigger picture in its own shape, for project pages. The caller closes the texture. */

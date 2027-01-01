@@ -462,6 +462,16 @@ public final class PaneBrowserScreen extends Screen {
 				shownAt = System.currentTimeMillis();
 			});
 		if (!updating) {
+			String[] views = {"v_list", "v_grid", "v_gallery"};
+			for (int i = 0; i < views.length; i++) {
+				int to = i;
+				button(c, "view." + i, views[i], "", x + 255f + i * 20f, y + 36f, 19f, 20f, view() == i, () -> {
+					PaneConfig.get().browserView = to;
+					PaneConfig.save();
+					scroll.reset();
+					shownAt = System.currentTimeMillis();
+				});
+			}
 			button(c, "hide", hideInstalled ? "check" : null, "Hide installed", x + 160f, y + 36f, 92f, 20f,
 				hideInstalled, () -> {
 					hideInstalled = !hideInstalled;
@@ -516,20 +526,30 @@ public final class PaneBrowserScreen extends Screen {
 		}
 		boolean wait = updating ? checking
 			: loading || loadingMore && items.isEmpty() || !knows && System.currentTimeMillis() - openedAt < 2500L;
-		scroll.update(items.size() * ROW, h, dt);
+		boolean tiles = !updating && view() > 0;
+		boolean big = view() == 2;
+		int cols = big ? 3 : 2;
+		float cw = (w - 8f - (cols - 1) * 6f) / cols;
+		// a picture in 16:9 with two rows under it, or a low card
+		float ch = big ? (cw - 8f) * 9f / 16f + 50f : 62f;
+		scroll.update(tiles ? (items.size() + cols - 1) / cols * (ch + 6f) : items.size() * ROW, h, dt);
 		clip = new float[] {x - 3f, y, w + 6f, h};
 		c.enableScissor((int) Math.floor(x - 3f), (int) Math.floor(y), (int) Math.ceil(x + w + 3f), (int) Math.ceil(y + h));
 		float alpha = PaneUi.alpha;
 		for (int i = 0; i < items.size(); i++) {
-			float ry = y + i * ROW - scroll.pos;
-			if (ry + ROW < y || ry > y + h) {
+			float ry = y + (tiles ? i / cols * (ch + 6f) : i * ROW) - scroll.pos;
+			if (ry + (tiles ? ch : ROW) < y || ry > y + h) {
 				continue;
 			}
 			// the cards come in one after another
 			float in = PaneAnim.enabled()
 				? PaneAnim.easeOut((System.currentTimeMillis() - shownAt - Math.min(i, 8) * 30f) / 260f) : 1f;
 			PaneUi.alpha = alpha * in;
-			card(c, items.get(i), i, x, ry + (1f - in) * 10f, w - 8f);
+			if (tiles) {
+				tile(c, (PaneStore.Hit) items.get(i), x + i % cols * (cw + 6f), ry + (1f - in) * 10f, cw, ch, big);
+			} else {
+				card(c, items.get(i), i, x, ry + (1f - in) * 10f, w - 8f);
+			}
 		}
 		PaneUi.alpha = alpha;
 		if (wait) {
@@ -611,6 +631,70 @@ public final class PaneBrowserScreen extends Screen {
 		PaneUi.popHover(c);
 	}
 
+	/** Worlds have no view buttons, so they stay a list. */
+	private int view() {
+		return kind == PaneStore.Kind.WORLD ? 0 : Math.max(0, Math.min(2, PaneConfig.get().browserView));
+	}
+
+	/** A card in the grid, or with a gallery picture on top. */
+	private void tile(DrawContext c, PaneStore.Hit hit, float x, float y, float w, float h, boolean big) {
+		String id = "hit." + hit.curse() + hit.id();
+		float hv = area("card." + id, x, y, w, h,
+			() -> client.setScreen(new PaneProjectScreen(this, kind, hit, hit)));
+		PaneUi.pushHover(c, "browser." + id, over(x, y, w, h), x, y, w, h);
+		PaneUi.rrect(c, x, y, w, h, 9f, PaneUi.fade(0x40FFFFFF, 0.32f + 0.38f * hv));
+		PaneUi.rrectBorder(c, x, y, w, h, 9f, 1f, PaneUi.fade(PaneUi.accent(), hv));
+		boolean icons = PaneConfig.get().browserIcons;
+		PaneImages.Tex icon = PaneWebIcons.get(hit.icon());
+		String letter = hit.title().isEmpty() ? "?" : hit.title().substring(0, 1).toUpperCase();
+		float top = y + 7f;
+		if (big) {
+			float ih = (w - 8f) * 9f / 16f;
+			PaneImages.Tex banner = PaneWebIcons.banner(hit.banner());
+			if (banner != null) {
+				banner.draw(c, x + 4f, y + 4f, w - 8f, ih);
+			} else {
+				// no gallery: the icon stands in for it
+				PaneUi.rrect(c, x + 4f, y + 4f, w - 8f, ih, 6f, PaneUi.fade(PaneUi.accent(), 0.22f));
+				if (icon != null) {
+					icon.draw(c, x + w / 2f - 20f, y + 4f + ih / 2f - 20f, 40f, 40f);
+				} else {
+					centered(c, letter, x + w / 2f, y + 4f + ih / 2f, PaneUi.TEXT, 2f);
+				}
+			}
+			top = y + ih + 9f;
+		}
+		float tx = x + 7f;
+		float size = big ? 18f : 28f;
+		if (icons) {
+			if (icon != null) {
+				icon.draw(c, tx, top, size, size);
+			} else {
+				PaneUi.rrect(c, tx, top, size, size, 5f, PaneUi.fade(PaneUi.accent(), 0.5f));
+				centered(c, letter, tx + size / 2f, top + size / 2f, PaneUi.TEXT, 0.9f);
+			}
+			tx += size + 5f;
+		}
+		float room = x + w - 6f - tx;
+		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, hit.title(), room, 0.85f, true), tx, top + 5f,
+			PaneUi.TEXT, 0.85f, true);
+		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, big ? (hit.curse() ? "CurseForge" : "Modrinth")
+			: hit.description(), room, 0.65f, false), tx, top + 15f, PaneUi.TEXT_DIM, 0.65f, false);
+		float by = y + h - 22f;
+		PaneKit.mid(c, textRenderer, amount(hit.downloads()) + " downloads", x + 8f, by + 9f, PaneUi.TEXT_FAINT, 0.62f,
+			false);
+		boolean working = busy.contains(hit);
+		if (!working && installed(hit)) {
+			installedPill(c, textRenderer, x + w - 70f, by, 64f);
+		} else {
+			boolean ready = done.contains(hit);
+			button(c, "take." + id, ready ? "check" : working ? null : "download",
+				ready ? "Done" : working ? "..." : "Install", x + w - 70f, by, 64f, 18f, !ready,
+				working || ready ? null : () -> take(hit));
+		}
+		PaneUi.popHover(c);
+	}
+
 	/** Which site the update comes from; a click takes the other one when both have it. */
 	private float platform(DrawContext c, PaneStore.Update update, String id, float x, float y) {
 		String site = update.curse() ? "CurseForge" : "Modrinth";
@@ -654,7 +738,13 @@ public final class PaneBrowserScreen extends Screen {
 
 	/** Page numbers: the first, the last and the ones around where you are. */
 	private void footer(DrawContext c, float x, float y, float w) {
-		if (kind != PaneStore.Kind.MOD) {
+		if (!updating && view() > 0) {
+			boolean icons = PaneConfig.get().browserIcons;
+			button(c, "icons", icons ? "check" : null, "Show icons", x + 10f, y + 3f, 78f, 20f, icons, () -> {
+				PaneConfig.get().browserIcons = !icons;
+				PaneConfig.save();
+			});
+		} else if (kind != PaneStore.Kind.MOD) {
 			PaneKit.mid(c, textRenderer, "Drop " + (kind == PaneStore.Kind.WORLD ? "" : kind.ext + " ") + "files on the window",
 				x + 12f, y + 13f, PaneUi.TEXT_FAINT, 0.68f, false);
 		}

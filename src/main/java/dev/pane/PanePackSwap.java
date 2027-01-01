@@ -90,6 +90,18 @@ final class PanePackSwap {
 		}
 	}
 
+	/** Fabric marks its internal packs as hidden; asked by name, as Fabric API does not have to be there. */
+	private static boolean hidden(ResourcePackProfile profile) {
+		for (String name : new String[] {"fabric$isHidden", "fabric_isHidden"}) {
+			try {
+				return (boolean) profile.getClass().getMethod(name).invoke(profile);
+			} catch (ReflectiveOperationException e) {
+				// an older name, or no Fabric API
+			}
+		}
+		return false;
+	}
+
 	/** The pack screen keeps its own two lists; without this, "Done" would switch the new version off. */
 	static void refresh(PackScreen screen, Map<String, String> swapped) {
 		PackOrganizerAccessor organizer =
@@ -114,5 +126,8 @@ final class PanePackSwap {
 		organizer.pane$disabled().clear();
 		organizer.pane$disabled().addAll(manager.getProfiles());
 		organizer.pane$disabled().removeAll(on);
+		// like the vanilla screen: packs that only follow another one (all of Fabric's modules) are not listed
+		organizer.pane$enabled().removeIf(PanePackSwap::hidden);
+		organizer.pane$disabled().removeIf(PanePackSwap::hidden);
 	}
 }

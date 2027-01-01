@@ -52,7 +52,8 @@ public final class PaneStore {
 		}
 	}
 
-	record Hit(String id, String title, String description, boolean curse, String icon, long downloads) {
+	record Hit(String id, String title, String description, boolean curse, String icon, long downloads,
+			String banner) {
 	}
 
 	/** One page of results; total is the larger of the two sites' counts. */
@@ -193,7 +194,7 @@ public final class PaneStore {
 			}
 			if (kind != Kind.RESOURCEPACK || !data) {
 				out.add(new Hit(o.get("id").getAsString(), o.get("name").getAsString(), o.get("summary").getAsString(),
-					true, curseIcon(o), number(o, "downloadCount")));
+					true, curseIcon(o), number(o, "downloadCount"), curseBanner(o)));
 			}
 		}
 		// CurseForge refuses an index past 10000
@@ -203,6 +204,21 @@ public final class PaneStore {
 
 	private static String curseIcon(JsonObject o) {
 		return o.has("logo") && o.get("logo").isJsonObject() ? text(o.getAsJsonObject("logo"), "thumbnailUrl") : "";
+	}
+
+	/** The first gallery picture, or "" when the project has none. */
+	private static String curseBanner(JsonObject o) {
+		if (!o.has("screenshots") || o.getAsJsonArray("screenshots").isEmpty()) {
+			return "";
+		}
+		return text(o.getAsJsonArray("screenshots").get(0).getAsJsonObject(), "thumbnailUrl");
+	}
+
+	private static String modrinthBanner(JsonObject o) {
+		if (o.has("gallery") && o.get("gallery").isJsonArray() && !o.getAsJsonArray("gallery").isEmpty()) {
+			return o.getAsJsonArray("gallery").get(0).getAsString();
+		}
+		return text(o, "featured_gallery");
 	}
 
 	private static String text(JsonObject o, String key) {
@@ -228,7 +244,7 @@ public final class PaneStore {
 		for (JsonElement e : root.getAsJsonArray("hits")) {
 			JsonObject o = e.getAsJsonObject();
 			out.add(new Hit(o.get("project_id").getAsString(), o.get("title").getAsString(),
-				o.get("description").getAsString(), false, text(o, "icon_url"), number(o, "downloads")));
+				o.get("description").getAsString(), false, text(o, "icon_url"), number(o, "downloads"), modrinthBanner(o)));
 		}
 		return new Page(out, (int) number(root, "total_hits"));
 	}
@@ -723,7 +739,7 @@ public final class PaneStore {
 						.getAsJsonArray()) {
 					JsonObject o = e.getAsJsonObject();
 					out.put(text(o, "id"), new Hit(text(o, "id"), text(o, "title"), text(o, "description"), false,
-						text(o, "icon_url"), number(o, "downloads")));
+						text(o, "icon_url"), number(o, "downloads"), ""));
 				}
 			}
 			if (!theirs.isEmpty()) {
@@ -732,7 +748,7 @@ public final class PaneStore {
 						.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject().getAsJsonArray("data")) {
 					JsonObject o = e.getAsJsonObject();
 					out.put(text(o, "id"), new Hit(text(o, "id"), text(o, "name"), text(o, "summary"), true,
-						curseIcon(o), number(o, "downloadCount")));
+						curseIcon(o), number(o, "downloadCount"), ""));
 				}
 			}
 		} catch (IOException e) {

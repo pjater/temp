@@ -46,6 +46,9 @@ public class PaneConfig {
 	public boolean paneSkin = true;
 	/** Client mod "3D Skin Layers". */
 	public boolean skinLayers = true;
+	/** Content browsers: 0 list, 1 grid, 2 gallery; and whether grid and gallery cards show the icon. */
+	public int browserView = 0;
+	public boolean browserIcons = true;
 	public boolean layersHat = true;
 	public boolean layersJacket = true;
 	public boolean layersSleeves = true;
