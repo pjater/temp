@@ -49,6 +49,22 @@ final class PaneIcons {
 			case "note" -> note(g);
 			case "pause" -> pause(g);
 			case "globe" -> globe(g);
+			case "download" -> strokes(g, new double[] {8, 2, 8, 10}, new double[] {4.5, 7, 8, 10.5, 11.5, 7},
+				new double[] {3, 13.5, 13, 13.5});
+			case "check" -> strokes(g, new double[] {3, 8.5, 6.5, 12, 13, 4.5});
+			case "cross" -> strokes(g, new double[] {4, 4, 12, 12}, new double[] {12, 4, 4, 12});
+			case "warn" -> strokes(g, new double[] {8, 3, 8, 9}, new double[] {8, 13, 8, 13.1});
+			case "info" -> strokes(g, new double[] {8, 7, 8, 13}, new double[] {8, 3, 8, 3.1});
+			case "copy" -> strokes(g, new double[] {6, 5, 13, 5, 13, 14, 6, 14, 6, 5}, new double[] {3, 11, 3, 2, 10, 2});
+			case "back" -> strokes(g, new double[] {13, 8, 3, 8}, new double[] {7, 4, 3, 8, 7, 12});
+			case "left" -> strokes(g, new double[] {10, 3.5, 5.5, 8, 10, 12.5});
+			case "right" -> strokes(g, new double[] {6, 3.5, 10.5, 8, 6, 12.5});
+			case "folder" -> strokes(g, new double[] {2, 13, 2, 3.5, 6.5, 3.5, 8, 5.5, 14, 5.5, 14, 13, 2, 13});
+			case "update" -> strokes(g, new double[] {13, 7, 11.5, 4.5, 8, 3, 4.5, 4.5, 3, 8, 4.5, 11.5, 8, 13, 11.5, 11.5},
+				new double[] {13, 2.5, 13, 7, 8.5, 7});
+			case "grid" -> strokes(g, new double[] {3, 3, 6.5, 3, 6.5, 6.5, 3, 6.5, 3, 3},
+				new double[] {9.5, 3, 13, 3, 13, 6.5, 9.5, 6.5, 9.5, 3}, new double[] {3, 9.5, 6.5, 9.5, 6.5, 13, 3, 13, 3, 9.5},
+				new double[] {9.5, 9.5, 13, 9.5, 13, 13, 9.5, 13, 9.5, 9.5});
 			default -> {
 				if (!PaneModIcons.paint(g, name)) {
 					g.fill(oval(8, 8, 6));
@@ -73,6 +89,16 @@ final class PaneIcons {
 
 	private static void line(Graphics2D g, double x1, double y1, double x2, double y2) {
 		g.draw(new Line2D.Double(x1, y1, x2, y2));
+	}
+
+	/** Poly-lines as x, y pairs. */
+	private static void strokes(Graphics2D g, double[]... paths) {
+		stroke(g, 1.8f);
+		for (double[] p : paths) {
+			for (int i = 0; i + 3 < p.length; i += 2) {
+				line(g, p[i], p[i + 1], p[i + 2], p[i + 3]);
+			}
+		}
 	}
 
 	private static void chat(Graphics2D g) {

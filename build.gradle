@@ -19,6 +19,11 @@ dependencies {
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	// mp3 decoder for the menu music player, packed inside the mod jar
 	include(implementation("javazoom:jlayer:1.0.1"))
+	// Modrinth's project pictures are WebP, which Java cannot read by itself; also packed inside the jar
+	["imageio:imageio-webp", "imageio:imageio-core", "imageio:imageio-metadata", "common:common-lang",
+	 "common:common-io", "common:common-image"].each {
+		include(implementation("com.twelvemonkeys.${it}:3.12.0"))
+	}
 }
 
 processResources {

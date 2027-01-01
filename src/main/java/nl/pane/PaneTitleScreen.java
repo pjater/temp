@@ -414,7 +414,7 @@ public class PaneTitleScreen extends Screen {
 		// while the popup or dropdown is open nothing underneath may react to the mouse
 		float realX = mx;
 		float realY = my;
-		if (popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking()) {
+		if (PaneDrop.open() || popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking()) {
 			mx = -1000f;
 			my = -1000f;
 		}
@@ -430,7 +430,7 @@ public class PaneTitleScreen extends Screen {
 			playCard(c, tr);
 		} else {
 			// while another layer is open the lists still draw, but register nothing
-			inert = popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking();
+			inert = PaneDrop.open() || popup || menuOpen || modsOpen || notesOpen || shotMenu != null || skins.blocking();
 			if (tab == TAB_SHOTS) {
 				shotsPanel(c, tr);
 			} else if (tab == TAB_WARDROBE) {
@@ -453,7 +453,8 @@ public class PaneTitleScreen extends Screen {
 		modsPopup(c, tr);
 		dupeCard(c, tr);
 		accountPopup(c, tr);
-		toast(c, tr);
+		PaneDrop.draw(c, tr, vw, vh, realX, realY);
+		PaneToast.draw(c, tr, vw, vh, realX, realY);
 		PaneOpenFx.draw(c, vw, vh);
 		tooltip(c, tr);
 		c.getMatrices().popMatrix();
@@ -555,6 +556,10 @@ public class PaneTitleScreen extends Screen {
 		mx = cx;
 		my = cy;
 		mouseDown = button == 0;
+		if (PaneToast.click(cx, cy) || PaneDrop.click(cx, cy)) {
+			click(1.0f);
+			return true;
+		}
 		PaneSearch.blur();
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit h = hits.get(i);
@@ -656,6 +661,10 @@ public class PaneTitleScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+		if (PaneDrop.open()) {
+			PaneDrop.wheel(vertical);
+			return true;
+		}
 		if (menuOpen) {
 			menuScroll = Math.max(0, menuScroll - (int) Math.signum(vertical));
 			return true;
@@ -701,51 +710,17 @@ public class PaneTitleScreen extends Screen {
 	/** Jars dragged onto the window go into the mods folder, after a check. */
 	@Override
 	public void onFilesDropped(List<java.nio.file.Path> paths) {
-		addJars(paths.stream().filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar")).toList(), 0,
-			new ArrayList<>());
-	}
-
-	private void addJars(List<java.nio.file.Path> jars, int i, List<String> results) {
-		if (i >= jars.size()) {
-			if (this.client.currentScreen != this) {
-				this.client.setScreen(this);
-			}
-			if (!results.isEmpty()) {
-				say(String.join(", ", results));
-			}
-			return;
-		}
-		java.nio.file.Path jar = jars.get(i);
-		PaneJars.Report report = PaneJars.check(jar);
-		Runnable add = () -> {
-			try {
-				java.nio.file.Files.copy(jar, PaneJars.modsDir().resolve(jar.getFileName().toString()));
-				results.add("Added " + report.name() + ", restart to load it");
-			} catch (java.nio.file.FileAlreadyExistsException e) {
-				results.add(report.name() + " is already in your mods folder");
-			} catch (Exception e) {
-				results.add("Could not add " + report.name());
-			}
-		};
-		if (report.duplicate()) {
-			results.add(report.name() + " is already installed");
-		} else if (report.problems().isEmpty()) {
-			add.run();
-		} else {
-			this.client.setScreen(new net.minecraft.client.gui.screen.ConfirmScreen(yes -> {
-				if (yes) {
-					add.run();
-				}
-				addJars(jars, i + 1, results);
-			}, Text.literal(report.name() + " may crash your game. Add it anyway?"),
-				Text.literal(String.join("\n", report.problems()))));
-			return;
-		}
-		addJars(jars, i + 1, results);
+		PaneDrop.start(paths, PaneStore.Kind.MOD, PaneJars.modsDir());
 	}
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
+		if (PaneDrop.open()) {
+			if (input.isEscape()) {
+				PaneDrop.close();
+			}
+			return true;
+		}
 		if (skins.keyPressed(input)) {
 			return true;
 		}
@@ -905,6 +880,11 @@ public class PaneTitleScreen extends Screen {
 	void say(String message) {
 		status = message;
 		statusUntil = System.currentTimeMillis() + 5000L;
+		if (message.startsWith("Could not") || message.contains("could not")) {
+			PaneToast.error("Something went wrong", message);
+		} else {
+			PaneToast.info(message);
+		}
 	}
 
 	private void closePopup() {
@@ -982,22 +962,9 @@ public class PaneTitleScreen extends Screen {
 		float g = grow(id, x, y, w, 20f);
 		int fill = primary ? PaneRender.lerp(PaneUi.accent(), 0xFFFFFFFF, 0.12f * hv) : PaneUi.fade(0x40FFFFFF, 0.45f + 0.4f * hv);
 		PaneUi.rrect(c, x - g, y - g, w + 2 * g, 20f + 2 * g, 8f, fill);
-		centered(c, tr, label, x + w / 2f, y + 5.6f, 0xFFFFFFFF, 0.95f, primary);
+		centered(c, tr, label, x + w / 2f, y + 10f - 3.9f * 0.95f, 0xFFFFFFFF, 0.95f, primary);
 	}
 
-	private void toast(DrawContext c, TextRenderer tr) {
-		float open = fadeTo("pane.toast", !popup && System.currentTimeMillis() < statusUntil);
-		if (open < 0.02f) {
-			return;
-		}
-		PaneUi.alpha = open;
-		float w = PaneUi.width(tr, status, 0.9f, false) + 24f;
-		float x = (vw - w) / 2f;
-		float y = 26f + 18f * open;
-		PaneUi.glass(c, x, y, w, 18f, 9f, 0xF0151821, 0x30FFFFFF);
-		PaneUi.text(c, tr, status, x + 12f, y + 5f, PaneUi.TEXT, 0.9f, false, false);
-		PaneUi.alpha = 1f;
-	}
 
 	void centered(DrawContext c, TextRenderer tr, String s, float cx, float y, int color, float scale, boolean bold) {
 		PaneUi.text(c, tr, s, cx - PaneUi.width(tr, s, scale, bold) / 2f, y, color, scale, bold, false);
@@ -1526,7 +1493,7 @@ public class PaneTitleScreen extends Screen {
 			float hv = area(id + i, cx, y + 2f, cell, 16f, () -> pick.accept(index), null);
 			float on = PaneAnim.clamp01(1f - Math.abs(pos - i));
 			PaneUi.rrect(c, cx, y + 2f, cell, 16f, 5f, PaneUi.fade(0x26FFFFFF, hv * (1f - on)));
-			centered(c, tr, labels[i], cx + cell / 2f, y + 6f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, on),
+			centered(c, tr, labels[i], cx + cell / 2f, y + 10f - 3.9f * 0.85f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, on),
 				0.85f, false);
 		}
 	}

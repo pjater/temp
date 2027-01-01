@@ -49,14 +49,18 @@ public final class PaneStore {
 		}
 	}
 
-	record Hit(String id, String title, String description, boolean curse) {
+	record Hit(String id, String title, String description, boolean curse, String icon, long downloads) {
+	}
+
+	/** One page of results; total is the larger of the two sites' counts. */
+	record Page(List<Hit> hits, int total) {
 	}
 
 	record Download(String url, String file, String sha1) {
 	}
 
 	/** A file you have for which there is a newer one. */
-	record Update(Path old, Download latest) {
+	record Update(Path old, Download latest, String project, boolean curse) {
 	}
 
 	private static final String MODRINTH = "https://api.modrinth.com/v2";
@@ -118,21 +122,23 @@ public final class PaneStore {
 
 	// ------------------------------------------------------------------ search
 	/** source: 0 both, 1 Modrinth, 2 CurseForge. One page holds up to 20 results of each. */
-	static List<Hit> search(Kind kind, String query, int offset, int source) throws IOException, InterruptedException {
+	static Page search(Kind kind, String query, int offset, int source) throws IOException, InterruptedException {
 		boolean curse = !curseKey().isEmpty() && (kind == Kind.WORLD || source != 1);
 		if (kind == Kind.WORLD || source == 2) {
-			return curse ? searchCurse(kind, query, offset) : new ArrayList<>();
+			return curse ? searchCurse(kind, query, offset) : new Page(new ArrayList<>(), 0);
 		}
-		List<Hit> mine = searchModrinth(kind, query, offset);
+		Page first = searchModrinth(kind, query, offset);
 		if (!curse) {
-			return mine;
+			return first;
 		}
-		List<Hit> theirs;
+		Page second;
 		try {
-			theirs = searchCurse(kind, query, offset);
+			second = searchCurse(kind, query, offset);
 		} catch (IOException e) {
-			return mine; // one site being down should not hide the other
+			return first; // one site being down should not hide the other
 		}
+		List<Hit> mine = first.hits();
+		List<Hit> theirs = second.hits();
 		// take turns, and show a project that is on both only once
 		List<Hit> out = new ArrayList<>();
 		Set<String> titles = new HashSet<>();
@@ -144,13 +150,13 @@ public final class PaneStore {
 				}
 			}
 		}
-		return out;
+		return new Page(out, Math.max(first.total(), second.total()));
 	}
 
 	/** CurseForge keeps data packs among the resource packs, in a category of their own. */
 	private static final int DATA_PACK_CATEGORY = 5193;
 
-	private static List<Hit> searchCurse(Kind kind, String query, int offset) throws IOException, InterruptedException {
+	private static Page searchCurse(Kind kind, String query, int offset) throws IOException, InterruptedException {
 		int type = switch (kind) {
 			case MOD -> 6;
 			case RESOURCEPACK, DATAPACK -> 12;
@@ -170,7 +176,8 @@ public final class PaneStore {
 			url += "&gameVersion=" + PaneJars.gameVersion();
 		}
 		List<Hit> out = new ArrayList<>();
-		for (JsonElement e : json(request(url).build()).getAsJsonObject().getAsJsonArray("data")) {
+		JsonObject root = json(request(url).build()).getAsJsonObject();
+		for (JsonElement e : root.getAsJsonArray("data")) {
 			JsonObject o = e.getAsJsonObject();
 			boolean data = false;
 			for (JsonElement c : o.getAsJsonArray("categories")) {
@@ -178,13 +185,27 @@ public final class PaneStore {
 			}
 			if (kind != Kind.RESOURCEPACK || !data) {
 				out.add(new Hit(o.get("id").getAsString(), o.get("name").getAsString(), o.get("summary").getAsString(),
-					true));
+					true, curseIcon(o), number(o, "downloadCount")));
 			}
 		}
-		return out;
+		// CurseForge refuses an index past 10000
+		long total = root.has("pagination") ? number(root.getAsJsonObject("pagination"), "totalCount") : out.size();
+		return new Page(out, (int) Math.min(total, 10000));
 	}
 
-	private static List<Hit> searchModrinth(Kind kind, String query, int offset)
+	private static String curseIcon(JsonObject o) {
+		return o.has("logo") && o.get("logo").isJsonObject() ? text(o.getAsJsonObject("logo"), "thumbnailUrl") : "";
+	}
+
+	private static String text(JsonObject o, String key) {
+		return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
+	}
+
+	private static long number(JsonObject o, String key) {
+		return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsLong() : 0L;
+	}
+
+	private static Page searchModrinth(Kind kind, String query, int offset)
 			throws IOException, InterruptedException {
 		String type = switch (kind) {
 			case MOD -> "[\"project_type:mod\"],[\"categories:fabric\"]";
@@ -195,12 +216,13 @@ public final class PaneStore {
 		String facets = "[" + type + ",[\"versions:" + PaneJars.gameVersion() + "\"]]";
 		String url = MODRINTH + "/search?limit=20&offset=" + offset + "&query=" + enc(query) + "&facets=" + enc(facets);
 		List<Hit> out = new ArrayList<>();
-		for (JsonElement e : json(request(url).build()).getAsJsonObject().getAsJsonArray("hits")) {
+		JsonObject root = json(request(url).build()).getAsJsonObject();
+		for (JsonElement e : root.getAsJsonArray("hits")) {
 			JsonObject o = e.getAsJsonObject();
 			out.add(new Hit(o.get("project_id").getAsString(), o.get("title").getAsString(),
-				o.get("description").getAsString(), false));
+				o.get("description").getAsString(), false, text(o, "icon_url"), number(o, "downloads")));
 		}
-		return out;
+		return new Page(out, (int) number(root, "total_hits"));
 	}
 
 	private static String loader(Kind kind) {
@@ -269,22 +291,28 @@ public final class PaneStore {
 			} else {
 				installMod(hit.id(), new HashSet<>(), notes);
 			}
-			return notes.isEmpty() ? hit.title() + " is already installed" : String.join(", ", notes) + ". Restart to load";
+			if (notes.isEmpty()) {
+				return hit.title() + " is already installed";
+			}
+			if (notes.stream().noneMatch(n -> n.startsWith("Added "))) {
+				throw new IOException(String.join(", ", notes));
+			}
+			return String.join(", ", notes) + ". Restart to load";
 		}
 		Download d;
 		if (hit.curse()) {
 			JsonObject file = newestCurse(kind, Long.parseLong(hit.id()));
 			if (file == null) {
-				return "No version for " + PaneJars.gameVersion();
+				throw new IOException("No version for " + PaneJars.gameVersion());
 			}
 			d = download(file);
 			if (d == null) {
-				return WEBSITE_ONLY;
+				throw new IOException(WEBSITE_ONLY);
 			}
 		} else {
 			JsonObject version = newest(kind, hit.id());
 			if (version == null) {
-				return "No version for " + PaneJars.gameVersion();
+				throw new IOException("No version for " + PaneJars.gameVersion());
 			}
 			d = primary(version);
 		}
@@ -365,11 +393,11 @@ public final class PaneStore {
 			files = json(request(base).build()).getAsJsonObject().getAsJsonArray("data");
 		}
 		if (files.isEmpty()) {
-			return "This world has no download";
+			throw new IOException("This world has no download");
 		}
 		JsonObject file = files.get(0).getAsJsonObject();
 		if (!file.has("downloadUrl") || file.get("downloadUrl").isJsonNull()) {
-			return "The maker only allows downloading on the CurseForge website";
+			throw new IOException(WEBSITE_ONLY);
 		}
 		String sha1 = null;
 		for (JsonElement e : file.getAsJsonArray("hashes")) {
@@ -498,7 +526,8 @@ public final class PaneStore {
 				known.add(old);
 				Download latest = primary(e.getValue().getAsJsonObject());
 				if (!latest.sha1().equalsIgnoreCase(e.getKey())) {
-					out.add(new Update(old, latest));
+					out.add(new Update(old, latest,
+						text(e.getValue().getAsJsonObject(), "project_id"), false));
 				}
 			}
 		} catch (IOException e) {
@@ -514,6 +543,37 @@ public final class PaneStore {
 			} catch (IOException e) {
 				// keep what Modrinth found
 			}
+		}
+		return out;
+	}
+
+	/** Names and pictures of the projects behind the updates, by project id. One request per site. */
+	static Map<String, Hit> projects(List<Update> updates) {
+		Map<String, Hit> out = new java.util.HashMap<>();
+		List<String> mine = updates.stream().filter(u -> !u.curse()).map(Update::project).toList();
+		List<Long> theirs = updates.stream().filter(Update::curse).map(u -> Long.parseLong(u.project())).toList();
+		try {
+			if (!mine.isEmpty()) {
+				for (JsonElement e : json(request(MODRINTH + "/projects?ids=" + enc(GSON.toJson(mine))).build())
+						.getAsJsonArray()) {
+					JsonObject o = e.getAsJsonObject();
+					out.put(text(o, "id"), new Hit(text(o, "id"), text(o, "title"), text(o, "description"), false,
+						text(o, "icon_url"), number(o, "downloads")));
+				}
+			}
+			if (!theirs.isEmpty()) {
+				String body = GSON.toJson(Map.of("modIds", theirs));
+				for (JsonElement e : json(request(CURSE + "/mods").header("Content-Type", "application/json")
+						.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject().getAsJsonArray("data")) {
+					JsonObject o = e.getAsJsonObject();
+					out.put(text(o, "id"), new Hit(text(o, "id"), text(o, "name"), text(o, "summary"), true,
+						curseIcon(o), number(o, "downloadCount")));
+				}
+			}
+		} catch (IOException e) {
+			// the file names are still shown
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 		return out;
 	}
@@ -543,7 +603,7 @@ public final class PaneStore {
 			}
 			Download d = download(latest);
 			if (d != null) {
-				out.add(new Update(old, d));
+				out.add(new Update(old, d, have.get("modId").getAsString(), true));
 			}
 		}
 	}

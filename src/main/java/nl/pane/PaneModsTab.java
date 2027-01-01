@@ -209,7 +209,7 @@ final class PaneModsTab {
 			clientScroll.reset();
 		}, null);
 		PaneUi.rrect(c, x + 6f, by, 80f, 16f, 8f, PaneUi.fade(PaneUi.accent(), 0.5f + 0.35f * hv));
-		s.centered(c, tr, "Clear filters", x + 46f, by + 4f, PaneUi.TEXT, 0.75f, false);
+		s.centered(c, tr, "Clear filters", x + 46f, by + 8f - 3.9f * 0.75f, PaneUi.TEXT, 0.75f, false);
 	}
 
 	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
@@ -343,13 +343,8 @@ final class PaneModsTab {
 		float listW = Math.max(242f, r[2] * 0.5f);
 		float top = r[1] + 74f;
 		float view = r[1] + r[3] - 6f - top;
-		// the search stops short to leave room for the folder button
-		searchField(c, tr, r, r[0] + listW - 78f);
-		chipButton(c, tr, "pane.mods.sort", new String[] {"Name", "Newest", "Size"}[sort], r[0] + listW - 74f,
-			r[1] + 8f, 42f, () -> {
-				sort = (sort + 1) % 3;
-				s.listScroll.reset();
-			});
+		// the search stops short to leave room for the download and folder buttons
+		searchField(c, tr, r, r[0] + listW - 56f);
 		if (!checked) {
 			checked = true;
 			java.util.concurrent.CompletableFuture.runAsync(() -> {
@@ -359,19 +354,23 @@ final class PaneModsTab {
 				}
 			});
 		}
-		String get = updates > 0 ? "Get mods  -  " + updates + (updates == 1 ? " update" : " updates") : "Get mods";
-		chipButton(c, tr, "pane.mods.get", get, r[0] + 10f, r[1] + 52f, 172f,
-			() -> PaneBrowserScreen.open(s, PaneStore.Kind.MOD, PaneJars.modsDir()));
+		downloadButton(c, tr, r[0] + listW - 52f, r[1] + 6f);
+		s.choice(c, tr, "pane.mods.sort", new String[] {"Name", "Newest", "Size"}, sort, r[0] + 10f, r[1] + 51f, 46f, i -> {
+			sort = i;
+			s.listScroll.reset();
+		});
 		s.folderButton(c, "pane.mods.folder", r[0] + listW - 28f, r[1] + 6f,
 			FabricLoader.getInstance().getGameDir().resolve("mods").toFile());
-		float bx = r[0] + 188f;
-		float bv = s.area("pane.mods.libs", bx, r[1] + 30f, 52f, 16f, () -> {
+		float bx = r[0] + 166f;
+		float by = r[1] + 53f;
+		float bv = s.area("pane.mods.libs", bx, by, 58f, 16f, () -> {
 			showLibraries = !showLibraries;
 			s.listScroll.reset();
 		}, null);
-		PaneUi.rrect(c, bx, r[1] + 30f, 52f, 16f, 8f,
-			showLibraries ? PaneUi.fade(PaneUi.accent(), 0.5f) : PaneUi.fade(0x30FFFFFF, 0.5f + 0.5f * bv));
-		s.centered(c, tr, "Libraries", bx + 26f, r[1] + 34f, PaneUi.TEXT, 0.75f, false);
+		float bg = s.grow("pane.mods.libs", bx, by, 58f, 16f);
+		PaneUi.rrect(c, bx - bg, by - bg, 58f + 2f * bg, 16f + 2f * bg, 8f,
+			showLibraries ? PaneUi.accent() : PaneUi.fade(0x30FFFFFF, 0.5f + 0.5f * bv));
+		s.centered(c, tr, "Libraries", bx + 29f, by + 8f - 3.9f * 0.75f, PaneUi.TEXT, 0.75f, false);
 
 		PaneMods.Info picked = mods.stream().filter(m -> m.id().equals(selectedMod)).findFirst()
 			.orElse(mods.isEmpty() ? null : mods.get(0));
@@ -409,11 +408,21 @@ final class PaneModsTab {
 		s.endContent(c);
 	}
 
-	private void chipButton(DrawContext c, TextRenderer tr, String id, String label, float x, float y, float w,
-			Runnable action) {
-		float hv = s.area(id, x, y, w, 16f, action, null);
-		PaneUi.rrect(c, x, y, w, 16f, 8f, PaneUi.fade(0x30FFFFFF, 0.5f + 0.5f * hv));
-		s.centered(c, tr, label, x + w / 2f, y + 4f, PaneUi.TEXT, 0.72f, false);
+	/** Primary icon button to the browser; a badge counts the updates. */
+	private void downloadButton(DrawContext c, TextRenderer tr, float x, float y) {
+		float hv = s.area("pane.mods.get", x, y, 20f, 20f,
+			() -> PaneBrowserScreen.open(s, PaneStore.Kind.MOD, PaneJars.modsDir()), null);
+		float g = s.grow("pane.mods.get", x, y, 20f, 20f);
+		PaneUi.rrect(c, x - g, y - g, 20f + 2f * g, 20f + 2f * g, 6f + g,
+			PaneRender.lerp(PaneUi.accent(), 0xFFFFFFFF, 0.16f * hv));
+		PaneUi.iconScale = 1f + 0.2f * hv;
+		PaneUi.vector(c, "download", x + 10f, y + 10f, 12f, 0xFFFFFFFF);
+		PaneUi.iconScale = 1f;
+		if (updates > 0) {
+			PaneUi.disc(c, x + 19f, y + 1f, 5f, PaneUi.RED);
+			s.centered(c, tr, updates > 9 ? "9+" : Integer.toString(updates), x + 19f, y + 1f - 3.9f * 0.6f,
+				0xFFFFFFFF, 0.6f, true);
+		}
 	}
 
 	/** Last changed and size of a mod's jar; zeros for what is not a file of its own. */
