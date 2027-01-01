@@ -42,22 +42,7 @@ public final class PaneRender {
 	/** True once an own chest panel is drawn; labels then get a light colour. */
 	public static boolean panelDrawn = false;
 
-	private static Boolean recolored;
-
 	private PaneRender() {
-	}
-
-	/** True when the build recolored the vanilla GUI textures (marker file in the mod). */
-	public static boolean isRecolored() {
-		if (recolored == null) {
-			try {
-				recolored = MinecraftClient.getInstance().getResourceManager()
-					.getResource(Identifier.of("pane", "recolored.txt")).isPresent();
-			} catch (Exception e) {
-				recolored = false;
-			}
-		}
-		return recolored;
 	}
 
 	private static int scaleAlpha(int color, double f) {

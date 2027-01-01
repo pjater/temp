@@ -10,10 +10,10 @@ import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 
-/** What lies on top of the wardrobe: add a skin, edit a skin, and the right-click menu of a skin. */
+/** What lies on top of the wardrobe: add or edit a skin, rename a cape, and the right-click menus. */
 final class PaneSkinDialogs {
 	private enum Mode {
-		NONE, ADD, EDIT
+		NONE, ADD, EDIT, CAPE
 	}
 
 	private static final String[] ADD_TABS = {"File", "URL", "Username"};
@@ -46,6 +46,11 @@ final class PaneSkinDialogs {
 	private long armedUntil;
 
 	private long menuAt;
+	private PaneCape.Cape capeMenu;
+	/** Kept while the menu fades out. */
+	private PaneCape.Cape capeMenuShown;
+	private PaneCape.Cape renaming;
+	private String capeName = "";
 	private float fromX;
 	private float fromY;
 	private long editAt;
@@ -59,13 +64,13 @@ final class PaneSkinDialogs {
 	}
 
 	boolean blocking() {
-		return mode != Mode.NONE || menu != null;
+		return mode != Mode.NONE || menu != null || capeMenu != null;
 	}
 
 	void openAdd() {
 		mode = Mode.ADD;
 		busy = false;
-		menu = null;
+		closeMenu();
 	}
 
 	void openEdit(PaneWardrobe.Look look) {
@@ -82,7 +87,17 @@ final class PaneSkinDialogs {
 	}
 
 	void openMenu(PaneWardrobe.Look look, float x, float y) {
+		capeMenu = null;
 		menu = look;
+		menuX = x;
+		menuY = y;
+		menuAt = System.currentTimeMillis();
+		armed = null;
+	}
+
+	void openCapeMenu(PaneCape.Cape cape, float x, float y) {
+		menu = null;
+		capeMenu = cape;
 		menuX = x;
 		menuY = y;
 		menuAt = System.currentTimeMillis();
@@ -91,6 +106,31 @@ final class PaneSkinDialogs {
 
 	void closeMenu() {
 		menu = null;
+		capeMenu = null;
+	}
+
+	private void openRename(PaneCape.Cape cape) {
+		closeMenu();
+		mode = Mode.CAPE;
+		renaming = cape;
+		capeName = cape.name();
+	}
+
+	/** Two clicks, like a skin. */
+	private void deleteCape(PaneCape.Cape cape) {
+		if (!cape.file().equals(armed) || System.currentTimeMillis() >= armedUntil) {
+			armed = cape.file();
+			armedUntil = System.currentTimeMillis() + 3000L;
+			return;
+		}
+		armed = null;
+		closeMenu();
+		s.say(PaneCape.delete(cape) ? "Cape deleted" : "Could not delete this cape");
+	}
+
+	private void saveName() {
+		s.say(PaneCape.rename(renaming, capeName) ? "Cape renamed" : "Could not rename the cape");
+		mode = Mode.NONE;
 	}
 
 	/** True while this skin waits for the second click that really deletes it. */
@@ -207,6 +247,7 @@ final class PaneSkinDialogs {
 	void render(DrawContext c, TextRenderer tr) {
 		popup(c, tr);
 		contextMenu(c, tr);
+		capeContextMenu(c, tr);
 		PaneUi.alpha = 1f;
 		s.inert = false;
 	}
@@ -226,7 +267,7 @@ final class PaneSkinDialogs {
 		PaneUi.alpha = open;
 		PaneUi.rrect(c, 0, 0, s.vw, s.vh, 0f, 0x99000000);
 		float w = 270f;
-		float h = shown == Mode.ADD ? 156f : 178f;
+		float h = shown == Mode.ADD ? 156f : shown == Mode.CAPE ? 102f : 178f;
 		float x = Math.round((s.vw - w) / 2f);
 		float y = (s.vh - h) / 2f + (1f - open) * 14f;
 		float size = 0.9f + 0.1f * PaneAnim.easeOut(open);
@@ -246,6 +287,8 @@ final class PaneSkinDialogs {
 		PaneUi.glass(c, x, y, w, h, 12f, 0xFA151821, 0x30FFFFFF);
 		if (shown == Mode.ADD) {
 			addPopup(c, tr, x, y, w, h);
+		} else if (shown == Mode.CAPE) {
+			renamePopup(c, tr, x, y, w, h);
 		} else {
 			editPopup(c, tr, x, y, w, h);
 		}
@@ -341,6 +384,44 @@ final class PaneSkinDialogs {
 		s.popupButton(c, tr, "pane.skin.save", "Save", rx + half + 6f, y + h - 30f, half, true, () -> save(false));
 	}
 
+	private void renamePopup(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
+		PaneUi.text(c, tr, "Rename cape", x + 14f, y + 12f, PaneUi.TEXT, 1.15f, true, false);
+		field(c, tr, capeName, "Cape name", x + 14f, y + 36f, w - 28f);
+		float half = (w - 34f) / 2f;
+		s.popupButton(c, tr, "pane.cape.cancel", "Cancel", x + 14f, y + h - 30f, half, false, () -> mode = Mode.NONE);
+		s.popupButton(c, tr, "pane.cape.save", "Save", x + 20f + half, y + h - 30f, half, true, this::saveName);
+	}
+
+	private void capeContextMenu(DrawContext c, TextRenderer tr) {
+		float open = PaneAnim.approach("pane.capectx", capeMenu != null ? 1f : 0f, 18f);
+		if (capeMenu != null) {
+			capeMenuShown = capeMenu;
+		}
+		if (open < 0.02f || capeMenuShown == null) {
+			return;
+		}
+		float w = 112f;
+		float h = 2 * 20f + 8f;
+		float x = Math.max(4f, Math.min(menuX, s.vw - w - 4f));
+		float y = Math.max(4f, Math.min(menuY, s.vh - h - 4f));
+		boolean live = capeMenu != null;
+		if (live) {
+			s.block(0, 0, s.vw, s.vh, this::closeMenu);
+			s.block(x, y, w, h, () -> { });
+		}
+		s.inert = !live;
+		PaneMenu.begin(c, menuX, menuY, x, y, w, h, menuAt, live, open);
+		PaneCape.Cape cape = capeMenuShown;
+		PaneMenu.item(s, c, tr, menuAt, live, open, 0, PaneMenu.Icon.EDIT, "pane.capectx.name", "Rename", x, y + 4f, w,
+			-1f, 0f, () -> openRename(cape));
+		boolean waiting = cape.file().equals(armed) && System.currentTimeMillis() < armedUntil;
+		PaneMenu.item(s, c, tr, menuAt, live, open, 1, PaneMenu.Icon.DELETE, "pane.capectx.del",
+			waiting ? "Click again" : "Delete", x, y + 24f, w, waiting ? armedLeft() : -1f, waiting ? shake() : 0f,
+			() -> deleteCape(cape));
+		PaneMenu.end(c);
+		s.inert = false;
+	}
+
 	private void contextMenu(DrawContext c, TextRenderer tr) {
 		float open = PaneAnim.approach("pane.ctx", menu != null ? 1f : 0f, 18f);
 		if (menu != null) {
@@ -389,6 +470,9 @@ final class PaneSkinDialogs {
 		} else if (mode == Mode.EDIT) {
 			String next = editName + add.replaceAll("[^A-Za-z0-9 #_-]", "");
 			editName = next.substring(0, Math.min(40, next.length()));
+		} else if (mode == Mode.CAPE) {
+			String next = capeName + add.replaceAll("[^A-Za-z0-9 #_-]", "");
+			capeName = next.substring(0, Math.min(40, next.length()));
 		}
 	}
 
@@ -399,6 +483,8 @@ final class PaneSkinDialogs {
 			player = player.substring(0, player.length() - 1);
 		} else if (mode == Mode.EDIT && !editName.isEmpty()) {
 			editName = editName.substring(0, editName.length() - 1);
+		} else if (mode == Mode.CAPE && !capeName.isEmpty()) {
+			capeName = capeName.substring(0, capeName.length() - 1);
 		}
 	}
 
@@ -415,8 +501,8 @@ final class PaneSkinDialogs {
 			return false;
 		}
 		if (input.isEscape()) {
-			if (menu != null) {
-				menu = null;
+			if (menu != null || capeMenu != null) {
+				closeMenu();
 			} else {
 				mode = Mode.NONE;
 			}
@@ -429,6 +515,8 @@ final class PaneSkinDialogs {
 				submit();
 			} else if (mode == Mode.EDIT) {
 				save(false);
+			} else if (mode == Mode.CAPE) {
+				saveName();
 			}
 		}
 		return true;

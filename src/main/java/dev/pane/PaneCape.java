@@ -39,8 +39,8 @@ import java.util.function.Consumer;
  * config/pane/capes (only you see those). The choice is remembered and laid over your own player.
  */
 public final class PaneCape {
-	/** id is the Mojang id of an account cape, and null for your own files. */
-	record Cape(String name, byte[] png, String id, boolean active) {
+	/** id is the Mojang id of an account cape; file is set for your own files, which can be renamed and deleted. */
+	record Cape(String name, byte[] png, String id, boolean active, File file) {
 	}
 
 	private static final String PROFILE = "https://api.minecraftservices.com/minecraft/profile";
@@ -237,7 +237,7 @@ public final class PaneCape {
 					try {
 						if (f.length() <= 1_000_000L) {
 							String name = f.getName().substring(0, f.getName().length() - 4);
-							files.add(new Cape(name, Files.readAllBytes(f.toPath()), null, false));
+							files.add(new Cape(name, Files.readAllBytes(f.toPath()), null, false, f));
 						}
 					} catch (Exception e) {
 						System.err.println("[Pane] Could not read a cape: " + e);
@@ -254,6 +254,45 @@ public final class PaneCape {
 	static void refresh() {
 		fetched = false;
 		ownRead = 0L;
+	}
+
+	/** Renames one of your own capes; false when that did not work. */
+	static boolean rename(Cape cape, String name) {
+		File old = cape.file();
+		String clean = name.replaceAll("[^A-Za-z0-9 #_-]", "").trim();
+		if (old == null || clean.isEmpty()) {
+			return false;
+		}
+		if (old.getName().equals(clean + ".png")) {
+			return true;
+		}
+		File out = new File(old.getParentFile(), clean + ".png");
+		// never over another cape; changing only capitals is the same file on some systems
+		for (int i = 2; out.exists() && !out.getName().equalsIgnoreCase(old.getName()); i++) {
+			out = new File(old.getParentFile(), clean + " " + i + ".png");
+		}
+		ownRead = 0L;
+		return old.renameTo(out);
+	}
+
+	/** Deletes one of your own capes. When you were wearing it, your account's own cape shows again. */
+	static boolean delete(Cape cape) {
+		boolean wasWorn = picked() && worn != null && Arrays.equals(worn, cape.png());
+		if (cape.file() == null || !cape.file().delete()) {
+			return false;
+		}
+		ownRead = 0L;
+		if (wasWorn) {
+			user = "";
+			worn = null;
+			try {
+				Files.deleteIfExists(dir().resolve("cape.json"));
+				Files.deleteIfExists(dir().resolve("cape.png"));
+			} catch (Exception e) {
+				System.err.println("[Pane] Could not forget the cape: " + e);
+			}
+		}
+		return true;
 	}
 
 	/** Asks Mojang which capes this account owns. */
@@ -275,7 +314,7 @@ public final class PaneCape {
 						JsonObject o = e.getAsJsonObject();
 						byte[] png = PaneWardrobe.get(URI.create(o.get("url").getAsString().replace("http://", "https://")));
 						found.add(new Cape(o.get("alias").getAsString(), png, o.get("id").getAsString(),
-							"ACTIVE".equals(o.get("state").getAsString())));
+							"ACTIVE".equals(o.get("state").getAsString()), null));
 					}
 				}
 			} catch (Exception e) {

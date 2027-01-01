@@ -22,7 +22,7 @@ public abstract class HandledScreenMixin {
 		if ((color & 0xFFFFFF) != 0x404040) {
 			return color; // only the default dark-grey labels
 		}
-		if (PaneRender.isRecolored() || (PaneRender.panelDrawn && PaneRender.isThemedContainer((Object) this))) {
+		if (PaneRender.panelDrawn && PaneRender.isThemedContainer((Object) this)) {
 			return 0xFFE6EAFF;
 		}
 		return color;
