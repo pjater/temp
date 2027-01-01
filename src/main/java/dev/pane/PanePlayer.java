@@ -29,6 +29,8 @@ final class PanePlayer {
 	boolean layers = true;
 	/** Shows your cape on the figure. */
 	boolean cape = true;
+	/** Shows elytra wings instead of the cape. */
+	boolean elytra;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
@@ -134,6 +136,10 @@ final class PanePlayer {
 	/** The cape hangs behind the body: 10 wide, 16 long, 1 thick, on a 64x32 texture. */
 	private void cape(DrawContext c, float px, float py, float unit) {
 		Identifier id = cape ? PaneCape.menuTexture() : null;
+		if (elytra) {
+			wings(c, id, px, py, unit);
+			return;
+		}
 		if (id == null) {
 			return;
 		}
@@ -307,6 +313,26 @@ final class PanePlayer {
 		return new float[] {dx * cos + dz * sin, dy, -dx * sin + dz * cos};
 	}
 
+	/** The folded elytra: two wings of 10 by 20 that hang from the shoulders. */
+	private void wings(DrawContext c, Identifier own, float px, float py, float unit) {
+		// like in game: a cape without painted wings leaves the normal elytra
+		Identifier id = own != null && PaneCape.wings(own) ? own
+			: Identifier.ofVanilla("textures/entity/equipment/wings/elytra.png");
+		Part left = new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, 5, 24, 0, 0, 0.26f);
+		Part right = new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, -5, 24, 0, 0, -0.26f);
+		// the wing further from the camera first
+		boolean leftFirst = Math.sin(yaw) * Math.cos(yaw) > 0;
+		wing(c, id, leftFirst ? left : right, !leftFirst, px, py, unit);
+		wing(c, id, leftFirst ? right : left, leftFirst, px, py, unit);
+	}
+
+	private void wing(DrawContext c, Identifier id, Part p, boolean mirror, float px, float py, float unit) {
+		float x0 = p.x0(), x1 = p.x0() + p.w(), y0 = p.y0(), y1 = p.y0() + p.h(), z = p.z0();
+		// a flat wing; only the side that faces the camera is drawn
+		face(c, id, p, px, py, unit, x1, y1, z, x0, y1, z, x1, y0, z, mirror ? 46 : 36, 2, mirror ? -10 : 10, 20, 32);
+		face(c, id, p, px, py, unit, x0, y1, z, x1, y1, z, x0, y0, z, mirror ? 34 : 24, 2, mirror ? -10 : 10, 20, 32);
+	}
+
 	private void box(DrawContext c, Identifier skin, Part p, int u, int v, float grow, float px, float py, float unit) {
 		float x0 = p.x0() - grow, x1 = p.x0() + p.w() + grow;
 		float y0 = p.y0() - grow, y1 = p.y0() + p.h() + grow;
@@ -338,8 +364,10 @@ final class PanePlayer {
 
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
-		m.mul(new Matrix3x2f(ux / tw, uy / tw, vx / th, vy / th, x, y));
-		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, tw, th, 64, textureHeight, PaneUi.a(color));
+		int width = Math.abs(tw);
+		m.mul(new Matrix3x2f(ux / width, uy / width, vx / th, vy / th, x, y));
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, skin, 0, 0, (float) u, (float) v, width, th, tw, th, 64, textureHeight,
+			PaneUi.a(color));
 		m.popMatrix();
 	}
 }

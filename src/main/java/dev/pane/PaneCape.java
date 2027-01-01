@@ -137,6 +137,11 @@ public final class PaneCape {
 		return picked() && worn == null;
 	}
 
+	/** Whether this cape texture has its own elytra wings. */
+	static boolean wings(Identifier id) {
+		return WINGS.getOrDefault(id, false);
+	}
+
 	/** The textures your own player should be drawn with. */
 	static SkinTextures apply(SkinTextures original) {
 		if (!picked()) {

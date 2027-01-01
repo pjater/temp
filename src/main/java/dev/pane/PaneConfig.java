@@ -301,6 +301,8 @@ public class PaneConfig {
 	// ---- worlds and servers
 	public java.util.List<String> favoriteWorlds = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteServers = new java.util.ArrayList<>();
+	public java.util.List<String> favoriteSkins = new java.util.ArrayList<>();
+	public java.util.List<String> favoriteCapes = new java.util.ArrayList<>();
 	public String lastServerName = null;
 	public String lastServerAddress = null;
 
@@ -392,6 +394,8 @@ public class PaneConfig {
 		fresh.keysMoved = old.keysMoved;
 		fresh.favoriteWorlds = old.favoriteWorlds;
 		fresh.favoriteServers = old.favoriteServers;
+		fresh.favoriteSkins = old.favoriteSkins;
+		fresh.favoriteCapes = old.favoriteCapes;
 		fresh.lastServerName = old.lastServerName;
 		fresh.lastServerAddress = old.lastServerAddress;
 		fresh.dupesSeen = old.dupesSeen;
