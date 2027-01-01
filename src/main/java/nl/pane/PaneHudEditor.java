@@ -119,6 +119,71 @@ public class PaneHudEditor extends Screen {
 		PaneConfig.save();
 	}
 
+	private String note = "";
+	private long noteUntil;
+
+	private void note(String text) {
+		note = text;
+		noteUntil = System.currentTimeMillis() + 3500L;
+	}
+
+	/** The layout as a short code: compressed, so it fits in a chat message. */
+	private void copyLayout() {
+		try {
+			java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+			try (java.util.zip.GZIPOutputStream zip = new java.util.zip.GZIPOutputStream(bytes)) {
+				zip.write(snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			}
+			this.client.keyboard.setClipboard("PANE1:" + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()));
+			note("Layout code copied");
+		} catch (Exception e) {
+			note("Could not copy the layout");
+		}
+	}
+
+	private void pasteLayout() {
+		try {
+			String code = this.client.keyboard.getClipboard().trim();
+			if (!code.startsWith("PANE1:") || code.length() > 20000) {
+				throw new IllegalArgumentException();
+			}
+			byte[] packed = java.util.Base64.getDecoder().decode(code.substring(6));
+			Layout l;
+			try (java.util.zip.GZIPInputStream zip = new java.util.zip.GZIPInputStream(
+					new java.io.ByteArrayInputStream(packed))) {
+				l = GSON.fromJson(new String(zip.readNBytes(100000), java.nio.charset.StandardCharsets.UTF_8), Layout.class);
+			}
+			commit();
+			PaneConfig cfg = PaneConfig.get();
+			for (PaneHud.Mod mod : PaneHud.Mod.values()) {
+				PaneConfig.Hud in = l.hud.get(mod.name());
+				if (in == null) {
+					continue;
+				}
+				PaneConfig.Hud mine = PaneHud.state(mod);
+				// your own keys stay yours
+				in.key = mine.key;
+				in.hold = mine.hold;
+				in.x = PaneAnim.clamp01(in.x);
+				in.y = PaneAnim.clamp01(in.y);
+				in.scale = Math.max(0.5f, Math.min(2f, in.scale));
+				in.color = Math.floorMod(in.color, PaneHud.COLORS.length);
+				cfg.hud.put(mod.name(), in);
+			}
+			for (var part : l.vanilla.entrySet()) {
+				float[] o = part.getValue();
+				if (o != null && o.length == 2 && Math.abs(o[0]) <= 1f && Math.abs(o[1]) <= 1f) {
+					cfg.vanilla.put(part.getKey(), o);
+				}
+			}
+			commit();
+			PaneConfig.save();
+			note("Layout pasted. Undo puts yours back");
+		} catch (Exception e) {
+			note("There is no layout code on your clipboard");
+		}
+	}
+
 	/** Every position and size back to the start; what is switched on and how it looks stays. */
 	private void reset() {
 		commit();
@@ -285,6 +350,8 @@ public class PaneHudEditor extends Screen {
 		boolean testWorld = PaneEditorWorld.active();
 		String[] labels = testWorld ? new String[] {"Undo", "Reset", "Snap", "Leave", "Done"}
 			: new String[] {"Undo", "Reset", "Snap", "Done"};
+		total += PaneUi.width(this.textRenderer, "Copy", 0.75f, false) + PaneUi.width(this.textRenderer, "Paste", 0.75f,
+			false) + 48f;
 		for (String label : labels) {
 			total += PaneUi.width(this.textRenderer, label, 0.75f, false) + (label.equals("Undo") || label.equals("Reset") ? 34f : 24f);
 		}
@@ -294,11 +361,13 @@ public class PaneHudEditor extends Screen {
 			this::undo);
 		bx += button(c, "reset", "Reset", bx, by, true, false, mouseX, mouseY, this::reset);
 		bx += button(c, null, "Snap", bx, by, true, false, mouseX, mouseY, () -> snapMenu = !snapMenu);
+		bx += button(c, null, "Copy", bx, by, true, false, mouseX, mouseY, this::copyLayout);
+		bx += button(c, null, "Paste", bx, by, true, false, mouseX, mouseY, this::pasteLayout);
 		if (testWorld) {
 			bx += button(c, null, "Leave", bx, by, true, false, mouseX, mouseY, this::leave);
 		}
 		button(c, null, "Done", bx, by, true, true, mouseX, mouseY, this::hide);
-		String hint = "Drag to move  -  scroll to resize  -  click for settings  -  right click to hide or reset";
+		String hint = System.currentTimeMillis() < noteUntil ? note : "Drag to move  -  scroll to resize  -  click for settings  -  right click to hide or reset";
 		float tw = PaneUi.width(this.textRenderer, hint, 0.7f, false);
 		PaneUi.text(c, this.textRenderer, hint, (this.width - tw) / 2f, by + 23f, PaneUi.TEXT, 0.7f, false, true);
 		String broken = PaneHealth.summary();

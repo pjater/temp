@@ -698,6 +698,52 @@ public class PaneTitleScreen extends Screen {
 		return super.charTyped(input);
 	}
 
+	/** Jars dragged onto the window go into the mods folder, after a check. */
+	@Override
+	public void onFilesDropped(List<java.nio.file.Path> paths) {
+		addJars(paths.stream().filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar")).toList(), 0,
+			new ArrayList<>());
+	}
+
+	private void addJars(List<java.nio.file.Path> jars, int i, List<String> results) {
+		if (i >= jars.size()) {
+			if (this.client.currentScreen != this) {
+				this.client.setScreen(this);
+			}
+			if (!results.isEmpty()) {
+				say(String.join(", ", results));
+			}
+			return;
+		}
+		java.nio.file.Path jar = jars.get(i);
+		PaneJars.Report report = PaneJars.check(jar);
+		Runnable add = () -> {
+			try {
+				java.nio.file.Files.copy(jar, PaneJars.modsDir().resolve(jar.getFileName().toString()));
+				results.add("Added " + report.name() + ", restart to load it");
+			} catch (java.nio.file.FileAlreadyExistsException e) {
+				results.add(report.name() + " is already in your mods folder");
+			} catch (Exception e) {
+				results.add("Could not add " + report.name());
+			}
+		};
+		if (report.duplicate()) {
+			results.add(report.name() + " is already installed");
+		} else if (report.problems().isEmpty()) {
+			add.run();
+		} else {
+			this.client.setScreen(new net.minecraft.client.gui.screen.ConfirmScreen(yes -> {
+				if (yes) {
+					add.run();
+				}
+				addJars(jars, i + 1, results);
+			}, Text.literal(report.name() + " may crash your game. Add it anyway?"),
+				Text.literal(String.join("\n", report.problems()))));
+			return;
+		}
+		addJars(jars, i + 1, results);
+	}
+
 	@Override
 	public boolean keyPressed(KeyInput input) {
 		if (skins.keyPressed(input)) {
@@ -922,7 +968,7 @@ public class PaneTitleScreen extends Screen {
 		}, PaneUi.TEXT);
 	}
 
-	private void folderButton(DrawContext c, String id, float x, float y, java.io.File folder) {
+	void folderButton(DrawContext c, String id, float x, float y, java.io.File folder) {
 		PaneUi.rrect(c, x, y, 20f, 20f, 6f, PaneUi.FIELD);
 		iconButton(c, id, x, y, 20f, () -> Util.getOperatingSystem().open(folder), null, (d, cx, cy, col) -> {
 			PaneUi.rrect(d, cx - 6f, cy - 5f, 6f, 4f, 1.2f, col);
@@ -1391,6 +1437,22 @@ public class PaneTitleScreen extends Screen {
 	void beginList(DrawContext c, float x, float y, float w, float h) {
 		clip = new float[] {x, y, w, h};
 		c.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
+	}
+
+	/** Inside a list: nothing shows or reacts outside this band until endBand gets the returned value back. */
+	float[] beginBand(DrawContext c, float y, float h) {
+		float[] outer = clip;
+		float top = Math.max(y, outer[1]);
+		float bottom = Math.max(top, Math.min(y + h, outer[1] + outer[3]));
+		clip = new float[] {outer[0], top, outer[2], bottom - top};
+		c.enableScissor((int) Math.floor(outer[0]), (int) Math.floor(top), (int) Math.ceil(outer[0] + outer[2]),
+			(int) Math.ceil(bottom));
+		return outer;
+	}
+
+	void endBand(DrawContext c, float[] outer) {
+		c.disableScissor();
+		clip = outer;
 	}
 
 	void endList(DrawContext c) {

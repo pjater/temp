@@ -1,5 +1,6 @@
 package nl.pane;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -9,7 +10,9 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.util.Util;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 
 /** The Mods tab of the main menu: our own client mods, and everything that is installed. */
@@ -17,6 +20,12 @@ final class PaneModsTab {
 	private final PaneTitleScreen s;
 	private boolean installedMods;
 	private boolean showLibraries;
+	/** 0 name, 1 newest first, 2 biggest first. */
+	private static int sort;
+	private static final java.util.Map<String, long[]> FILES = new java.util.HashMap<>();
+	/** Mod jars with a newer version; -1 until the check is done. */
+	private static volatile int updates = -1;
+	private static boolean checked;
 	private String selectedMod;
 	private long detailAt;
 	private String selectedClient = "hud.FPS";
@@ -25,6 +34,8 @@ final class PaneModsTab {
 	/** 0 shows everything, otherwise one section. */
 	private int filter;
 	private boolean filterOpen;
+	/** Folded sections; static, so they stay folded when the screen is opened again. */
+	private static final Set<String> collapsed = new HashSet<>();
 	private final PaneModPanel panel;
 	private final PaneSearch search = new PaneSearch("mods");
 	private String lastQuery = "";
@@ -113,24 +124,40 @@ final class PaneModsTab {
 		PaneUi.rrect(c, x, y, w, 16f, 6f, PaneUi.FIELD);
 		PaneUi.rrect(c, x, y, w, 16f, 6f, PaneUi.fade(0x30FFFFFF, hv));
 		PaneUi.text(c, tr, filterLabel(filter), x + 7f, y + 5f, PaneUi.TEXT, 0.72f, false, false);
+		// 0 = closed, 1 = open; drives the arrow, the height and the fade, in both directions
+		float open = PaneAnim.glide("pane.mods.filter.open", filterOpen ? 1f : 0f);
 		float ax = x + w - 10f;
-		float tip = filterOpen ? -1.5f : 1.5f;
+		float tip = 1.5f - 3f * open;
 		PaneUi.line(c, ax - 3f, y + 8f - tip, ax, y + 8f + tip, 1f, PaneUi.TEXT_DIM);
 		PaneUi.line(c, ax, y + 8f + tip, ax + 3f, y + 8f - tip, 1f, PaneUi.TEXT_DIM);
-		if (!filterOpen) {
+		if (open <= 0.01f) {
 			return;
 		}
-		float top = y + 19f;
-		float h = (SECTIONS.size() + 1) * 16f + 4f;
-		PaneUi.rrect(c, x, top, w, h, 7f, PaneUi.HOLE);
-		PaneUi.rrectBorder(c, x, top, w, h, 7f, 1f, 0x30FFFFFF);
+		float top = y + 19f - (1f - open) * 3f;
+		float h = ((SECTIONS.size() + 1) * 16f + 4f) * open;
+		float radius = Math.min(7f, h / 2f);
+		float alpha = PaneUi.alpha;
+		PaneUi.alpha = alpha * Math.min(1f, open * 1.6f);
+		PaneUi.rrect(c, x, top, w, h, radius, PaneUi.HOLE);
+		PaneUi.rrectBorder(c, x, top, w, h, radius, 1f, 0x30FFFFFF);
+		// while it folds shut the options no longer react
+		boolean wasInert = s.inert;
+		s.inert = wasInert || !filterOpen;
+		// the options are uncovered as the menu unfolds
+		c.enableScissor((int) Math.floor(x), (int) Math.floor(top), (int) Math.ceil(x + w), (int) Math.ceil(top + h));
 		for (int i = 0; i <= SECTIONS.size(); i++) {
 			int index = i;
 			float iy = top + 2f + i * 16f;
-			float over = s.area("pane.mods.filter." + i, x + 2f, iy, w - 4f, 16f, () -> {
+			// only the uncovered part of an option can be clicked
+			float seen = Math.max(0f, Math.min(16f, top + h - iy));
+			float over = s.area("pane.mods.filter." + i, x + 2f, iy, w - 4f, seen, () -> {
 				filterOpen = false;
 				if (filter != index) {
 					filter = index;
+					// picking a category also unfolds it
+					if (index > 0) {
+						collapsed.remove(SECTIONS.get(index - 1).title());
+					}
 					clientScroll.reset();
 				}
 			}, null);
@@ -141,6 +168,48 @@ final class PaneModsTab {
 			PaneUi.text(c, tr, filterLabel(i), x + 8f, iy + 5f,
 				PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, i == filter ? 1f : over), 0.72f, false, false);
 		}
+		c.disableScissor();
+		s.inert = wasInert;
+		PaneUi.alpha = alpha;
+	}
+
+	/** 1 = unfolded, 0 = folded. A search always unfolds, so no match stays hidden. */
+	private float openness(String title) {
+		boolean open = !search.query.isEmpty() || !collapsed.contains(title);
+		return PaneAnim.glide("pane.mods.section." + title, open ? 1f : 0f);
+	}
+
+	/** The section title with its arrow; a click folds or unfolds the section. */
+	private void sectionHeader(DrawContext c, TextRenderer tr, String title, float x, float y, float w, float open) {
+		// during a search everything stays unfolded, so there is nothing to click
+		Runnable toggle = search.query.isEmpty() ? () -> {
+			if (!collapsed.remove(title)) {
+				collapsed.add(title);
+			}
+		} : null;
+		float hv = s.area("pane.mods.section." + title, x, y, w, 15f, toggle, null);
+		int color = PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, toggle == null ? 0f : hv);
+		PaneUi.text(c, tr, title, x + 2f, y + 4f, color, 0.75f, true, false);
+		// points down when unfolded, to the right when folded
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(x + 9f + PaneUi.width(tr, title, 0.75f, true), y + 7f);
+		c.getMatrices().rotate((open - 1f) * (float) (Math.PI / 2.0));
+		PaneUi.line(c, -3f, -1.5f, 0f, 1.5f, 1f, color);
+		PaneUi.line(c, 0f, 1.5f, 3f, -1.5f, 1f, color);
+		c.getMatrices().popMatrix();
+	}
+
+	/** The empty list, with one button that undoes both the search and the category. */
+	private void nothingFound(DrawContext c, TextRenderer tr, float x, float top) {
+		PaneUi.text(c, tr, "Nothing found", x + 6f, top + 8f, PaneUi.TEXT_DIM, 0.85f, false, false);
+		float by = top + 22f;
+		float hv = s.area("pane.mods.clear", x + 6f, by, 80f, 16f, () -> {
+			search.clear();
+			filter = 0;
+			clientScroll.reset();
+		}, null);
+		PaneUi.rrect(c, x + 6f, by, 80f, 16f, 8f, PaneUi.fade(PaneUi.accent(), 0.5f + 0.35f * hv));
+		s.centered(c, tr, "Clear filters", x + 46f, by + 4f, PaneUi.TEXT, 0.75f, false);
 	}
 
 	private void clientPanel(DrawContext c, TextRenderer tr, float[] r) {
@@ -169,24 +238,33 @@ final class PaneModsTab {
 			List<String> ids = section.ids().stream().filter(id -> search.matches(PaneModPanel.name(id))).toList();
 			if (!ids.isEmpty()) {
 				shown.add(new Section(section.title(), ids));
-				total += 15f + ids.size() * 34f;
+				total += 15f + ids.size() * 34f * openness(section.title());
 			}
 		}
 		clientScroll.update(total, view, s.dt);
 		s.beginList(c, r[0] + 6f, top, listW - 12f, view);
 		float y = top + 2f - clientScroll.pos;
 		for (Section section : shown) {
-			PaneUi.text(c, tr, section.title(), x + 2f, y + 4f, PaneUi.TEXT_DIM, 0.75f, true, false);
+			float open = openness(section.title());
+			sectionHeader(c, tr, section.title(), x, y, listW - 20f, open);
 			y += 15f;
-			for (String id : section.ids()) {
-				if (y + 30f >= top && y <= top + view) {
-					clientCard(c, tr, id, x, y, listW - 20f, id.equals(selectedClient));
+			float body = section.ids().size() * 34f * open;
+			if (body > 0.5f) {
+				// while folding, the cards are cut off at the bottom of the section
+				float[] outer = s.beginBand(c, y, body);
+				float cy = y;
+				for (String id : section.ids()) {
+					if (cy + 30f >= top && cy <= top + view && cy < y + body) {
+						clientCard(c, tr, id, x, cy, listW - 20f, id.equals(selectedClient));
+					}
+					cy += 34f;
 				}
-				y += 34f;
+				s.endBand(c, outer);
 			}
+			y += body;
 		}
 		if (shown.isEmpty()) {
-			PaneUi.text(c, tr, "Nothing found", x + 6f, top + 8f, PaneUi.TEXT_DIM, 0.85f, false, false);
+			nothingFound(c, tr, x, top);
 		}
 		s.endList(c);
 		s.scrollBar(c, clientScroll, r[0] + listW - 8f, top, view);
@@ -259,11 +337,33 @@ final class PaneModsTab {
 
 	private void installedPanel(DrawContext c, TextRenderer tr, float[] r) {
 		List<PaneMods.Info> mods = PaneMods.list().stream()
-			.filter(m -> (showLibraries || !m.library()) && search.matches(m.name() + " " + m.id())).toList();
+			.filter(m -> (showLibraries || !m.library()) && search.matches(m.name() + " " + m.id()))
+			// the list is already by name; a stable sort keeps that for equal values
+			.sorted((a, b) -> sort == 0 ? 0 : Long.compare(file(b.id())[sort - 1], file(a.id())[sort - 1])).toList();
 		float listW = Math.max(242f, r[2] * 0.5f);
-		float top = r[1] + 54f;
+		float top = r[1] + 74f;
 		float view = r[1] + r[3] - 6f - top;
-		searchField(c, tr, r, r[0] + listW - 8f);
+		// the search stops short to leave room for the folder button
+		searchField(c, tr, r, r[0] + listW - 78f);
+		chipButton(c, tr, "pane.mods.sort", new String[] {"Name", "Newest", "Size"}[sort], r[0] + listW - 74f,
+			r[1] + 8f, 42f, () -> {
+				sort = (sort + 1) % 3;
+				s.listScroll.reset();
+			});
+		if (!checked) {
+			checked = true;
+			java.util.concurrent.CompletableFuture.runAsync(() -> {
+				try {
+					updates = PaneStore.updates(PaneStore.Kind.MOD, PaneJars.modsDir()).size();
+				} catch (Exception ignored) {
+				}
+			});
+		}
+		String get = updates > 0 ? "Get mods  -  " + updates + (updates == 1 ? " update" : " updates") : "Get mods";
+		chipButton(c, tr, "pane.mods.get", get, r[0] + 10f, r[1] + 52f, 172f,
+			() -> PaneBrowserScreen.open(s, PaneStore.Kind.MOD, PaneJars.modsDir()));
+		s.folderButton(c, "pane.mods.folder", r[0] + listW - 28f, r[1] + 6f,
+			FabricLoader.getInstance().getGameDir().resolve("mods").toFile());
 		float bx = r[0] + 188f;
 		float bv = s.area("pane.mods.libs", bx, r[1] + 30f, 52f, 16f, () -> {
 			showLibraries = !showLibraries;
@@ -307,6 +407,28 @@ final class PaneModsTab {
 			PaneUi.alpha = alpha;
 		}
 		s.endContent(c);
+	}
+
+	private void chipButton(DrawContext c, TextRenderer tr, String id, String label, float x, float y, float w,
+			Runnable action) {
+		float hv = s.area(id, x, y, w, 16f, action, null);
+		PaneUi.rrect(c, x, y, w, 16f, 8f, PaneUi.fade(0x30FFFFFF, 0.5f + 0.5f * hv));
+		s.centered(c, tr, label, x + w / 2f, y + 4f, PaneUi.TEXT, 0.72f, false);
+	}
+
+	/** Last changed and size of a mod's jar; zeros for what is not a file of its own. */
+	private static long[] file(String id) {
+		return FILES.computeIfAbsent(id, key -> {
+			try {
+				var jar = PaneRemover.jar(key);
+				if (jar != null) {
+					return new long[] {java.nio.file.Files.getLastModifiedTime(jar).toMillis(),
+						java.nio.file.Files.size(jar)};
+				}
+			} catch (Exception ignored) {
+			}
+			return new long[2];
+		});
 	}
 
 	/** A row whose icon fills its whole left end, with the icon's colour fading out towards the right. */

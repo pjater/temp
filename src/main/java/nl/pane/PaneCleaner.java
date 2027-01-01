@@ -15,21 +15,42 @@ public final class PaneCleaner {
 	public static void main(String[] args) throws Exception {
 		ProcessHandle.of(Long.parseLong(args[0])).ifPresent(game -> game.onExit().join());
 		Path list = Path.of(args[1]);
-		if (!Files.exists(list)) {
-			return;
+		if (Files.exists(list)) {
+			for (String line : Files.readAllLines(list)) {
+				bin(Path.of(line));
+			}
+			Files.deleteIfExists(list);
 		}
-		for (String line : Files.readAllLines(list)) {
-			Path jar = Path.of(line);
-			Path bin = jar.resolveSibling("pane-removed");
-			for (int attempt = 0; attempt < 20 && Files.exists(jar); attempt++) {
-				try {
-					Files.createDirectories(bin);
-					Files.move(jar, bin.resolve(jar.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-				} catch (Exception e) {
-					Thread.sleep(500L);
+		Path updates = list.resolveSibling("pane-updates.txt");
+		if (Files.exists(updates)) {
+			for (String line : Files.readAllLines(updates)) {
+				String[] p = line.split("\t");
+				if (p.length != 3) {
+					continue;
+				}
+				Path old = Path.of(p[0]);
+				Path staged = Path.of(p[1]);
+				// the new jar only goes in when the old one is really gone: two of one mod stops the game
+				if (Files.exists(old) && Files.exists(staged) && bin(old)) {
+					Files.move(staged, Path.of(p[2]), StandardCopyOption.REPLACE_EXISTING);
+				} else {
+					Files.deleteIfExists(staged);
 				}
 			}
+			Files.deleteIfExists(updates);
 		}
-		Files.deleteIfExists(list);
+	}
+
+	private static boolean bin(Path jar) throws InterruptedException {
+		Path bin = jar.resolveSibling("pane-removed");
+		for (int attempt = 0; attempt < 20 && Files.exists(jar); attempt++) {
+			try {
+				Files.createDirectories(bin);
+				Files.move(jar, bin.resolve(jar.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+			} catch (Exception e) {
+				Thread.sleep(500L);
+			}
+		}
+		return !Files.exists(jar);
 	}
 }

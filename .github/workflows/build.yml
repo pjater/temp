@@ -15,6 +15,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: current
+      - name: CurseForge key
+        env:
+          CURSEFORGE_KEY: ${{ secrets.CURSEFORGE_KEY }}
+        run: |
+          if [ -n "$CURSEFORGE_KEY" ]; then
+            printf '%s' "$CURSEFORGE_KEY" > src/main/resources/assets/pane/curseforge.key
+          fi
       - name: Build
         run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4

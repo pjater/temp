@@ -38,11 +38,28 @@ final class PaneRemover {
 			} catch (Exception ignored) {
 			}
 			// the last clean-up did not happen: try again
-			if (!queue.isEmpty()) {
+			if (!queue.isEmpty() || Files.exists(updates())) {
 				startCleaner();
 			}
 		}
 		return queue;
+	}
+
+	private static Path updates() {
+		return FabricLoader.getInstance().getConfigDir().resolve("pane-updates.txt");
+	}
+
+	/** Puts the new jar in the place of the old one once the game has closed. */
+	static synchronized boolean replaceOnClose(Path old, Path staged, Path target) {
+		try {
+			Files.writeString(updates(), old.toAbsolutePath() + "\t" + staged.toAbsolutePath() + "\t"
+				+ target.toAbsolutePath() + "\n", java.nio.file.StandardOpenOption.CREATE,
+				java.nio.file.StandardOpenOption.APPEND);
+		} catch (IOException e) {
+			return false;
+		}
+		queue();
+		return startCleaner();
 	}
 
 	/** The jar of a mod in the mods folder, or null when it cannot be removed. */

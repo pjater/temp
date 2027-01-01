@@ -1,0 +1,23 @@
+All Rights Reserved
+
+Copyright (c) 2026-2027 pjater
+
+This software and its source code are the property of the copyright holder.
+No permission is granted to use, copy, modify, merge, publish, distribute,
+sublicense or sell this software or any part of it, without prior written
+permission from the copyright holder.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Third-party components
+----------------------
+The license above does not apply to third-party components, which remain
+under their own licenses:
+
+- Poppins font: SIL Open Font License 1.1
+  (src/main/resources/assets/pane/font/OFL-Poppins.txt)
+- Roboto font, Copyright 2011 Google Inc.: Apache License 2.0
+  (src/main/resources/assets/pane/font/LICENSE-Roboto.txt)
+- JLayer 1.0.1 (MP3 decoder, bundled in the built jar): GNU LGPL
