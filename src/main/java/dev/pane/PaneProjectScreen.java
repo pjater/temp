@@ -217,8 +217,12 @@ public final class PaneProjectScreen extends Screen {
 		boolean ready = browser.ready(item) || installed;
 		String label = installed ? "Installed" : ready ? "Done" : working ? "..."
 			: item instanceof PaneStore.Update ? "Update" : "Install";
-		button(c, "take", ready ? "check" : working ? null : "download", label, x + w - 86f, y + 12f, 76f, !ready,
-			ready || working ? null : () -> browser.take(item));
+		if (installed) {
+			PaneBrowserScreen.installedPill(c, textRenderer, x + w - 86f, y + 12f, 76f);
+		} else {
+			button(c, "take", ready ? "check" : working ? null : "download", label, x + w - 86f, y + 12f, 76f, !ready,
+				ready || working ? null : () -> browser.take(item));
+		}
 		if (project != null && !project.website().isEmpty()) {
 			button(c, "web", "globe", "", x + w - 112f, y + 12f, 20f, false,
 				() -> net.minecraft.util.Util.getOperatingSystem().open(URI.create(project.website().replace(" ", "%20"))));

@@ -479,7 +479,7 @@ public class PaneTitleScreen extends Screen {
 		block(x, y, w, 58f, () -> {
 		});
 		PaneUi.text(c, tr, fit(tr, mod.name(), w - 20f, 0.95f), x + 10f, y + 8f, PaneUi.TEXT, 0.95f, true, false);
-		PaneUi.text(c, tr, fit(tr, "Pane already does this: " + PaneDupes.feature(mod), w - 20f, 0.75f), x + 10f, y + 21f,
+		PaneUi.text(c, tr, fit(tr, "Pane has this: " + PaneDupes.feature(mod), w - 20f, 0.75f), x + 10f, y + 21f,
 			PaneUi.TEXT_DIM, 0.75f, false, false);
 		popupButton(c, tr, "pane.dupe.delete", "Delete mod", x + 10f, y + 35f, 92f, true, () -> {
 			String problem = PaneRemover.remove(mod.id());
@@ -707,10 +707,18 @@ public class PaneTitleScreen extends Screen {
 		return super.charTyped(input);
 	}
 
-	/** Jars dragged onto the window go into the mods folder, after a check. */
+	float uiScale() {
+		return k;
+	}
+
+	/** Jars dragged onto the installed mod list go into the mods folder, after a check. */
 	@Override
 	public void onFilesDropped(List<java.nio.file.Path> paths) {
-		PaneDrop.start(paths, PaneStore.Kind.MOD, PaneJars.modsDir());
+		if (tab == TAB_MODS && modsTab.showingInstalled()) {
+			PaneDrop.start(paths, PaneStore.Kind.MOD, PaneJars.modsDir());
+		} else {
+			PaneToast.info("Drop mods on Mods > Installed");
+		}
 	}
 
 	@Override

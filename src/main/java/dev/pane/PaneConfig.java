@@ -102,6 +102,15 @@ public class PaneConfig {
 	public boolean warnPotionsOnly = false;
 	/** Item ids of armor pieces that never get a warning or marker. */
 	public java.util.Set<String> warnArmorOff = new java.util.HashSet<>();
+	/** Effect ids that never get the "ending" warning. */
+	public java.util.Set<String> warnEffectOff = new java.util.HashSet<>();
+	/** Where an effect may come from to be warned about. */
+	public boolean warnFromPotion = true;
+	public boolean warnFromFood = true;
+	public boolean warnFromTotem = true;
+	public boolean warnFromOther = true;
+	/** Projects (ids on both sites) whose updates you want from CurseForge instead of Modrinth. */
+	public java.util.Set<String> updateFromCurse = new java.util.HashSet<>();
 	public boolean warnSound = true;
 	/** The red message at the top of the screen. */
 	public boolean warnPill = true;
@@ -201,6 +210,14 @@ public class PaneConfig {
 			totems.style = 0;
 			instance.hud.put("TOTEMS", totems);
 			instance.hud.get("ARROWS").style = 0;
+			save();
+		}
+		if (instance.warnPotionsOnly) {
+			// the old "My potions" choice is now one switch per source
+			instance.warnPotionsOnly = false;
+			instance.warnFromFood = false;
+			instance.warnFromTotem = false;
+			instance.warnFromOther = false;
 			save();
 		}
 		instance.accent = Math.floorMod(instance.accent, ACCENTS.length);

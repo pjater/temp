@@ -63,7 +63,12 @@ public final class PaneStore {
 	}
 
 	/** A file you have for which there is a newer one. */
-	record Update(Path old, Download latest, String project, boolean curse) {
+	record Update(Path old, Download latest, String project, boolean curse, Update other) {
+		/** The same file's update from the other site; only when both have one. */
+		Update swapped() {
+			return new Update(other.old, other.latest, other.project, other.curse,
+				new Update(old, latest, project, curse, null));
+		}
 	}
 
 	private static final String MODRINTH = "https://api.modrinth.com/v2";
@@ -643,7 +648,7 @@ public final class PaneStore {
 				Download latest = primary(e.getValue().getAsJsonObject());
 				if (!latest.sha1().equalsIgnoreCase(e.getKey())) {
 					out.add(new Update(old, latest,
-						text(e.getValue().getAsJsonObject(), "project_id"), false));
+						text(e.getValue().getAsJsonObject(), "project_id"), false, null));
 				}
 			}
 		} catch (IOException e) {
@@ -652,20 +657,40 @@ public final class PaneStore {
 			}
 		}
 		if (!curseKey().isEmpty()) {
-			List<Path> rest = new ArrayList<>(mine.values());
-			rest.removeAll(known);
+			// every file is asked at CurseForge too, so you can choose where an update comes from
+			List<Update> theirs = new ArrayList<>();
 			try {
-				curseUpdates(kind, rest, out);
+				curseUpdates(kind, new ArrayList<>(mine.values()), theirs);
 			} catch (IOException e) {
-				// keep what Modrinth found
+				if (out.isEmpty() && known.isEmpty()) {
+					throw e;
+				}
+			}
+			for (Update curse : theirs) {
+				int at = -1;
+				for (int i = 0; i < out.size(); i++) {
+					if (out.get(i).old().equals(curse.old())) {
+						at = i;
+					}
+				}
+				if (at < 0) {
+					out.add(curse);
+					continue;
+				}
+				Update first = out.get(at);
+				Update both = new Update(first.old(), first.latest(), first.project(), false, curse);
+				boolean wantsCurse = PaneConfig.get().updateFromCurse.contains(first.project());
+				out.set(at, wantsCurse ? both.swapped() : both);
 			}
 		}
 		return out;
 	}
 
 	/** Names and pictures of the projects behind the updates, by project id. One request per site. */
-	static Map<String, Hit> projects(List<Update> updates) {
+	static Map<String, Hit> projects(List<Update> found) {
 		Map<String, Hit> out = new java.util.HashMap<>();
+		List<Update> updates = new ArrayList<>(found);
+		found.stream().filter(u -> u.other() != null).forEach(u -> updates.add(u.other()));
 		List<String> mine = updates.stream().filter(u -> !u.curse()).map(Update::project).toList();
 		List<Long> theirs = updates.stream().filter(Update::curse).map(u -> Long.parseLong(u.project())).toList();
 		try {
@@ -719,7 +744,7 @@ public final class PaneStore {
 			}
 			Download d = download(latest);
 			if (d != null) {
-				out.add(new Update(old, d, have.get("modId").getAsString(), true));
+				out.add(new Update(old, d, have.get("modId").getAsString(), true, null));
 			}
 		}
 	}

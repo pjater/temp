@@ -4,6 +4,9 @@ package dev.pane;
 public final class PaneCompat {
 	public static boolean vanillaFont = false;
 
+	/** Set while a HUD mod in the Vanilla style draws: its sprites are not themed. */
+	public static boolean rawSprites = false;
+
 	private PaneCompat() {
 	}
 }

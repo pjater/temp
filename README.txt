@@ -1,10 +1,23 @@
-Pane 1.10.0
+Pane 1.14.0
 ===========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.14.0: installed content stands out in the browsers (green card, check on the icon, "Installed" label) and shows
+sooner.
+
+1.13.0: own loading screen; reloading resources keeps the game visible. Opening a mod's settings fades instead of
+flashing and cutting.
+
+1.12.0: "Pane has this" also knows in-game installers and suites like Essential, and lists the features; every update
+shows its site (Modrinth or CurseForge) and you can switch when both have it.
+
+1.11.0: effect warnings per effect and per source (potion, golden apple/food, totem, other), nearly broken items in
+your main and off hand warn too, ping is measured instead of read from the player list, icon buttons in the HUD editor,
+mods are dropped on the Installed list (hover message on Windows), and a Vanilla style for every HUD mod.
 
 1.10.0: mod names grow smoothly, space between switch options, content updates delete the old version (resource packs
 that are on are swapped first), a Pane page for every project, installed worlds open at once, new Get buttons and

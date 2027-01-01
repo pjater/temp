@@ -5,7 +5,6 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EquipmentSlot;
@@ -23,15 +22,15 @@ import java.util.Map;
 /** The HUD mods: what they are, how big they are and how they are drawn, in game and in the editor. */
 public final class PaneHud {
 	enum Mod {
-		FPS("FPS", true, 0f, 0f, "Badge", "Text"),
-		COORDS("Coordinates", true, 0f, 0.09f, "Card", "Line"),
-		PING("Ping", false, 0f, 0.3f, "Badge", "Text"),
-		CPS("CPS", false, 0f, 0.39f, "Badge", "Text"),
-		KEYS("Keystrokes", false, 1f, 0.45f, "Glass", "Outline"),
-		ARMOR("Armor", false, 1f, 1f, "Bars", "Numbers", "Row"),
-		EFFECTS("Effects", false, 1f, 0f, "Cards", "Icons", "Text"),
-		ARROWS("Arrows", false, 0f, 1f, "Icon", "Text"),
-		TOTEMS("Totems", false, 0.08f, 1f, "Icon", "Text");
+		FPS("FPS", true, 0f, 0f, "Badge", "Text", "Vanilla"),
+		COORDS("Coordinates", true, 0f, 0.09f, "Card", "Line", "Vanilla"),
+		PING("Ping", false, 0f, 0.3f, "Badge", "Text", "Vanilla"),
+		CPS("CPS", false, 0f, 0.39f, "Badge", "Text", "Vanilla"),
+		KEYS("Keystrokes", false, 1f, 0.45f, "Glass", "Outline", "Vanilla"),
+		ARMOR("Armor", false, 1f, 1f, "Bars", "Numbers", "Row", "Vanilla"),
+		EFFECTS("Effects", false, 1f, 0f, "Cards", "Icons", "Text", "Vanilla"),
+		ARROWS("Arrows", false, 0f, 1f, "Icon", "Text", "Vanilla"),
+		TOTEMS("Totems", false, 0.08f, 1f, "Icon", "Text", "Vanilla");
 
 		final String label;
 		final boolean startOn;
@@ -49,7 +48,7 @@ public final class PaneHud {
 	}
 
 	/** An effect as the HUD shows it; seconds below 0 means forever. */
-	private record Effect(String id, String name, Identifier icon, int color, int seconds, float part) {
+	record Effect(String id, String name, Identifier icon, int color, int seconds, float part) {
 	}
 
 	/** The longest duration seen per effect, so its bar knows how full it is. */
@@ -96,8 +95,24 @@ public final class PaneHud {
 		return Math.floorMod(state(mod).style, mod.styles.length);
 	}
 
+	/** The last style of every mod: drawn with the game's own textures and font. */
+	static boolean vanilla(Mod mod) {
+		return style(mod) == mod.styles.length - 1;
+	}
+
+	static int ink() {
+		return ink;
+	}
+
+	static boolean boxed() {
+		return boxed;
+	}
+
 	private static float baseWidth(Mod mod) {
 		int style = style(mod);
+		if (vanilla(mod)) {
+			return PaneClassic.width(mod);
+		}
 		return switch (mod) {
 			case FPS, PING -> style == 0 ? 66f : 52f;
 			case CPS -> style == 0 ? 78f : 62f;
@@ -112,6 +127,9 @@ public final class PaneHud {
 	private static float baseHeight(Mod mod) {
 		PaneConfig.Hud s = state(mod);
 		int style = style(mod);
+		if (vanilla(mod)) {
+			return PaneClassic.height(mod);
+		}
 		return switch (mod) {
 			case FPS, PING, CPS -> style == 0 ? 18f : 15f;
 			case COORDS -> (style == 0 ? 37f : 15f) + (s.facing ? 11f : 0f) + (s.biome ? 11f : 0f);
@@ -125,7 +143,7 @@ public final class PaneHud {
 	}
 
 	/** The effects you have; in the HUD editor two examples when you have none. */
-	private static List<Effect> effects() {
+	static List<Effect> effects() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		List<Effect> out = new ArrayList<>();
 		if (mc.player != null) {
@@ -222,20 +240,19 @@ public final class PaneHud {
 		int style = style(mod);
 		float x = 0f;
 		float y = 0f;
+		if (vanilla(mod)) {
+			PaneClassic.draw(c, mod, w, h);
+			return;
+		}
 		switch (mod) {
 			case FPS -> {
 				int fps = mc.getCurrentFps();
 				stat(c, tr, mod, w, fps + "", "FPS", fps >= 60 ? PaneUi.accent() : fps >= 30 ? PaneUi.YELLOW : PaneUi.RED);
 			}
 			case PING -> {
-				String ms = "0";
-				int latency = 0;
-				if (mc.player != null && mc.getNetworkHandler() != null) {
-					PlayerListEntry me = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
-					latency = me == null ? 0 : me.getLatency();
-					ms = me == null ? "--" : latency + "";
-				}
-				stat(c, tr, mod, w, ms, "ms", latency < 100 ? PaneUi.GREEN : latency < 200 ? PaneUi.YELLOW : PaneUi.RED);
+				int latency = PanePing.get();
+				stat(c, tr, mod, w, PanePing.text(), "ms",
+					latency < 100 ? PaneUi.GREEN : latency < 200 ? PaneUi.YELLOW : PaneUi.RED);
 			}
 			case COORDS -> coords(c, tr, mc, w, h);
 			case CPS -> stat(c, tr, mod, w, PaneClient.cps(true) + " | " + PaneClient.cps(false), "CPS",
@@ -345,7 +362,7 @@ public final class PaneHud {
 		return seconds < 0 ? "--" : seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
 	}
 
-	private static void sprite(DrawContext c, Identifier icon, float x, float y, int size) {
+	static void sprite(DrawContext c, Identifier icon, float x, float y, int size) {
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x, y);
 		PaneRender.plainEffectIcon = true;
@@ -525,7 +542,7 @@ public final class PaneHud {
 			float ix = style == 2 ? left + (cell - 16f) / 2f : 3f;
 			float iy = style == 2 ? 2f : 2f + i * 18f;
 			left += cell;
-			boolean low = i < 4 && !stack.isEmpty() && PaneWarnings.marked(stack);
+			boolean low = !stack.isEmpty() && PaneWarnings.marked(stack, i >= 4);
 			if (low) {
 				PaneWarnings.halo(c, ix + 8f, iy + 8f);
 			}

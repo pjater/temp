@@ -262,24 +262,26 @@ public class PaneHudEditor extends Screen {
 	}
 
 	// ------------------------------------------------------------------ drawing
+	/** The name of the toolbar button under the mouse, or null. */
+	private String tooltip;
+
+	/** An icon button; its name shows under the toolbar while the mouse is on it. */
 	private float button(DrawContext c, String icon, String label, float x, float y, boolean enabled, boolean main,
 			int mx, int my, Runnable action) {
-		float w = PaneUi.width(this.textRenderer, label, 0.75f, false) + (icon == null ? 20f : 30f);
-		Hit hit = new Hit(x, y, w, 18f, action);
-		float hv = PaneAnim.approach(("hude.button." + label).intern(), enabled && hit.has(mx, my) ? 1f : 0f, 16f);
+		float w = 24f;
+		Hit hit = new Hit(x, y, w, 20f, action);
+		boolean over = hit.has(mx, my);
+		if (over) {
+			tooltip = label;
+		}
+		float hv = PaneAnim.approach(("hude.button." + label).intern(), enabled && over ? 1f : 0f, 16f);
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(0f, -1.5f * hv);
-		PaneUi.rrect(c, x, y, w, 18f, 7f,
+		PaneUi.rrect(c, x, y, w, 20f, 7f,
 			main ? PaneUi.fade(PaneUi.accent(), 0.75f + 0.25f * hv) : PaneRender.lerp(0xE8222633, 0xF83A4052, hv));
-		int col = enabled ? PaneUi.TEXT : PaneUi.TEXT_FAINT;
-		float tx = x + 10f;
-		if (icon != null) {
-			PaneUi.iconScale = 1f + 0.18f * hv;
-			PaneUi.vector(c, icon, x + 12f, y + 9f, 10f, col);
-			PaneUi.iconScale = 1f;
-			tx = x + 20f;
-		}
-		PaneUi.text(c, this.textRenderer, label, tx, y + 5.5f, col, 0.75f, false, false);
+		PaneUi.iconScale = 1f + 0.18f * hv;
+		PaneUi.vector(c, icon, x + w / 2f, y + 10f, 12f, enabled ? PaneUi.TEXT : PaneUi.TEXT_FAINT);
+		PaneUi.iconScale = 1f;
 		c.getMatrices().popMatrix();
 		if (enabled) {
 			hits.add(hit);
@@ -346,30 +348,24 @@ public class PaneHudEditor extends Screen {
 		// ---- toolbar
 		float open = PaneAnim.openProgress(0f, 320f);
 		PaneUi.alpha = open;
-		float total = 0f;
 		boolean testWorld = PaneEditorWorld.active();
-		String[] labels = testWorld ? new String[] {"Undo", "Reset", "Snap", "Leave", "Done"}
-			: new String[] {"Undo", "Reset", "Snap", "Done"};
-		total += PaneUi.width(this.textRenderer, "Copy", 0.75f, false) + PaneUi.width(this.textRenderer, "Paste", 0.75f,
-			false) + 48f;
-		for (String label : labels) {
-			total += PaneUi.width(this.textRenderer, label, 0.75f, false) + (label.equals("Undo") || label.equals("Reset") ? 34f : 24f);
-		}
-		float bx = (this.width - total + 4f) / 2f;
+		tooltip = null;
+		float total = (testWorld ? 7 : 6) * 28f - 4f;
+		float bx = (this.width - total) / 2f;
 		float by = 24f - (1f - open) * 16f;
 		bx += button(c, "undo", "Undo", bx, by, !history.isEmpty() || !snapshot().equals(saved), false, mouseX, mouseY,
 			this::undo);
-		bx += button(c, "reset", "Reset", bx, by, true, false, mouseX, mouseY, this::reset);
-		bx += button(c, null, "Snap", bx, by, true, false, mouseX, mouseY, () -> snapMenu = !snapMenu);
-		bx += button(c, null, "Copy", bx, by, true, false, mouseX, mouseY, this::copyLayout);
-		bx += button(c, null, "Paste", bx, by, true, false, mouseX, mouseY, this::pasteLayout);
+		bx += button(c, "reset", "Reset layout", bx, by, true, false, mouseX, mouseY, this::reset);
+		bx += button(c, "snap", "Snapping", bx, by, true, false, mouseX, mouseY, () -> snapMenu = !snapMenu);
+		bx += button(c, "copy", "Copy layout", bx, by, true, false, mouseX, mouseY, this::copyLayout);
+		bx += button(c, "paste", "Paste layout", bx, by, true, false, mouseX, mouseY, this::pasteLayout);
 		if (testWorld) {
-			bx += button(c, null, "Leave", bx, by, true, false, mouseX, mouseY, this::leave);
+			bx += button(c, "leave", "Leave test world", bx, by, true, false, mouseX, mouseY, this::leave);
 		}
-		button(c, null, "Done", bx, by, true, true, mouseX, mouseY, this::hide);
-		String hint = System.currentTimeMillis() < noteUntil ? note : "Drag to move  -  scroll to resize  -  click for settings  -  right click to hide or reset";
+		button(c, "check", "Done", bx, by, true, true, mouseX, mouseY, this::hide);
+		String hint = tooltip != null ? tooltip : System.currentTimeMillis() < noteUntil ? note : "Drag to move  -  scroll to resize  -  click for settings  -  right click to hide or reset";
 		float tw = PaneUi.width(this.textRenderer, hint, 0.7f, false);
-		PaneUi.text(c, this.textRenderer, hint, (this.width - tw) / 2f, by + 23f, PaneUi.TEXT, 0.7f, false, true);
+		PaneUi.text(c, this.textRenderer, hint, (this.width - tw) / 2f, by + 25f, PaneUi.TEXT, 0.7f, false, true);
 		String broken = PaneHealth.summary();
 		if (!broken.isEmpty()) {
 			String warning = "Not working in this Minecraft version: " + broken;

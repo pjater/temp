@@ -75,11 +75,15 @@ public final class PaneBrowserScreen extends Screen {
 	private float grab = -1f;
 	private float[] clip;
 
+	/** What was in each folder last time, so "Installed" is there in the first frame when you come back. */
+	private static final Map<Path, PaneStore.Have> KNOWN = new HashMap<>();
+
 	private PaneBrowserScreen(Screen parent, PaneStore.Kind kind, Path folder) {
 		super(Text.literal("Get " + kind.label));
 		this.parent = parent;
 		this.kind = kind;
 		this.folder = folder;
+		this.have = KNOWN.getOrDefault(folder, PaneStore.Have.NOTHING);
 	}
 
 	public static void open(Screen parent, PaneStore.Kind kind, Path folder) {
@@ -94,6 +98,7 @@ public final class PaneBrowserScreen extends Screen {
 	protected void init() {
 		if (!started) {
 			started = true;
+			scan();
 			search(0);
 			checkUpdates();
 		}
@@ -198,7 +203,10 @@ public final class PaneBrowserScreen extends Screen {
 				// names are shown at once, without losing what the sites said last time
 				MinecraftClient.getInstance().execute(() -> have = new PaneStore.Have(have.ids(), names.names()));
 				PaneStore.Have all = PaneStore.have(kind, folder, names);
-				MinecraftClient.getInstance().execute(() -> have = all);
+				MinecraftClient.getInstance().execute(() -> {
+					have = all;
+					KNOWN.put(folder, all);
+				});
 			} finally {
 				MinecraftClient.getInstance().execute(() -> scanning = false);
 			}
@@ -483,17 +491,30 @@ public final class PaneBrowserScreen extends Screen {
 		String title = update == null ? hit.title() : name(update);
 		float h = ROW - 6f;
 		String id = (update == null ? "hit." + hit.curse() + hit.id() : "up." + update.old().getFileName());
+		// (the same id for both sites, so the card does not animate anew after a switch)
 		float hv = area("card." + id, x, y, w, h,
 			hit == null ? null : () -> client.setScreen(new PaneProjectScreen(this, kind, hit, item)));
 		PaneUi.pushHover(c, "browser." + id, over(x, y, w, h), x, y, w, h);
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(0x40FFFFFF, 0.32f + 0.38f * hv));
 		PaneUi.rrectBorder(c, x, y, w, h, 10f, 1f, PaneUi.fade(PaneUi.accent(), hv));
+		boolean here = update == null && installed(item);
+		if (here) {
+			// what you already have is green all over, so it stands out while scrolling
+			PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(PaneUi.GREEN, 0.16f));
+			PaneUi.rrectBorder(c, x, y, w, h, 10f, 1.2f, PaneUi.fade(PaneUi.GREEN, 0.85f));
+			PaneUi.rrect(c, x, y + 8f, 3f, h - 16f, 1.5f, PaneUi.GREEN);
+		}
 		PaneImages.Tex picture = hit == null ? null : PaneWebIcons.get(hit.icon());
 		if (picture != null) {
 			picture.draw(c, x + 7f, y + 6f, 28f, 28f);
 		} else {
 			PaneUi.rrect(c, x + 7f, y + 6f, 28f, 28f, 7f, PaneUi.fade(PaneUi.accent(), 0.5f));
 			centered(c, title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(), x + 21f, y + 20f, PaneUi.TEXT, 1.1f);
+		}
+		if (here) {
+			c.createNewRootLayer();
+			PaneUi.disc(c, x + 34f, y + 32f, 6.5f, PaneUi.GREEN);
+			PaneUi.vector(c, "check", x + 34f, y + 32f, 9f, 0xFFFFFFFF);
 		}
 		float room = w - 44f - 84f;
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, title, room, 0.9f, true), x + 43f, y + 13f, PaneUi.TEXT, 0.9f,
@@ -503,14 +524,22 @@ public final class PaneBrowserScreen extends Screen {
 			PaneUi.TEXT_DIM, 0.72f, false);
 		String meta = update != null ? "Now: " + update.old().getFileName()
 			: (hit.curse() ? "CurseForge" : "Modrinth") + "  -  " + amount(hit.downloads()) + " downloads";
-		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, room, 0.62f, false), x + 43f, y + 34f,
-			PaneUi.TEXT_FAINT, 0.62f, false);
+		float metaX = x + 43f;
+		if (update != null) {
+			metaX += platform(c, update, id, metaX, y + 29f) + 5f;
+		}
+		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, room - (metaX - x - 43f), 0.62f, false), metaX,
+			y + 34f, PaneUi.TEXT_FAINT, 0.62f, false);
 		boolean working = busy.contains(item);
 		boolean installed = !working && installed(item);
 		boolean ready = done.contains(item) || installed;
 		String label = installed ? "Installed" : ready ? "Done" : working ? "..." : update != null ? "Update" : "Install";
-		button(c, "take." + id, ready ? "check" : working ? null : "download", label, x + w - 76f, y + 10f, 68f, 20f, !ready,
-			working || ready ? null : () -> take(item));
+		if (installed) {
+			installedPill(c, textRenderer, x + w - 76f, y + 10f, 68f);
+		} else {
+			button(c, "take." + id, ready ? "check" : working ? null : "download", label, x + w - 76f, y + 10f, 68f, 20f,
+				!ready, working || ready ? null : () -> take(item));
+		}
 		if (working) {
 			// a stripe that runs along the bottom of the card
 			float at = (System.currentTimeMillis() % 1100L) / 1100f;
@@ -521,14 +550,55 @@ public final class PaneBrowserScreen extends Screen {
 		PaneUi.popHover(c);
 	}
 
+	/** Which site the update comes from; a click takes the other one when both have it. */
+	private float platform(DrawContext c, PaneStore.Update update, String id, float x, float y) {
+		String site = update.curse() ? "CurseForge" : "Modrinth";
+		boolean choice = update.other() != null && !busy.contains(update) && !done.contains(update);
+		String label = choice ? site + "  <>" : site;
+		float w = textRenderer.getWidth(label) * 0.62f + 10f;
+		float hv = choice ? area("site." + id, x, y, w, 10f, () -> swapSite(update)) : 0f;
+		PaneUi.rrect(c, x, y, w, 10f, 5f, PaneUi.fade(update.curse() ? 0xFFF16436 : 0xFF1BD96A, 0.28f + 0.25f * hv));
+		PaneKit.mid(c, textRenderer, label, x + 5f, y + 5f, PaneUi.TEXT, 0.62f, false);
+		return w;
+	}
+
+	private void swapSite(PaneStore.Update update) {
+		int at = updates.indexOf(update);
+		if (at < 0) {
+			return;
+		}
+		PaneStore.Update next = update.swapped();
+		var wanted = PaneConfig.get().updateFromCurse;
+		// remembered by the Modrinth id
+		String modrinth = update.curse() ? next.project() : update.project();
+		if (next.curse()) {
+			wanted.add(modrinth);
+		} else {
+			wanted.remove(modrinth);
+		}
+		PaneConfig.save();
+		List<PaneStore.Update> copy = new ArrayList<>(updates);
+		copy.set(at, next);
+		updates = copy;
+	}
+
+	/** A solid green label, not a button: there is nothing left to do. */
+	static void installedPill(DrawContext c, net.minecraft.client.font.TextRenderer tr, float x, float y, float w) {
+		PaneUi.rrect(c, x, y, w, 20f, 7f, 0xFF2F8F4E);
+		PaneUi.vector(c, "check", x + 11f, y + 10f, 10f, 0xFFFFFFFF);
+		PaneKit.mid(c, tr, "Installed", x + 20f, y + 10f, 0xFFFFFFFF, 0.78f, true);
+	}
+
 	private static String amount(long n) {
 		return n >= 1_000_000L ? n / 100_000L / 10.0 + "M" : n >= 1000L ? n / 1000L + "k" : Long.toString(n);
 	}
 
 	/** Page numbers: the first, the last and the ones around where you are. */
 	private void footer(DrawContext c, float x, float y, float w) {
-		PaneKit.mid(c, textRenderer, "Drop " + (kind == PaneStore.Kind.WORLD ? "" : kind.ext + " ") + "files on the window",
-			x + 12f, y + 13f, PaneUi.TEXT_FAINT, 0.68f, false);
+		if (kind != PaneStore.Kind.MOD) {
+			PaneKit.mid(c, textRenderer, "Drop " + (kind == PaneStore.Kind.WORLD ? "" : kind.ext + " ") + "files on the window",
+				x + 12f, y + 13f, PaneUi.TEXT_FAINT, 0.68f, false);
+		}
 		int pages = (total + PER_PAGE - 1) / PER_PAGE;
 		if (updating || needsKey() || pages < 2) {
 			return;
@@ -644,7 +714,11 @@ public final class PaneBrowserScreen extends Screen {
 
 	@Override
 	public void onFilesDropped(List<Path> paths) {
-		PaneDrop.start(paths, kind, folder);
+		if (kind == PaneStore.Kind.MOD) {
+			PaneToast.info("Drop mods on Mods > Installed");
+		} else {
+			PaneDrop.start(paths, kind, folder);
+		}
 	}
 
 	@Override

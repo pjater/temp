@@ -45,6 +45,7 @@ public final class PaneClient {
 		PaneBinds.migrate(cfg);
 		PaneEditorWorld.tick(mc);
 		PaneWarnings.tick(mc);
+		PanePing.tick(mc);
 		PaneOpenFx.tick(mc);
 
 		rememberServer(mc, cfg);

@@ -52,7 +52,9 @@
     "PackOrganizerAccessor",
     "PackScreenOrganizerAccessor",
     "TabButtonMixin",
-    "TabNavigationMixin"
+    "TabNavigationMixin",
+    "PingResultMixin",
+    "SplashOverlayMixin"
   ],
   "injectors": {
     "defaultRequire": 0

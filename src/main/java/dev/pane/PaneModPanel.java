@@ -4,6 +4,9 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
 
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.registry.Registries;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -47,6 +50,7 @@ final class PaneModPanel {
 	private String id = "";
 	/** Warnings: whether the list of armor pieces is folded out. */
 	private boolean armorList;
+	private boolean effectList;
 	/** The key row that waits for a key. */
 	private boolean binding;
 	/** The slider being dragged, by its label. */
@@ -202,7 +206,7 @@ final class PaneModPanel {
 				section(out, "Content");
 				toggle(out, "m_effects", "Timer", hud.timer, () -> hud.timer = !hud.timer);
 				// the Text style has no bar
-				if (style != 2) {
+				if (style < 2) {
 					toggle(out, "m_effects", "Time bar", hud.bar, () -> hud.bar = !hud.bar);
 				}
 			}
@@ -246,7 +250,7 @@ final class PaneModPanel {
 			}
 			case "warnings" -> {
 				section(out, "Warn me when");
-				toggle(out, "m_armor", "Armor is almost broken", cfg.warnArmor, () -> cfg.warnArmor = !cfg.warnArmor);
+				toggle(out, "m_armor", "Gear is almost broken", cfg.warnArmor, () -> cfg.warnArmor = !cfg.warnArmor);
 				Row custom = row(out, Kind.BUTTON, "m_armor",
 					armorList ? "Hide armor items" : "Customize armor items");
 				custom.run = () -> armorList = !armorList;
@@ -256,8 +260,27 @@ final class PaneModPanel {
 				toggle(out, "m_totems", "Totems run out", cfg.warnTotem, () -> cfg.warnTotem = !cfg.warnTotem);
 				toggle(out, "m_effects", "An effect is ending", cfg.warnEffect,
 					() -> cfg.warnEffect = !cfg.warnEffect);
-				choice(out, "m_effects", "Which effects", cfg.warnPotionsOnly ? 1 : 0,
-					i -> cfg.warnPotionsOnly = i == 1, "All", "My potions");
+				Row effects = row(out, Kind.BUTTON, "m_effects",
+					effectList ? "Hide effects" : "Customize effects");
+				effects.run = () -> effectList = !effectList;
+				if (effectList) {
+					for (StatusEffect effect : Registries.STATUS_EFFECT) {
+						String key = Registries.STATUS_EFFECT.getId(effect).toString();
+						toggle(out, "m_effects", effect.getName().getString(), !cfg.warnEffectOff.contains(key), () -> {
+							if (!cfg.warnEffectOff.remove(key)) {
+								cfg.warnEffectOff.add(key);
+							}
+						});
+					}
+				}
+				section(out, "Effects that came from");
+				toggle(out, "m_effects", "Your potions", cfg.warnFromPotion,
+					() -> cfg.warnFromPotion = !cfg.warnFromPotion);
+				toggle(out, "m_effects", "Golden apples, food", cfg.warnFromFood,
+					() -> cfg.warnFromFood = !cfg.warnFromFood);
+				toggle(out, "m_totems", "Totem", cfg.warnFromTotem, () -> cfg.warnFromTotem = !cfg.warnFromTotem);
+				toggle(out, "m_effects", "Other (commands, mobs)", cfg.warnFromOther,
+					() -> cfg.warnFromOther = !cfg.warnFromOther);
 				section(out, "Limits");
 				slider(out, "m_armor", "Armor left", cfg.warnArmorPercent + "%", (cfg.warnArmorPercent - 5) / 45f,
 					v -> cfg.warnArmorPercent = 5 + Math.round(v * 9f) * 5);

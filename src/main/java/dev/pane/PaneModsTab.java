@@ -388,6 +388,7 @@ final class PaneModsTab {
 		s.endList(c);
 		s.scrollBar(c, s.listScroll, r[0] + listW - 9f, top, view);
 		s.endContent(c);
+		dropZone(c, tr, r[0] + 6f, top, listW - 12f, view);
 
 		float dx = r[0] + listW + 2f;
 		float dw = r[2] - listW - 10f;
@@ -406,6 +407,28 @@ final class PaneModsTab {
 			PaneUi.alpha = alpha;
 		}
 		s.endContent(c);
+	}
+
+	boolean showingInstalled() {
+		return installedMods;
+	}
+
+	/** While a file hovers over the list, the list turns into a place to drop it. */
+	private void dropZone(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
+		float k = s.uiScale();
+		boolean over = !PaneDrop.open() && PaneDragHover.over(x * k, y * k, w * k, h * k);
+		float p = PaneAnim.glide("pane.mods.drop", over ? 1f : 0f);
+		if (p <= 0.01f) {
+			return;
+		}
+		float alpha = PaneUi.alpha;
+		PaneUi.alpha = alpha * p;
+		PaneUi.rrect(c, x, y, w, h, 10f, 0xF8151821);
+		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(PaneUi.accent(), 0.18f));
+		PaneUi.rrectBorder(c, x, y, w, h, 10f, 1.5f, PaneUi.accent());
+		PaneUi.vector(c, "download", x + w / 2f, y + h / 2f - 14f, 28f, PaneUi.TEXT);
+		s.centered(c, tr, "Drop your mod here to add it", x + w / 2f, y + h / 2f + 10f, PaneUi.TEXT, 0.95f, true);
+		PaneUi.alpha = alpha;
 	}
 
 	/** Primary icon button to the browser; a badge counts the updates. */
@@ -467,7 +490,7 @@ final class PaneModsTab {
 		float room = w - h - 12f - tools;
 		String feature = PaneDupes.feature(mod);
 		String under = gone ? "Removed when you close the game"
-			: feature != null ? mod.version() + "  -  Pane has this" : mod.version();
+			: feature != null ? "Pane has this  -  " + mod.version() : mod.version();
 		PaneUi.text(c, tr, s.fit(tr, mod.name(), room, 0.9f), x + h + 7f, y + 5f, PaneUi.TEXT, 0.9f, on, false);
 		PaneUi.text(c, tr, s.fit(tr, under, room, 0.7f), x + h + 7f, y + 18f,
 			gone ? PaneUi.RED : feature != null ? PaneUi.YELLOW
@@ -620,6 +643,20 @@ final class PaneModsTab {
 		}
 
 		float ty = y + 79f;
+		String has = PaneDupes.feature(mod);
+		if (has != null) {
+			StringBuilder part = new StringBuilder();
+			for (String word : ("Pane has this: " + has).split(" ")) {
+				if (part.length() > 0 && PaneUi.width(tr, part + " " + word, 0.75f, false) > w - 18f) {
+					PaneUi.text(c, tr, part.toString(), x + 9f, ty, PaneUi.YELLOW, 0.75f, false, false);
+					ty += 10f;
+					part.setLength(0);
+				}
+				part.append(part.length() > 0 ? " " : "").append(word);
+			}
+			PaneUi.text(c, tr, part.toString(), x + 9f, ty, PaneUi.YELLOW, 0.75f, false, false);
+			ty += 13f;
+		}
 		float max = y + h - 46f;
 		String description = mod.description().isBlank() ? "No description." : mod.description();
 		StringBuilder line = new StringBuilder();

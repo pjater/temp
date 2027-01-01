@@ -9,6 +9,7 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.item.consume.ApplyEffectsConsumeEffect;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Hand;
@@ -32,12 +33,28 @@ final class PaneWarnings {
 	private static final Set<EquipmentSlot> BROKEN = new HashSet<>();
 	/** Effects that lasted long enough to be worth a warning, and whether they got one. */
 	private static final Map<String, Boolean> EFFECTS = new HashMap<>();
-	/** Effects that a potion you just used can give, with the ticks left to wait for them. */
-	private static final Map<String, Integer> BREWED = new HashMap<>();
-	/** Last seen duration per effect, to notice a new or renewed one. */
-	private static final Map<String, Integer> LAST = new HashMap<>();
-	/** Running effects that came from your own potion. */
-	private static final Set<String> FROM_POTION = new HashSet<>();
+	private enum Source {
+		POTION, FOOD, TOTEM, OTHER
+	}
+
+	/** Where an effect came from; item is the food it came from, or null. */
+	private record Origin(Source source, String item) {
+	}
+
+	private record Expected(Origin origin, int ticks) {
+	}
+
+	/** Effects that something you just used can give, with the ticks left to wait for them. */
+	private static final Map<String, Expected> EXPECTED = new HashMap<>();
+	/** Last seen duration and strength per effect, to notice a new or renewed one. */
+	private static final Map<String, int[]> LAST = new HashMap<>();
+	private static final Map<String, Origin> ORIGIN = new HashMap<>();
+	/** Ticks since an effect was last given. */
+	private static final Map<String, Integer> SINCE = new HashMap<>();
+	/** The low item each hand was warned about, and when each item was last warned about. */
+	private static final Map<EquipmentSlot, String> HAND_LOW = new HashMap<>();
+	private static final Map<String, Long> HAND_WARNED = new HashMap<>();
+	private static final EquipmentSlot[] HANDS = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
 	private static ItemStack[] held = {ItemStack.EMPTY, ItemStack.EMPTY};
 	/** Ticks after a world change in which missing effects are not forgotten yet. */
 	private static int settle;
@@ -88,10 +105,10 @@ final class PaneWarnings {
 			<= Math.max(1, stack.getMaxDamage() * PaneConfig.get().warnArmorPercent / 100);
 	}
 
-	/** Whether this piece of armor should carry the red marker. */
-	static boolean marked(ItemStack stack) {
+	/** Whether this piece of gear should carry the red marker. Things in your hands always count. */
+	static boolean marked(ItemStack stack, boolean inHand) {
 		PaneConfig cfg = PaneConfig.get();
-		return cfg.warnings && cfg.warnArmor && cfg.warnMarker && chosen(stack) && nearlyBroken(stack);
+		return cfg.warnings && cfg.warnArmor && cfg.warnMarker && (inHand || chosen(stack)) && nearlyBroken(stack);
 	}
 
 	/** False for armor pieces that were switched off under "Customize armor items". */
@@ -99,12 +116,52 @@ final class PaneWarnings {
 		return !PaneConfig.get().warnArmorOff.contains(Registries.ITEM.getId(stack.getItem()).toString());
 	}
 
-	/** Remembers which effects come from potions that you drink or throw yourself. */
-	private static void potions(MinecraftClient mc) {
-		BREWED.replaceAll((name, ticks) -> ticks - 1);
-		BREWED.values().removeIf(ticks -> ticks <= 0);
-		if (mc.player.isUsingItem() && mc.player.getActiveItem().isOf(Items.POTION)) {
-			brew(mc.player.getActiveItem(), 40);
+	private static String id(StatusEffectInstance e) {
+		return Registries.STATUS_EFFECT.getId(e.getEffectType().value()).toString();
+	}
+
+	private static void expect(StatusEffectInstance e, Origin origin, int ticks) {
+		EXPECTED.put(id(e), new Expected(origin, ticks));
+	}
+
+	private static void potion(ItemStack potion, int ticks) {
+		PotionContentsComponent contents = potion.get(DataComponentTypes.POTION_CONTENTS);
+		if (contents != null) {
+			for (StatusEffectInstance e : contents.getEffects()) {
+				expect(e, new Origin(Source.POTION, null), ticks);
+			}
+		}
+	}
+
+	/** Golden apples, suspicious stew and other food that gives effects. */
+	private static void food(ItemStack stack) {
+		Origin origin = new Origin(Source.FOOD, stack.getName().getString());
+		var consumable = stack.get(DataComponentTypes.CONSUMABLE);
+		if (consumable != null) {
+			for (var effect : consumable.onConsumeEffects()) {
+				if (effect instanceof ApplyEffectsConsumeEffect apply) {
+					apply.effects().forEach(e -> expect(e, origin, 40));
+				}
+			}
+		}
+		var stew = stack.get(DataComponentTypes.SUSPICIOUS_STEW_EFFECTS);
+		if (stew != null) {
+			stew.effects().forEach(e -> expect(e.createStatusEffectInstance(), origin, 40));
+		}
+	}
+
+	/** Follows where every running effect came from. */
+	private static void sources(MinecraftClient mc) {
+		EXPECTED.replaceAll((name, x) -> new Expected(x.origin(), x.ticks() - 1));
+		EXPECTED.values().removeIf(x -> x.ticks() <= 0);
+		SINCE.replaceAll((name, ticks) -> ticks + 1);
+		if (mc.player.isUsingItem()) {
+			ItemStack using = mc.player.getActiveItem();
+			if (using.isOf(Items.POTION)) {
+				potion(using, 40);
+			} else if (mc.player.getItemUseTimeLeft() <= 6) {
+				food(using);
+			}
 		}
 		Hand[] hands = {Hand.MAIN_HAND, Hand.OFF_HAND};
 		for (int i = 0; i < hands.length; i++) {
@@ -113,7 +170,20 @@ final class PaneWarnings {
 			// thrown: the use key with it in hand, or it left your hand while no screen was open
 			if (before.isOf(Items.SPLASH_POTION) || before.isOf(Items.LINGERING_POTION)) {
 				if (mc.currentScreen == null && (mc.options.useKey.isPressed() || now.isEmpty())) {
-					brew(before, before.isOf(Items.LINGERING_POTION) ? 200 : 60);
+					potion(before, before.isOf(Items.LINGERING_POTION) ? 200 : 60);
+				}
+			}
+			// a totem that vanished from your hand was used up
+			if (before.isOf(Items.TOTEM_OF_UNDYING) && now.isEmpty() && mc.currentScreen == null) {
+				for (String name : new String[] {"minecraft:regeneration", "minecraft:absorption",
+						"minecraft:fire_resistance"}) {
+					Origin totem = new Origin(Source.TOTEM, "totem");
+					// the effects can arrive just before the empty hand does
+					if (SINCE.getOrDefault(name, 100) <= 10) {
+						ORIGIN.put(name, totem);
+					} else {
+						EXPECTED.put(name, new Expected(totem, 20));
+					}
 				}
 			}
 			held[i] = now.copy();
@@ -123,28 +193,54 @@ final class PaneWarnings {
 		}
 		Set<String> present = new HashSet<>();
 		for (StatusEffectInstance e : mc.player.getStatusEffects()) {
-			String name = e.getEffectType().value().getName().getString();
+			String name = id(e);
 			present.add(name);
-			Integer before = LAST.put(name, e.getDuration());
-			if (before == null || e.getDuration() > before + 5) {
-				if (BREWED.containsKey(name)) {
-					FROM_POTION.add(name);
-				} else if (before != null) {
-					FROM_POTION.remove(name);
+			int[] before = LAST.put(name, new int[] {e.getDuration(), e.getAmplifier()});
+			if (before == null || e.getDuration() > before[0] + 5 || e.getAmplifier() != before[1]) {
+				SINCE.put(name, 0);
+				Expected x = EXPECTED.get(name);
+				if (x != null) {
+					ORIGIN.put(name, x.origin());
+				} else if (before != null || settle == 0) {
+					ORIGIN.put(name, new Origin(Source.OTHER, null));
 				}
 			}
 		}
 		if (settle == 0) {
 			LAST.keySet().retainAll(present);
-			FROM_POTION.retainAll(present);
+			ORIGIN.keySet().retainAll(present);
+			SINCE.keySet().retainAll(present);
 		}
 	}
 
-	private static void brew(ItemStack potion, int ticks) {
-		PotionContentsComponent contents = potion.get(DataComponentTypes.POTION_CONTENTS);
-		if (contents != null) {
-			for (StatusEffectInstance e : contents.getEffects()) {
-				BREWED.put(e.getEffectType().value().getName().getString(), ticks);
+	private static boolean wanted(PaneConfig cfg, String name, Origin origin) {
+		if (cfg.warnEffectOff.contains(name)) {
+			return false;
+		}
+		return switch (origin.source()) {
+			case POTION -> cfg.warnFromPotion;
+			case FOOD -> cfg.warnFromFood;
+			case TOTEM -> cfg.warnFromTotem;
+			case OTHER -> cfg.warnFromOther;
+		};
+	}
+
+	/** Tools, shields and anything else with durability in your main or off hand. */
+	private static void hands(MinecraftClient mc, PaneConfig cfg) {
+		for (EquipmentSlot slot : HANDS) {
+			ItemStack stack = mc.player.getEquippedStack(slot);
+			if (!nearlyBroken(stack)) {
+				HAND_LOW.remove(slot);
+				continue;
+			}
+			String item = Registries.ITEM.getId(stack.getItem()).toString();
+			if (cfg.warnArmor && !item.equals(HAND_LOW.put(slot, item))) {
+				long now = System.currentTimeMillis();
+				// switching back and forth does not sound the alarm every time
+				if (now - HAND_WARNED.getOrDefault(item, 0L) > 30_000L) {
+					HAND_WARNED.put(item, now);
+					add(stack.getName().getString() + " is almost broken", "m_armor");
+				}
 			}
 		}
 	}
@@ -176,7 +272,13 @@ final class PaneWarnings {
 		} else if (!armorOnScreen && mc.player != null) {
 			for (EquipmentSlot slot : ARMOR) {
 				ItemStack stack = mc.player.getEquippedStack(slot);
-				if (marked(stack)) {
+				if (marked(stack, false)) {
+					low.add(stack);
+				}
+			}
+			for (EquipmentSlot slot : HANDS) {
+				ItemStack stack = mc.player.getEquippedStack(slot);
+				if (marked(stack, true)) {
 					low.add(stack);
 				}
 			}
@@ -199,21 +301,24 @@ final class PaneWarnings {
 		PaneConfig cfg = PaneConfig.get();
 		sound(mc);
 		if (mc.player == null || !mc.player.isAlive()) {
-			BREWED.clear();
+			EXPECTED.clear();
 			LAST.clear();
-			FROM_POTION.clear();
+			ORIGIN.clear();
+			SINCE.clear();
 		}
 		if (mc.player == null || mc.world != world || !mc.player.isAlive()) {
 			settle = 40;
 			// a new world or a death: start over, without warning about what is gone
 			world = mc.world;
 			BROKEN.clear();
+			HAND_LOW.clear();
+			HAND_WARNED.clear();
 			EFFECTS.clear();
 			totems = 0;
 			return;
 		}
 		// tracked even while warnings are off, so switching them on knows what is running
-		potions(mc);
+		sources(mc);
 		if (!cfg.enabled || !cfg.warnings) {
 			return;
 		}
@@ -226,6 +331,7 @@ final class PaneWarnings {
 				add(stack.getName().getString() + " is almost broken", "m_armor");
 			}
 		}
+		hands(mc, cfg);
 		int now = 0;
 		var inv = mc.player.getInventory();
 		for (int i = 0; i < inv.size(); i++) {
@@ -239,7 +345,7 @@ final class PaneWarnings {
 		totems = now;
 		Set<String> present = new HashSet<>();
 		for (StatusEffectInstance e : mc.player.getStatusEffects()) {
-			String name = e.getEffectType().value().getName().getString();
+			String name = id(e);
 			present.add(name);
 			if (e.isInfinite() || e.isAmbient()) {
 				continue;
@@ -248,8 +354,11 @@ final class PaneWarnings {
 				EFFECTS.put(name, false);
 			} else if (e.getDuration() <= cfg.warnEffectSeconds * 20 && Boolean.FALSE.equals(EFFECTS.get(name))) {
 				EFFECTS.put(name, true);
-				if (cfg.warnEffect && (!cfg.warnPotionsOnly || FROM_POTION.contains(name))) {
-					add(name + " ends in " + cfg.warnEffectSeconds + " seconds", "m_effects");
+				Origin origin = ORIGIN.getOrDefault(name, new Origin(Source.OTHER, null));
+				if (cfg.warnEffect && wanted(cfg, name, origin)) {
+					String from = origin.item() == null ? "" : " (" + origin.item() + ")";
+					add(e.getEffectType().value().getName().getString() + from + " ends in " + cfg.warnEffectSeconds
+						+ " seconds", "m_effects");
 				}
 			}
 		}

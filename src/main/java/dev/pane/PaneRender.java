@@ -509,7 +509,7 @@ public final class PaneRender {
 	 */
 	public static boolean drawThemedSprite(DrawContext c, Identifier id, int x, int y, int w, int h, int color) {
 		PaneConfig cfg = PaneConfig.get();
-		if (!cfg.enabled || "pane".equals(id.getNamespace())
+		if (!cfg.enabled || PaneCompat.rawSprites || "pane".equals(id.getNamespace())
 			|| PanePacks.yields(Identifier.of(id.getNamespace(), "textures/gui/sprites/" + id.getPath() + ".png"))) {
 			return false;
 		}
