@@ -5,7 +5,7 @@
   "name": "Pane",
   "icon": "assets/pane/icon.png",
   "description": "A calm, modern client menu: wardrobe, screenshots, mods and themed inventories.",
-  "authors": ["jij"],
+  "authors": ["Pane"],
   "license": "All-Rights-Reserved",
   "environment": "client",
   "mixins": ["pane.mixins.json"],

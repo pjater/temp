@@ -1,6 +1,6 @@
 """
 Recolors the grey vanilla GUI textures (inventory, crafting, furnace, recipe book,
-tabs, icons...) into the CoolMenu dark theme. Runs during the GitHub build only.
+tabs, icons...) into the Pane dark theme. Runs during the GitHub build only.
 The textures are read from the official Minecraft client jar and are only used for
 your own private build. Do not publish the resulting jar.
 """
@@ -31,7 +31,7 @@ RAMP = [(5, 6, 15), (10, 13, 27), (22, 28, 52), (9, 12, 24), (17, 21, 42), (96, 
 
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "coolmenu-build"})
+    req = urllib.request.Request(url, headers={"User-Agent": "pane-build"})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read()
 
@@ -73,7 +73,7 @@ def main():
         print("no textures recolored")
         sys.exit(1)
 
-    marker = os.path.join(OUT, "assets/coolmenu/recolored.txt")
+    marker = os.path.join(OUT, "assets/pane/recolored.txt")
     os.makedirs(os.path.dirname(marker), exist_ok=True)
     with open(marker, "w") as f:
         f.write("ok\n")

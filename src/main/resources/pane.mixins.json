@@ -1,7 +1,7 @@
 {
   "required": true,
-  "plugin": "nl.pane.PaneMixinPlugin",
-  "package": "nl.pane.mixin",
+  "plugin": "dev.pane.PaneMixinPlugin",
+  "package": "dev.pane.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ScreenMixin",
