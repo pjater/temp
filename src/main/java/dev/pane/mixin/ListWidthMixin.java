@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Rows fill the new list panel. */
 @Mixin({WorldListWidget.class, MultiplayerServerListWidget.class})
 public abstract class ListWidthMixin {
 	@Inject(method = "getRowWidth", at = @At("HEAD"), cancellable = true, require = 0)

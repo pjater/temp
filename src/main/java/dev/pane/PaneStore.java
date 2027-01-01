@@ -56,14 +56,12 @@ public final class PaneStore {
 			String banner) {
 	}
 
-	/** One page of results; total is the larger of the two sites' counts. */
 	record Page(List<Hit> hits, int total) {
 	}
 
 	record Download(String url, String file, String sha1) {
 	}
 
-	/** A file you have for which there is a newer one. */
 	record Update(Path old, Download latest, String project, boolean curse, Update other) {
 		/** The same file's update from the other site; only when both have one. */
 		Update swapped() {
@@ -103,7 +101,6 @@ public final class PaneStore {
 		return URLEncoder.encode(s, StandardCharsets.UTF_8);
 	}
 
-	// ------------------------------------------------------------------ key
 	private static Path keyFile() {
 		return FabricLoader.getInstance().getConfigDir().resolve("pane-curseforge-key.txt");
 	}
@@ -129,8 +126,6 @@ public final class PaneStore {
 		}
 	}
 
-	// ------------------------------------------------------------------ search
-	/** source: 0 both, 1 Modrinth, 2 CurseForge. One page holds up to 20 results of each. */
 	static Page search(Kind kind, String query, int offset, int source) throws IOException, InterruptedException {
 		boolean curse = !curseKey().isEmpty() && (kind == Kind.WORLD || source != 1);
 		if (kind == Kind.WORLD || source == 2) {
@@ -302,8 +297,6 @@ public final class PaneStore {
 
 	private static final String WEBSITE_ONLY = "The maker only allows downloading on the CurseForge website";
 
-	// ------------------------------------------------------------------ install
-	/** Returns the message for the player. */
 	static String install(Kind kind, Hit hit, Path folder) throws Exception {
 		if (kind == Kind.WORLD) {
 			return installWorld(hit, folder);
@@ -348,7 +341,6 @@ public final class PaneStore {
 		return "Added " + hit.title();
 	}
 
-	/** A mod plus everything it requires. */
 	private static void installMod(String project, Set<String> seen, List<String> notes) throws Exception {
 		if (!seen.add(project) || seen.size() > 20) {
 			return;
@@ -448,7 +440,6 @@ public final class PaneStore {
 		return "Added " + hit.title() + (exact ? "" : " (made for another Minecraft version)");
 	}
 
-	/** Extracts the folder that holds level.dat into a new folder in saves. */
 	private static void unpack(Path zip, Path saves, String title) throws IOException {
 		try (ZipFile in = new ZipFile(zip.toFile())) {
 			String root = null;
@@ -529,7 +520,6 @@ public final class PaneStore {
 		}
 	}
 
-	// ------------------------------------------------------------------ what you have already
 	/** Projects by id ("m" Modrinth, "c" CurseForge) and the plain names of what is there. */
 	record Have(Set<String> ids, Set<String> names) {
 		static final Have NOTHING = new Have(Set.of(), Set.of());
@@ -605,7 +595,6 @@ public final class PaneStore {
 					found.has(hash) ? text(found.getAsJsonObject(hash), "project_id") : ""));
 			}
 		} catch (Exception e) {
-			// names still work without Modrinth
 		}
 		if (!curseKey().isEmpty()) {
 			try {
@@ -627,7 +616,6 @@ public final class PaneStore {
 					asked.forEach((print, key) -> memory.curse.put(key, found.getOrDefault(print, "")));
 				}
 			} catch (Exception e) {
-				// names still work without CurseForge
 			}
 		}
 		for (Path file : files) {
@@ -656,7 +644,6 @@ public final class PaneStore {
 		return out;
 	}
 
-	// ------------------------------------------------------------------ updates
 	static List<Update> updates(Kind kind, Path folder) throws Exception {
 		Map<String, Path> mine = new LinkedHashMap<>();
 		if (kind != Kind.WORLD && Files.isDirectory(folder)) {
@@ -726,7 +713,6 @@ public final class PaneStore {
 		return out;
 	}
 
-	/** Names and pictures of the projects behind the updates, by project id. One request per site. */
 	static Map<String, Hit> projects(List<Update> found) {
 		Map<String, Hit> out = new java.util.HashMap<>();
 		List<Update> updates = new ArrayList<>(found);
@@ -856,11 +842,9 @@ public final class PaneStore {
 		return kind == Kind.SHADER ? "Updated. Pick it again in the shader list" : "Updated, the old version is gone";
 	}
 
-	// ------------------------------------------------------------------ project page
 	record Picture(String url, String title) {
 	}
 
-	/** Everything the page of a project shows. body is Markdown (Modrinth) or HTML (CurseForge). */
 	record Project(String body, List<Picture> gallery, List<String> tags, String website) {
 	}
 

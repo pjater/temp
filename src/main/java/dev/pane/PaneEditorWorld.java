@@ -25,7 +25,6 @@ import java.nio.file.Path;
  */
 final class PaneEditorWorld {
 	static final String NAME = "pane-hud-editor";
-	/** Marks a world folder as the test world. */
 	private static final String MARKER = "pane-temporary";
 
 	private static boolean loading;
@@ -63,7 +62,6 @@ final class PaneEditorWorld {
 			WorldPresets::createTestOptions, parent);
 	}
 
-	/** True while you are in the test world. */
 	static boolean active() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		MinecraftServer server = mc.getServer();
@@ -77,7 +75,6 @@ final class PaneEditorWorld {
 		return checkedResult;
 	}
 
-	/** Leaves the test world on the next tick; the world is saved. */
 	static void leave() {
 		leaving = true;
 	}
@@ -101,7 +98,7 @@ final class PaneEditorWorld {
 		} else if (mc.world == null
 				&& (mc.currentScreen instanceof TitleScreen || mc.currentScreen instanceof PaneTitleScreen)
 				&& ++waited > 100) {
-			loading = false; // loading was cancelled or failed
+			loading = false;
 		}
 	}
 }

@@ -18,7 +18,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 
-/** Chat Timestamps. */
 @Mixin(ChatHud.class)
 public abstract class ChatTimeMixin {
 	@Shadow

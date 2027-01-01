@@ -56,7 +56,7 @@ public final class PaneRender {
 	private static int[][] cornerMask(int r) {
 		return CORNERS.computeIfAbsent(r, rr -> {
 			int[][] m = new int[rr][rr];
-			final int n = 6; // 6x6 samples per pixel
+			final int n = 6;
 			for (int i = 0; i < rr; i++) {
 				for (int j = 0; j < rr; j++) {
 					int hit = 0;
@@ -217,7 +217,6 @@ public final class PaneRender {
 		return PaneAnim.key(x, y, salt);
 	}
 
-	/** Soft glow around a rectangle (such as on hover). */
 	private static void glow(DrawContext c, int x, int y, int wd, int ht, int r, int accent, float amount) {
 		if (amount <= 0.02f) {
 			return;
@@ -226,7 +225,6 @@ public final class PaneRender {
 		roundedRect(c, x - 1, y - 1, x + wd + 1, y + ht + 1, r + 1, scaleAlpha(accent, 0.22f * amount));
 	}
 
-	/** Rounded bar with a border and fill (1px border). */
 	private static void pill(DrawContext c, int x, int y, int wd, int ht, int r, int border, int fill) {
 		roundedRect(c, x, y, x + wd, y + ht, r, border);
 		roundedRect(c, x + 1, y + 1, x + wd - 1, y + ht - 1, Math.max(1, r - 1), fill);
@@ -629,7 +627,6 @@ public final class PaneRender {
 		PaneUi.line(c, cx, cy + d, cx + 3f, cy - d, 1.3f, PaneUi.TEXT);
 	}
 
-	// ------------------------------------------------------------------ tooltips
 	private static void drawTooltip(DrawContext c, int sx, int sy, int sw, int sh) {
 		PaneConfig cfg = PaneConfig.get();
 		// the sprite has a 9px transparent margin all round
@@ -642,8 +639,6 @@ public final class PaneRender {
 		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, 0xF6151821);
 	}
 
-	// ------------------------------------------------------------------ misc widgets
-	/** Scroller, scrollbar background and the "join" arrow of world and server lists. */
 	private static boolean drawMisc(DrawContext c, String path, int x, int y, int w, int h) {
 		PaneConfig cfg = PaneConfig.get();
 		int accent = 0xFF000000 | cfg.accentColor();
@@ -659,7 +654,6 @@ public final class PaneRender {
 			roundedRect(c, x - grow, y, x + w + grow, y + h, Math.max(1, w / 2 + grow), col);
 			return true;
 		}
-		// join arrow: circle with a play icon
 		boolean hot = path.endsWith("_highlighted");
 		float hv = PaneAnim.approachKey(key(x, y, 7), hot ? 1f : 0f, 18f);
 		int pad = Math.max(3, w / 5);
@@ -711,7 +705,6 @@ public final class PaneRender {
 		return false;
 	}
 
-	/** Soft animated loading bar with a sliding shine. */
 	public static void drawLoadingBar(DrawContext c, int x, int y, int width, int height, float progress) {
 		// the signature can be (x, y, width, height) or (x1, y1, x2, y2): both are recognised
 		int w = width;
@@ -744,7 +737,6 @@ public final class PaneRender {
 		}
 	}
 
-	// ------------------------------------------------------------------ list backgrounds, separators, tabs
 	private static boolean drawListBackground(DrawContext c, String file, int x, int y, int w, int h) {
 		// drawn with plain fills: a list can be as wide as the screen, too big for a cached shape
 		int fill = file.startsWith("inworld_") ? 0x9014161C : 0xB014161C;
@@ -759,7 +751,6 @@ public final class PaneRender {
 		return true;
 	}
 
-	/** Tabs like "Game / World / More" on the create world screen. */
 	private static boolean drawTab(DrawContext c, String path, int x, int y, int w, int h) {
 		boolean selected = path.contains("selected");
 		boolean hot = path.endsWith("highlighted");
@@ -772,7 +763,6 @@ public final class PaneRender {
 		return true;
 	}
 
-	// ------------------------------------------------------------------ container sprites
 	private static long glowKey = Long.MIN_VALUE;
 	private static long glowStart;
 	private static long glowSeen;
@@ -919,7 +909,6 @@ public final class PaneRender {
 		return true;
 	}
 
-	// ------------------------------------------------------------------ recipe book, mod previews
 	private static boolean drawRecipeSprite(DrawContext c, String name, int x, int y, int w, int h) {
 		int accent = 0xFF000000 | PaneConfig.get().accentColor();
 		boolean hi = name.endsWith("_highlighted");
@@ -1001,7 +990,6 @@ public final class PaneRender {
 	private static long recipeSeen;
 	private static int recipeTabY = Integer.MIN_VALUE;
 
-	/** 0..1: how far the recipe book is through its open or tab-switch transition. */
 	public static float recipeTransition() {
 		if (!PaneAnim.enabled()) {
 			return 1f;
@@ -1036,7 +1024,6 @@ public final class PaneRender {
 		}
 	}
 
-	// ------------------------------------------------------------------ hotbar
 	private static boolean drawHotbarSprite(DrawContext c, String path, int x, int y, int w, int h, int color) {
 		int accent = 0xFF000000 | PaneConfig.get().accentColor();
 		float a = ((color >>> 24) & 0xFF) / 255f;
@@ -1097,7 +1084,6 @@ public final class PaneRender {
 		}
 	}
 
-	// ------------------------------------------------------------------ palette
 	private static final Map<Long, Integer> PALETTE = new HashMap<>();
 
 	private static float[] rgbToHsv(int rgb) {
@@ -1160,8 +1146,6 @@ public final class PaneRender {
 		return out;
 	}
 
-	// ------------------------------------------------------------------ smooth shapes
-	/** Anti-aliased triangle in real screen pixels (convex; 4 sub-rows per pixel row). */
 	private static void fillTrianglePx(DrawContext c, float ax, float ay, float bx, float by, float cx, float cy, int color) {
 		float[] xs = {ax, bx, cx};
 		float[] ys = {ay, by, cy};
@@ -1228,7 +1212,6 @@ public final class PaneRender {
 		return Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
 	}
 
-	/** Smooth right-pointing play triangle centred in a size x size box (GUI units). */
 	public static void drawPlayIcon(DrawContext c, int x, int y, int size, int color) {
 		int s = guiScale();
 		c.getMatrices().pushMatrix();
@@ -1291,8 +1274,6 @@ public final class PaneRender {
 		drawLabel(c, w, scaleAlpha(textColor, intro));
 	}
 
-	// ------------------------------------------------------------------ containers (alle HandledScreens)
-	/** Every inventory screen (chest, anvil, enchanting, creative, brewing stand...) gets the own panel. */
 	public static boolean isThemedContainer(Object screen) {
 		PaneConfig cfg = PaneConfig.get();
 		if (!cfg.enabled || !cfg.themedGuis) {
@@ -1340,7 +1321,6 @@ public final class PaneRender {
 		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 3, scaleAlpha(pal(0xFF0A0D1B), a));
 	}
 
-	// Positions in the vanilla backgrounds; adjust if something is a pixel off.
 	private static final int[] ENCHANT_BOOK = {14, 14, 52, 45};
 	private static final int[] INV_PLAYER = {26, 8, 75, 78};
 	private static final int[] CREATIVE_PLAYER = {73, 6, 105, 49};
@@ -1405,7 +1385,6 @@ public final class PaneRender {
 				Slot a = h.slots.get(0);
 				Slot b = h.slots.get(1);
 				arrowBetween(c, ox, oy, b, h.slots.get(2), col);
-				// plus sign between the two input slots
 				int cx = ox + (a.x + 16 + b.x) / 2;
 				int cy = oy + a.y + 8;
 				roundedRect(c, cx - 4, cy - 1, cx + 5, cy + 2, 1, col);
@@ -1469,7 +1448,6 @@ public final class PaneRender {
 		return true;
 	}
 
-	// ------------------------------------------------------------------ ambient animation
 	private static float hash01(int n) {
 		int x = n * 0x9E3779B1;
 		x ^= x >>> 15;
@@ -1478,7 +1456,6 @@ public final class PaneRender {
 		return (x & 0xFFFFFF) / (float) 0x1000000;
 	}
 
-	/** Soft accent particles that slowly float upwards. */
 	public static void drawParticles(DrawContext c, int w, int h) {
 		PaneConfig cfg = PaneConfig.get();
 		if (!cfg.particles || !cfg.animations) {

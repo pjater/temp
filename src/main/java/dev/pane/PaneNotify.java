@@ -19,7 +19,6 @@ final class PaneNotify {
 		String text = "";
 		long time;
 		boolean read;
-		/** The main menu tab a click goes to. */
 		int tab;
 	}
 
@@ -63,7 +62,6 @@ final class PaneNotify {
 		}
 	}
 
-	/** Newest first. */
 	static List<Note> list() {
 		return data().notes;
 	}
@@ -110,7 +108,6 @@ final class PaneNotify {
 		save();
 	}
 
-	/** Adds a note for a new version and for screenshots that were not there last time. */
 	static void check(List<File> shots, int shotsTab, int newsTab) {
 		Data d = data();
 		PaneNews.Item latest = PaneNews.ITEMS.get(0);

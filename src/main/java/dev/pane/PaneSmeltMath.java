@@ -20,7 +20,6 @@ final class PaneSmeltMath {
 		return Math.max(0, Math.min((long) input * perItem - spent, fuelTicks));
 	}
 
-	/** 0 = clock, 1 = seconds, 2 = ticks. */
 	static String time(long ticks, int format) {
 		if (format == 2) {
 			return ticks + " ticks";

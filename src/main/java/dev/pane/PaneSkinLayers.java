@@ -40,7 +40,6 @@ public final class PaneSkinLayers {
 	private PaneSkinLayers() {
 	}
 
-	/** Whether the player wants this part in 3D. */
 	public static boolean wants(int part) {
 		PaneConfig c = PaneConfig.get();
 		if (!c.skinLayers) {
@@ -200,7 +199,6 @@ public final class PaneSkinLayers {
 		return px;
 	}
 
-	/** The in-game layer on every player. */
 	public static final class Feature extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
 		public Feature(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) {
 			super(context);

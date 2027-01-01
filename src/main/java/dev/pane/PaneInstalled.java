@@ -58,7 +58,6 @@ final class PaneInstalled {
 		}
 	}
 
-	/** Changes when the file does. */
 	static String key(Path file) {
 		return file.toAbsolutePath().normalize() + "|" + file.toFile().length() + "|" + file.toFile().lastModified();
 	}
@@ -71,7 +70,6 @@ final class PaneInstalled {
 		KNOWN.put(folder.toAbsolutePath().normalize(), have);
 	}
 
-	/** Once, in the background, as soon as the game runs. */
 	static void warm(MinecraftClient mc) {
 		if (warmed) {
 			return;
@@ -91,7 +89,6 @@ final class PaneInstalled {
 		try {
 			remember(folder, PaneStore.have(kind, folder, PaneStore.haveByName(kind, folder)));
 		} catch (Exception ignored) {
-			// the browser looks again
 		}
 	}
 }

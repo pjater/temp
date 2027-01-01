@@ -14,7 +14,6 @@ public final class PaneClient {
 	private static final ArrayDeque<Long> LEFT = new ArrayDeque<>();
 	private static final ArrayDeque<Long> RIGHT = new ArrayDeque<>();
 	private static boolean zoomToggled;
-	/** How much the scroll wheel has set the zoom to. */
 	private static float zoomLevel = 4f;
 	private static float zoomNow = 1f;
 	private static long zoomAt = System.nanoTime();
@@ -68,7 +67,6 @@ public final class PaneClient {
 		PaneConfig.save();
 	}
 
-	// ------------------------------------------------------------------ clicks
 	public static void clicked(int button) {
 		if (button == 0) {
 			LEFT.add(System.currentTimeMillis());
@@ -86,7 +84,6 @@ public final class PaneClient {
 		return q.size();
 	}
 
-	// ------------------------------------------------------------------ zoom
 	public static boolean zooming() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		PaneConfig cfg = PaneConfig.get();
@@ -106,7 +103,6 @@ public final class PaneClient {
 		zoomLevel = Math.max(1.5f, Math.min(30f, zoomLevel * (amount > 0 ? 1.2f : 1f / 1.2f)));
 	}
 
-	/** What the field of view is divided by; glides in and out. */
 	public static float zoomFactor() {
 		long now = System.nanoTime();
 		float dt = Math.min(0.1f, (now - zoomAt) / 1_000_000_000f);

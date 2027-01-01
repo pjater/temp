@@ -312,7 +312,6 @@ final class PaneMediaScreen extends Screen {
 		return s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60;
 	}
 
-	// ------------------------------------------------------------------ pictures
 	private void loadCover(String source) {
 		if (source.equals(coverSource)) {
 			return;
@@ -367,7 +366,6 @@ final class PaneMediaScreen extends Screen {
 		t.start();
 	}
 
-	// ------------------------------------------------------------------ input
 	private void playPause() {
 		if (media() != null) {
 			PaneMedia.toggle();
@@ -444,12 +442,12 @@ final class PaneMediaScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
-		if (input.key() == 32) { // space
+		if (input.key() == 32) {
 			playPause();
 			movedAt = System.currentTimeMillis();
 			return true;
 		}
-		if (input.key() == 262 || input.key() == 263) { // right, left: 10 seconds
+		if (input.key() == 262 || input.key() == 263) {
 			PaneMedia.Now now = media();
 			float length = now != null ? now.length() : PaneMusic.length();
 			if (length > 0f) {

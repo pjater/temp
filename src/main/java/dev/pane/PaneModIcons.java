@@ -39,7 +39,6 @@ final class PaneModIcons {
 				path(g, false, 1.5, 11.2, 8, 14.6, 14.5, 11.2);
 			}
 			case "m_fps" -> {
-				// a speedometer
 				g.draw(new Arc2D.Double(1.8, 2.8, 12.4, 12.4, -20, 220, Arc2D.OPEN));
 				line(g, 8, 9, 11, 5.8);
 				dot(g, 8, 9, 1.4);
@@ -72,12 +71,10 @@ final class PaneModIcons {
 				round(g, 11, 8.8, 4.2, 5.2, 1.2);
 			}
 			case "m_armor" -> {
-				// a chestplate
 				path(g, true, 2, 4, 5.2, 2, 6, 4.2, 10, 4.2, 10.8, 2, 14, 4, 13.4, 7.6, 11.8, 7.2, 11.8, 14, 4.2, 14,
 					4.2, 7.2, 2.6, 7.6);
 			}
 			case "m_effects" -> {
-				// a potion bottle
 				path(g, false, 6.4, 2, 6.4, 6, 3, 11.4, 3.6, 13.4, 5, 14.2, 11, 14.2, 12.4, 13.4, 13, 11.4, 9.6, 6,
 					9.6, 2);
 				line(g, 5.2, 2, 10.8, 2);
@@ -107,14 +104,12 @@ final class PaneModIcons {
 				}
 			}
 			case "m_food" -> {
-				// a drumstick, like the game's hunger icon
 				circle(g, 6.2, 6.2, 4.4);
 				line(g, 9.4, 9.4, 12.4, 12.4);
 				circle(g, 13.6, 12.2, 1.2);
 				circle(g, 12.2, 13.6, 1.2);
 			}
 			case "m_smelt" -> {
-				// a flame
 				java.awt.geom.Path2D p = new java.awt.geom.Path2D.Double();
 				p.moveTo(8, 1.4);
 				p.curveTo(9, 5, 13.2, 6.4, 13.2, 10);
@@ -126,7 +121,6 @@ final class PaneModIcons {
 				g.draw(p);
 			}
 			case "m_radar" -> {
-				// a head above a bar with a tick
 				round(g, 4.4, 1.6, 7.2, 7.2, 1.4);
 				dot(g, 6.6, 5, 0.8);
 				dot(g, 9.4, 5, 0.8);
@@ -134,25 +128,21 @@ final class PaneModIcons {
 				line(g, 8, 10.8, 8, 14.4);
 			}
 			case "m_peek" -> {
-				// a folded map
 				path(g, true, 1.8, 3.6, 5.8, 2, 10.2, 3.8, 14.2, 2.2, 14.2, 12.4, 10.2, 14, 5.8, 12.2, 1.8, 13.8);
 				line(g, 5.8, 2.2, 5.8, 12);
 				line(g, 10.2, 4, 10.2, 13.8);
 			}
 			case "m_vitals" -> {
-				// a heart above a bar
 				path(g, true, 8, 9.4, 3.4, 5, 3.4, 2.8, 5.2, 1.6, 8, 3.4, 10.8, 1.6, 12.6, 2.8, 12.6, 5);
 				round(g, 1.4, 11.6, 13.2, 3, 1.2);
 				line(g, 3.2, 13.1, 9, 13.1);
 			}
 			case "m_box" -> {
-				// a box with its lid
 				round(g, 2, 2.2, 12, 4.6, 1.2);
 				path(g, false, 3, 7, 3, 14, 13, 14, 13, 7);
 				line(g, 6.4, 9.6, 9.6, 9.6);
 			}
 			case "m_lowfire" -> {
-				// small flames on a floor
 				path(g, false, 2, 12, 4, 8, 6, 11, 8, 5, 10, 11, 12, 8, 14, 12);
 				line(g, 2, 14.2, 14, 14.2);
 			}
@@ -172,7 +162,6 @@ final class PaneModIcons {
 				dot(g, 8, 8, 0.9);
 			}
 			case "m_avatars" -> {
-				// a face in a speech bubble
 				path(g, true, 1.8, 2, 14.2, 2, 14.2, 11.6, 7.4, 11.6, 3.6, 14.6, 4.2, 11.6, 1.8, 11.6);
 				dot(g, 5.6, 6, 1);
 				dot(g, 10.4, 6, 1);

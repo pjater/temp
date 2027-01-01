@@ -64,7 +64,6 @@ public class PaneTitleScreen extends Screen {
 		void paint(DrawContext c, float cx, float cy, int color);
 	}
 
-	// ---- state
 	private int tab = 0;
 	private boolean multiplayer = false;
 	private int savedServers = 0;
@@ -80,7 +79,6 @@ public class PaneTitleScreen extends Screen {
 	private float volW = 1f;
 	private float pressX;
 	private boolean dragMoved;
-	// segmented toggle and nav underline, both draggable
 	private float segX;
 	private float segW = 1f;
 	private float segDrag;
@@ -103,10 +101,8 @@ public class PaneTitleScreen extends Screen {
 	private long shotMenuAt;
 	/** Kept while the menu fades out. */
 	private File shotMenuShown;
-	/** The screenshot that waits for the second click that really deletes it. */
 	private File shotArmed;
 	private long shotArmedUntil;
-	/** The screenshot that was just deleted, while it is still falling apart. */
 	private File shotGhost;
 	private float[] shotGhostAt;
 	private long shotGhostSince;
@@ -114,7 +110,6 @@ public class PaneTitleScreen extends Screen {
 	private final Screen back;
 	private final PaneWardrobeTab wardrobe = new PaneWardrobeTab(this);
 	private final PaneModsTab modsTab = new PaneModsTab(this);
-	/** When and in which direction the content of the panel last changed. */
 	private long contentAt;
 	private int contentDir = 1;
 	private int shownTab = -1;
@@ -157,7 +152,6 @@ public class PaneTitleScreen extends Screen {
 	String username = "Player";
 	Supplier<SkinTextures> skin;
 
-	// ---- per-frame
 	private final List<Hit> hits = new ArrayList<>();
 	private float k = 1f;
 	boolean inert;
@@ -173,7 +167,6 @@ public class PaneTitleScreen extends Screen {
 	private float feetY;
 	private float block;
 
-	// ---- smoothed values
 	private float segPos = Float.NaN;
 	private float parX = Float.NaN;
 	private float parY = Float.NaN;
@@ -203,7 +196,6 @@ public class PaneTitleScreen extends Screen {
 		}
 	}
 
-	/** Computes the uniform HUD scale and the virtual screen size from the real GUI size. */
 	private void layout() {
 		k = Math.max(0.4f, Math.min(1f, Math.min(this.width / MIN_W, this.height / MIN_H)));
 		vw = this.width / k;
@@ -243,7 +235,6 @@ public class PaneTitleScreen extends Screen {
 		findLastWorld();
 	}
 
-	/** Reads the worlds in the background and remembers the newest one that can be opened. */
 	private void findLastWorld() {
 		try {
 			var storage = this.client.getLevelStorage();
@@ -316,7 +307,6 @@ public class PaneTitleScreen extends Screen {
 	/** When the first frame of this opening was drawn; loading skins must not eat the animation. */
 	private long shownAt;
 
-	/** 0..1 of the way in, for Skins and Mods on top of the pause menu. */
 	private float enter() {
 		if (!PaneAnim.enabled()) {
 			return 1f;
@@ -324,7 +314,6 @@ public class PaneTitleScreen extends Screen {
 		return shownAt == 0L ? 0f : PaneAnim.easeOut((System.currentTimeMillis() - shownAt) / 380f);
 	}
 
-	// ================================================================== frame
 	@Override
 	public void render(DrawContext c, int mouseX, int mouseY, float delta) {
 		long now = System.nanoTime();
@@ -527,7 +516,6 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	// ================================================================== input
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		float cx = (float) click.x() / k;
@@ -744,7 +732,6 @@ public class PaneTitleScreen extends Screen {
 		return super.keyPressed(input);
 	}
 
-	// ================================================================== accounts
 	private void toggleMenu() {
 		menuOpen = !menuOpen;
 		menuScroll = 0;
@@ -963,8 +950,6 @@ public class PaneTitleScreen extends Screen {
 		return PaneAnim.spring(("grow." + id).intern(), hot ? (mouseDown ? -1.2f : 1.6f) : 0f);
 	}
 
-	// ================================================================== helpers
-	/** An invisible layer that catches clicks (both buttons). */
 	void block(float x, float y, float w, float h, Runnable action) {
 		hits.add(new Hit(x, y, w, h, action, action));
 	}
@@ -993,7 +978,6 @@ public class PaneTitleScreen extends Screen {
 		return !inert && inClip && over(x, y, w, h);
 	}
 
-	/** Registers a clickable rectangle and returns its smoothed hover amount (0..1). */
 	float area(String id, float x, float y, float w, float h, Runnable left, Runnable right) {
 		if (clip != null) {
 			float x2 = Math.min(x + w, clip[0] + clip[2]);
@@ -1026,7 +1010,6 @@ public class PaneTitleScreen extends Screen {
 		return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
 	}
 
-	/** A player's face with rounded corners; a plain tile while the skin is still loading. */
 	private void head(DrawContext c, Supplier<SkinTextures> textures, float x, float y, float size) {
 		// your own face follows the skin you just picked, without a restart
 		Identifier picked = textures != null && textures == skin ? PaneWardrobe.worn(username) : null;
@@ -1121,7 +1104,6 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	// ================================================================== top bar
 	private void topBar(DrawContext c, TextRenderer tr) {
 		float p = PaneAnim.openProgress(0f, 380f);
 		PaneUi.alpha = p;
@@ -1136,14 +1118,12 @@ public class PaneTitleScreen extends Screen {
 		float cy = by + bh / 2f;
 		PaneUi.glass(c, bx, by, bw, bh, 10f);
 
-		// ---- left: logo + brand
 		float lx = bx + 8f;
 		PaneLogo.drawP(c, lx, cy - 7f, 11.9f);
 		float brandX = lx + 12.8f;
 		float brandW = PaneUi.text(c, tr, "ane", brandX, cy - 6f, PaneUi.TEXT, 1.5f, true, false);
 		float leftEnd = brandX + brandW + 14f;
 
-		// ---- right cluster geometry
 		String name = fit(tr, username, 62f, 0.95f);
 		float nameW = PaneUi.width(tr, name, 0.95f, false);
 		float pillW = 5f + 14f + 5f + nameW + 6f + 8f + 7f;
@@ -1152,7 +1132,6 @@ public class PaneTitleScreen extends Screen {
 		float rightW = iconsW + 8f + pillW + 8f + winW;
 		float rx = bx + bw - 8f - rightW;
 
-		// ---- center: tabs
 		float[] tw = new float[TABS.length];
 		float sum = 0f;
 		for (int i = 0; i < TABS.length; i++) {
@@ -1212,7 +1191,6 @@ public class PaneTitleScreen extends Screen {
 			PaneUi.fade(accent, 0.22f + 0.2f * held));
 		PaneUi.rrect(c, ulX, uy, ulW, 2f, 1f, accent);
 
-		// ---- right: quick actions
 		float ix0 = rx;
 		float iy = cy - 9f;
 		int unread = PaneNotify.unread();
@@ -1242,7 +1220,6 @@ public class PaneTitleScreen extends Screen {
 		}, PaneUi.TEXT);
 		iconButton(c, "pane.settings", ix0 + 42f, iy, 18f, this::openOptions, this::openPaneSettings, PaneUi::iconGear, PaneUi.TEXT);
 
-		// profile pill
 		float pxl = ix0 + iconsW + 8f;
 		float pill = area("pane.profile", pxl, cy - 10f, pillW, 20f, this::toggleMenu, null);
 		pillRight = pxl + pillW;
@@ -1258,7 +1235,6 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.line(c, ax - 2.8f * cos + 1.4f * sin, cy - 2.8f * sin - 1.4f * cos, ax - 1.4f * sin, cy + 1.4f * cos, 1.2f, arrow);
 		PaneUi.line(c, ax - 1.4f * sin, cy + 1.4f * cos, ax + 2.8f * cos + 1.4f * sin, cy + 2.8f * sin - 1.4f * cos, 1.2f, arrow);
 
-		// window controls
 		float wx = pxl + pillW + 8f;
 		iconButton(c, "pane.full", wx, iy, 18f, this::toggleFullscreen, null, (d, midX, midY, col) -> {
 			// corners point outwards to go fullscreen, inwards to leave it
@@ -1276,7 +1252,6 @@ public class PaneTitleScreen extends Screen {
 		}, PaneUi.TEXT);
 		iconButton(c, "pane.quit", wx + 21f, iy, 18f, () -> this.client.scheduleStop(), null, PaneUi::iconPower, PaneUi.RED);
 
-		// animated line under the bar
 		PaneRender.drawSweep(c, (int) (bx + 14f), (int) (by + bh), (int) (bw - 28f), 1,
 			PaneUi.a(PaneUi.fade(accent, 0.35f)), PaneUi.a(PaneUi.fade(0xFFFFFFFF, 0.55f)), 5200L, 120);
 
@@ -1316,7 +1291,6 @@ public class PaneTitleScreen extends Screen {
 		mc.options.getFullscreen().setValue(mc.getWindow().isFullscreen());
 	}
 
-	// ================================================================== mod buttons popup
 	private void openModButtons() {
 		modButtonsPending = true;
 		modsOpen = true;
@@ -1388,7 +1362,6 @@ public class PaneTitleScreen extends Screen {
 		inert = false;
 	}
 
-	// ================================================================== scrolled lists and panels
 	void beginList(DrawContext c, float x, float y, float w, float h) {
 		clip = new float[] {x, y, w, h};
 		c.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
@@ -1486,7 +1459,6 @@ public class PaneTitleScreen extends Screen {
 		}
 	}
 
-	// ================================================================== settings rows
 	float settingSlider(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
 			float w, float frac, java.util.function.Consumer<Float> set) {
 		PaneUi.text(c, tr, label, x + 10f, y + 6f, PaneUi.TEXT, 0.85f, false, false);
@@ -1505,7 +1477,6 @@ public class PaneTitleScreen extends Screen {
 		return y + 20f;
 	}
 
-	/** A row with a value that changes (or starts something) when clicked. */
 	float settingButton(DrawContext c, TextRenderer tr, String id, String label, String value, float x, float y,
 			float w, Runnable run) {
 		float hv = area(id, x + 5f, y + 1f, w - 14f, 18f, run, null);
@@ -1821,7 +1792,6 @@ public class PaneTitleScreen extends Screen {
 		inert = false;
 	}
 
-	/** The small pencil and bin in the corner of a skin card. */
 	void cardButton(DrawContext c, String id, float x, float y, boolean bin, Runnable action) {
 		float hv = area(id, x, y, 13f, 13f, action, null);
 		float in = PaneAnim.appear(id.hashCode(), 16f);
@@ -1885,7 +1855,6 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	// ================================================================== notifications
 	private void notesPopup(DrawContext c, TextRenderer tr) {
 		float open = fadeTo("pane.notes", notesOpen);
 		if (open < 0.02f) {
@@ -1939,7 +1908,6 @@ public class PaneTitleScreen extends Screen {
 		inert = false;
 	}
 
-	// ================================================================== bottom-left stack
 	private void leftStack(DrawContext c, TextRenderer tr) {
 		float p = PaneAnim.openProgress(90f, 380f);
 		PaneUi.alpha = p;
@@ -2083,7 +2051,6 @@ public class PaneTitleScreen extends Screen {
 			PaneUi.iconPlay(c, bcx, bcy, dark);
 		}
 
-		// scrubber
 		float ts = 0.75f;
 		float ry = y + 60f;
 		float length = pc ? now.length() : PaneMusic.length();
@@ -2103,7 +2070,6 @@ public class PaneTitleScreen extends Screen {
 			PaneSound.media(scrub);
 		});
 
-		// volume: speaker mutes, the bar sets the level
 		float vy = y + 80f;
 		float level = pc ? Math.max(0f, now.volume()) : (PaneMusic.muted() ? 0f : PaneMusic.volumeLevel());
 		iconButton(c, "pane.mute", x + 8f, vy - 7f, 14f, () -> {
@@ -2157,7 +2123,6 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.text(c, tr, "-- ms", mid + 9f + 24f, cy - 4f, PaneUi.TEXT_DIM, 0.9f, false, false);
 	}
 
-	// ================================================================== bottom-right play card
 	private void playCard(DrawContext c, TextRenderer tr) {
 		float p = PaneAnim.openProgress(150f, 380f);
 		PaneUi.alpha = p * contentProgress();
@@ -2171,7 +2136,6 @@ public class PaneTitleScreen extends Screen {
 		float y = vh - 10f - cardH;
 		PaneUi.glass(c, x, y, cardW, cardH, 10f);
 
-		// ---- segmented toggle
 		float sx = x + 10f;
 		float sy = y + 10f;
 		float sw = cardW - 20f;
@@ -2277,7 +2241,6 @@ public class PaneTitleScreen extends Screen {
 		float cw = PaneUi.width(tr, cta, 1f, true);
 		PaneUi.text(c, tr, cta, bx + (bw - cw) / 2f, by + bh / 2f - 4.5f, 0xFFFFFFFF, 1f, true, false);
 
-		// ---- play last played
 		boolean can = multiplayer ? PaneConfig.get().lastServerAddress != null : lastWorld != null;
 		float lx = x + 10f;
 		float ly = y + 145f;

@@ -46,7 +46,6 @@ public final class PaneScene {
 	private PaneScene() {
 	}
 
-	// ------------------------------------------------------------------ textures (from the real block models)
 	private static Sprite sprite(BlockState state, Direction side) {
 		List<BlockModelPart> parts;
 		try {
@@ -132,7 +131,6 @@ public final class PaneScene {
 		return t;
 	}
 
-	// ------------------------------------------------------------------ baking
 	private static void bake() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		int w = mc.getWindow().getFramebufferWidth(), h = mc.getWindow().getFramebufferHeight();
@@ -190,8 +188,6 @@ public final class PaneScene {
 		picture = p;
 	}
 
-	// ------------------------------------------------------------------ drawing
-	/** Draws the world over the whole screen; (vw, vh) is the screen size in the current drawing units. */
 	public static void draw(DrawContext c, float vw, float vh, float parX, float parY) {
 		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
 		c.fillGradient(0, 0, w, h, 0xFF1B2142, 0xFF4A4670);
@@ -249,7 +245,6 @@ public final class PaneScene {
 		}
 	}
 
-	/** Falling snow over the whole scene (follows the "Particles" toggle). */
 	public static void snow(DrawContext c, float vw, float vh) {
 		PaneConfig cfg = PaneConfig.get();
 		if (!cfg.particles || !cfg.animations) {
@@ -265,7 +260,6 @@ public final class PaneScene {
 		}
 	}
 
-	/** A round blob with soft edges, tinted with the given ARGB colour. */
 	public static void soft(DrawContext c, float cx, float cy, float radius, int color) {
 		if ((color >>> 24) < 3 || radius <= 0f) {
 			return;

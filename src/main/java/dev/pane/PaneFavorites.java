@@ -8,7 +8,6 @@ import java.util.Locale;
 
 /** Pinned worlds and servers, the star on their cards, and the server search. */
 public final class PaneFavorites {
-	/** What is typed in the server search; lives as long as the server screen. */
 	public static String serverQuery = "";
 
 	private PaneFavorites() {

@@ -49,7 +49,6 @@ final class PaneClassic {
 		PaneCompat.rawSprites = false;
 	}
 
-	/** One piece of the 29x24 off hand sprite, stretched to the given size. */
 	private static void part(DrawContext c, int u, int v, int rw, int rh, float x, float y, float w, float h) {
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x, y);
@@ -89,7 +88,6 @@ final class PaneClassic {
 		c.drawStackOverlay(MinecraftClient.getInstance().textRenderer, stack, x + 3, 3, count);
 	}
 
-	/** The lines of the text mods. */
 	private static List<String> lines(PaneHud.Mod mod) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		List<String> out = new ArrayList<>();
@@ -119,7 +117,6 @@ final class PaneClassic {
 		return out;
 	}
 
-	/** What the armor row shows: what you wear and hold; all six slots when that is nothing. */
 	private static List<EquipmentSlot> worn() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		List<EquipmentSlot> out = new ArrayList<>();

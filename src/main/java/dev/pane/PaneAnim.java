@@ -38,7 +38,6 @@ public final class PaneAnim {
 		return PaneConfig.get().animations;
 	}
 
-	/** Called as soon as another screen opens: the intro starts over. */
 	public static void screenOpened() {
 		openNanos = System.nanoTime();
 		KEYED.clear();
@@ -71,7 +70,6 @@ public final class PaneAnim {
 		return (System.nanoTime() - openNanos) / 1_000_000f;
 	}
 
-	/** 0..1 (eased) for a part that starts after delayMs and takes durationMs. */
 	public static float openProgress(float delayMs, float durationMs) {
 		if (!enabled() || settled) {
 			return 1f;
@@ -108,7 +106,6 @@ public final class PaneAnim {
 		return s.v;
 	}
 
-	/** Glides softly to the target; the first time the value starts right on it. */
 	public static float approach(Object key, int channel, float target, float speed) {
 		// names are built on the fly: in a weak map they could be collected, and the animation would jump
 		Map<Object, State> m = key instanceof String ? NAMES[channel] : OBJ[channel];
@@ -200,7 +197,6 @@ public final class PaneAnim {
 		return s.v;
 	}
 
-	/** Puts a named spring at a value without moving there. */
 	static void springAt(String key, float value) {
 		Spring s = new Spring();
 		s.v = value;

@@ -35,7 +35,6 @@ public final class PanePacks {
 			.getResource(id).map(Resource::getPackId).orElse(""));
 	}
 
-	/** True when Pane has to step aside for a resource pack. */
 	public static boolean yields(Identifier file) {
 		if (PaneConfig.get().packProof) {
 			return false;
@@ -86,7 +85,6 @@ public final class PanePacks {
 		return made;
 	}
 
-	/** Greys become the theme's dark tones, coloured pixels stay. */
 	private static int darken(int argb) {
 		int r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;
 		if ((argb >>> 24) == 0 || Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 18) {

@@ -28,7 +28,6 @@ public final class PanePackScreen extends Screen {
 	private record Area(float x, float y, float w, float h, Runnable action) {
 	}
 
-	/** Where a row is drawn now; y counts from the top of its column. */
 	private static final class Pos {
 		float x;
 		float y;
@@ -155,7 +154,6 @@ public final class PanePackScreen extends Screen {
 			PaneUi.TEXT_FAINT, 0.68f, false);
 		button(c, "done", "check", "Done", x + w - 86f, y + h - 28f, 76f, 20f, true, this::close);
 
-		// rows on their way to the other column, and the one in your hand, lie on top of everything
 		for (ResourcePackProfile pack : floating) {
 			Pos p = places.get(pack.getId());
 			c.createNewRootLayer();

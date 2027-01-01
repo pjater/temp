@@ -47,7 +47,6 @@ public final class PaneFood {
 	private record Stats(int food, float saturation, float exhaustion, boolean regeneration) {
 	}
 
-	/** A food item with what it gives. */
 	record Meal(FoodComponent food, ConsumableComponent consumable) {
 		boolean rotten() {
 			for (ConsumeEffect effect : consumable.onConsumeEffects()) {
@@ -157,7 +156,6 @@ public final class PaneFood {
 		return hearts < 0 || hearts > HEART_SHAKE.length ? 0 : (int) hearts;
 	}
 
-	/** Before the hunger bar: the exhaustion strip lies under the icons. */
 	public static void underFood(DrawContext c, PlayerEntity player, int top, int right) {
 		if (!on() || !PaneConfig.get().foodExhaustion) {
 			return;
@@ -277,7 +275,6 @@ public final class PaneFood {
 		return health;
 	}
 
-	/** With F3 open: the exact numbers, above the hotbar where the F3 columns leave room. */
 	public static void numbers(DrawContext c) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!on() || !PaneConfig.get().foodNumbers || mc.player == null || mc.options.hudHidden

@@ -38,7 +38,6 @@ public final class PaneBox {
 		return cfg.enabled && cfg.box;
 	}
 
-	/** Whether the preview takes part in tooltips right now. */
 	private static boolean showing() {
 		return on() && (PaneConfig.get().boxWhen == 1 || PaneFood.shift());
 	}
@@ -48,7 +47,6 @@ public final class PaneBox {
 		return showing() && PaneConfig.get().boxHideList;
 	}
 
-	/** Called after a container screen is drawn, to remember the ender chest. */
 	public static void remember(HandledScreen<?> screen) {
 		if (!on() || !(screen.getScreenHandler() instanceof GenericContainerScreenHandler chest)
 				|| !(screen.getTitle().getContent() instanceof TranslatableTextContent title)

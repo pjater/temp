@@ -15,7 +15,6 @@ public final class PaneView {
 	private static boolean firePushed;
 	private static boolean shieldPushed;
 
-	/** True: the fire is not drawn at all. */
 	public static boolean fireStart(MatrixStack matrices) {
 		firePushed = false;
 		PaneConfig cfg = PaneConfig.get();

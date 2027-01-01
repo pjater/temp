@@ -23,12 +23,10 @@ final class PaneToast {
 		float x;
 		float y;
 		float h;
-		/** True when not everything fits in the small form. */
 		boolean more;
 	}
 
 	private static final float W = 210f;
-	/** Lines shown before you hover. */
 	private static final int SHORT = 3;
 	private static final List<Toast> TOASTS = new ArrayList<>();
 

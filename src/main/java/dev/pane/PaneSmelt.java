@@ -28,7 +28,6 @@ public final class PaneSmelt {
 		return cfg.enabled && cfg.smelt;
 	}
 
-	/** Called after an inventory screen is drawn. */
 	public static void render(DrawContext c, HandledScreen<?> screen, int mouseX, int mouseY) {
 		if (!on()) {
 			return;
@@ -127,7 +126,6 @@ public final class PaneSmelt {
 		tooltip(c, lines, mouseX, mouseY);
 	}
 
-	/** Extra lines in the tooltip of anything that burns. */
 	public static void addTooltip(ItemStack stack, TooltipType type, List<Text> lines) {
 		PaneConfig cfg = PaneConfig.get();
 		MinecraftClient client = MinecraftClient.getInstance();

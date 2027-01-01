@@ -13,14 +13,12 @@ import net.minecraft.world.tick.TickManager;
 
 import java.util.UUID;
 
-/** Head Radar: faces, names and compass letters on the locator bar. */
 public final class PaneRadar {
 	private PaneRadar() {
 	}
 
 	private static final String[] LETTERS = {"S", "W", "N", "E"};
 
-	/** Called after the game drew its dots; barY is the top of the bar. */
 	public static void render(DrawContext c, RenderTickCounter counter, int barY) {
 		PaneConfig cfg = PaneConfig.get();
 		MinecraftClient client = MinecraftClient.getInstance();

@@ -20,7 +20,6 @@ final class PaneDragHover {
 	private PaneDragHover() {
 	}
 
-	/** x, y, w and h in GUI units. */
 	static boolean over(float x, float y, float w, float h) {
 		if (broken || Util.getOperatingSystem() != Util.OperatingSystem.WINDOWS) {
 			return false;

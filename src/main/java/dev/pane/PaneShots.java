@@ -79,7 +79,6 @@ final class PaneShots {
 		int tw = pw;
 		int th = ph;
 		if (id == null) {
-			// show the previous size of this picture until the new one is ready
 			Thumb old = LAST.get(file.getPath());
 			if (old == null || !THUMBS.containsValue(old.id())) {
 				PaneUi.rrect(c, x, y, w, h, radius, 0xFF2A3044);
@@ -98,7 +97,6 @@ final class PaneShots {
 		c.getMatrices().popMatrix();
 	}
 
-	/** The thumbnail this picture was last shown with, without loading anything. False when there is none. */
 	static boolean drawLast(DrawContext c, File file, float x, float y, float w, float h) {
 		Thumb old = LAST.get(file.getPath());
 		if (old == null || !THUMBS.containsValue(old.id())) {
@@ -119,7 +117,6 @@ final class PaneShots {
 			if (in == null) {
 				return;
 			}
-			// fill the card without stretching: cut the sides or the top and bottom off
 			double scale = Math.max((double) w / in.getWidth(), (double) h / in.getHeight());
 			int sw = Math.max(1, (int) Math.round(w / scale));
 			int sh = Math.max(1, (int) Math.round(h / scale));

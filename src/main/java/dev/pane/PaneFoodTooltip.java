@@ -20,7 +20,6 @@ import net.minecraft.util.Identifier;
 
 import java.util.List;
 
-/** The two rows of icons in a food tooltip: hunger above, saturation below. */
 public final class PaneFoodTooltip {
 	private PaneFoodTooltip() {
 	}
@@ -141,7 +140,6 @@ public final class PaneFoodTooltip {
 		}
 	}
 
-	/** Adds the icon rows to the tooltip of a food item. */
 	public static void add(ItemStack stack, TooltipType type, List<Text> lines) {
 		PaneConfig cfg = PaneConfig.get();
 		if (lines == null || !PaneFood.on() || cfg.foodTooltip == 0 || cfg.foodTooltip == 1 && !PaneFood.shift()

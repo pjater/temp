@@ -46,7 +46,7 @@ public final class PaneSkin {
 			user = info.get("user").getAsString();
 			slim = info.get("slim").getAsBoolean();
 		} catch (Exception ignored) {
-			png = null; // nothing worn yet
+			png = null;
 		}
 	}
 
@@ -142,7 +142,6 @@ public final class PaneSkin {
 		return img;
 	}
 
-	/** Call on the render thread. */
 	private static boolean register() {
 		if (texture != null) {
 			return true;

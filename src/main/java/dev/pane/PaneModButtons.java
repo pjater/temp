@@ -144,7 +144,6 @@ final class PaneModButtons {
 				case "person" -> PaneUi.iconPerson(c, cx, cy, size * 0.36f, col);
 				case "plus" -> PaneUi.iconPlus(c, cx, cy, size * 0.6f, col);
 				default -> {
-					// a shirt
 					PaneUi.rrect(c, cx - 3.5f, cy - 5f, 7f, 11f, 1.2f, col);
 					PaneUi.line(c, cx - 3f, cy - 3.8f, cx - 5.8f, cy - 1f, 2.6f, col);
 					PaneUi.line(c, cx + 3f, cy - 3.8f, cx + 5.8f, cy - 1f, 2.6f, col);

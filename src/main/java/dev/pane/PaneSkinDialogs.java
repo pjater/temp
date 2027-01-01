@@ -20,7 +20,6 @@ final class PaneSkinDialogs {
 
 	private final PaneTitleScreen s;
 	private Mode mode = Mode.NONE;
-	/** Kept while the popup fades out. */
 	private Mode shown = Mode.NONE;
 
 	private int addTab;
@@ -36,7 +35,6 @@ final class PaneSkinDialogs {
 	float yaw = 0.45f;
 
 	private PaneWardrobe.Look menu;
-	/** Kept while the menu fades out. */
 	private PaneWardrobe.Look menuShown;
 	private long addTabAt;
 	private float menuX;
@@ -47,7 +45,6 @@ final class PaneSkinDialogs {
 
 	private long menuAt;
 	private PaneCape.Cape capeMenu;
-	/** Kept while the menu fades out. */
 	private PaneCape.Cape capeMenuShown;
 	private PaneCape.Cape renaming;
 	private String capeName = "";
@@ -133,7 +130,6 @@ final class PaneSkinDialogs {
 		mode = Mode.NONE;
 	}
 
-	/** True while this skin waits for the second click that really deletes it. */
 	boolean armed(PaneWardrobe.Look look) {
 		return look.file() != null && look.file().equals(armed) && System.currentTimeMillis() < armedUntil;
 	}
@@ -147,7 +143,6 @@ final class PaneSkinDialogs {
 		return menu != null && look.file() != null && look.file().equals(menu.file());
 	}
 
-	/** How much of the three seconds to confirm is left, 1..0. */
 	float armedLeft() {
 		return PaneAnim.clamp01((armedUntil - System.currentTimeMillis()) / 3000f);
 	}
@@ -243,7 +238,6 @@ final class PaneSkinDialogs {
 		mode = Mode.NONE;
 	}
 
-	// ================================================================== drawing
 	void render(DrawContext c, TextRenderer tr) {
 		popup(c, tr);
 		contextMenu(c, tr);
@@ -460,7 +454,6 @@ final class PaneSkinDialogs {
 		s.inert = false;
 	}
 
-	// ================================================================== keyboard
 	private void type(String add) {
 		if (mode == Mode.ADD && addTab == 1) {
 			url = (url + add.trim()).substring(0, Math.min(300, url.length() + add.trim().length()));

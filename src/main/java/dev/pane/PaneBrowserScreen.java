@@ -22,7 +22,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Find and add mods, resource packs, data packs, shaders or worlds, and update what you have. */
 public final class PaneBrowserScreen extends Screen {
 	private record Area(float x, float y, float w, float h, Runnable action) {
 	}
@@ -169,7 +168,6 @@ public final class PaneBrowserScreen extends Screen {
 			: hits.stream().filter(h -> done.contains(h) || !have.has(h)).toList();
 	}
 
-	/** Adds the next page of the sites under the list. */
 	private void more() {
 		loadingMore = true;
 		int mine = request;
@@ -341,7 +339,6 @@ public final class PaneBrowserScreen extends Screen {
 		mc.createIntegratedServerLoader().start(world, () -> mc.setScreen(this));
 	}
 
-	// ------------------------------------------------------------------ drawing
 	private boolean over(float x, float y, float w, float h) {
 		return !PaneDrop.open() && PaneKit.in(mx, my, x, y, w, h)
 			&& (clip == null || PaneKit.in(mx, my, clip[0], clip[1], clip[2], clip[3]));
@@ -367,7 +364,6 @@ public final class PaneBrowserScreen extends Screen {
 		PaneKit.button(c, textRenderer, icon, label, x - g, y - g, w + 2f * g, h + 2f * g, hv, primary, action != null);
 	}
 
-	/** A switcher: all choices side by side, with a pill that slides to the picked one. */
 	private void segments(DrawContext c, String id, String[] icons, String[] labels, int active, float x, float y,
 			float cell, java.util.function.IntConsumer pick) {
 		float gap = 3f;
@@ -506,7 +502,6 @@ public final class PaneBrowserScreen extends Screen {
 	}
 
 	private void list(DrawContext c, float x, float y, float w, float h, float dt) {
-		// the update button stays above the scrolling list
 		List<PaneStore.Update> waiting = updates.stream().filter(u -> !done.contains(u) && !busy.contains(u)).toList();
 		if (updating && !waiting.isEmpty()) {
 			PaneKit.mid(c, textRenderer, waiting.size() + (waiting.size() == 1 ? " update ready" : " updates ready"), x + 2f,
@@ -622,7 +617,6 @@ public final class PaneBrowserScreen extends Screen {
 				!ready, working || ready ? null : () -> take(item));
 		}
 		if (working) {
-			// a stripe that runs along the bottom of the card
 			float at = (System.currentTimeMillis() % 1100L) / 1100f;
 			float from = Math.max(0f, at * 1.4f - 0.4f);
 			float to = Math.min(1f, at * 1.4f);
@@ -636,7 +630,6 @@ public final class PaneBrowserScreen extends Screen {
 		return kind == PaneStore.Kind.WORLD ? 0 : Math.max(0, Math.min(2, PaneConfig.get().browserView));
 	}
 
-	/** A card in the grid, or with a gallery picture on top. */
 	private void tile(DrawContext c, PaneStore.Hit hit, float x, float y, float w, float h, boolean big) {
 		String id = "hit." + hit.curse() + hit.id();
 		float hv = area("card." + id, x, y, w, h,
@@ -736,7 +729,6 @@ public final class PaneBrowserScreen extends Screen {
 		return n >= 1_000_000L ? n / 100_000L / 10.0 + "M" : n >= 1000L ? n / 1000L + "k" : Long.toString(n);
 	}
 
-	/** Page numbers: the first, the last and the ones around where you are. */
 	private void footer(DrawContext c, float x, float y, float w) {
 		if (!updating && view() > 0) {
 			boolean icons = PaneConfig.get().browserIcons;
@@ -785,7 +777,6 @@ public final class PaneBrowserScreen extends Screen {
 		return Math.max(18f, PaneUi.width(textRenderer, Integer.toString(page + 1), 0.8f, true) + 10f);
 	}
 
-	// ------------------------------------------------------------------ input
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		float cx = (float) click.x() / k;

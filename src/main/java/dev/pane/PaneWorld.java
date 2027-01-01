@@ -69,7 +69,6 @@ public final class PaneWorld {
 		return new float[] {x / l, y / l, z / l};
 	}
 
-	// ================================================================== building
 	private static float worldX(float a, float d) {
 		return W / 2f + a * RX + d * NX;
 	}
@@ -184,7 +183,6 @@ public final class PaneWorld {
 				} else if (h > GROUND + 3 && noise(x / 3f + 40, z / 3f) > 0.62f) {
 					set(x, h - 1, z, STONE);
 				}
-				// bridge
 				if (water && Math.abs(a + 0.8f * Math.sin(d / 4f)) < 1.5f) {
 					set(x, GROUND - 1, z, PLANKS);
 				}
@@ -382,7 +380,7 @@ public final class PaneWorld {
 				}
 			}
 		}
-		box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW); // snow layer
+		box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW);
 	}
 
 	/** Screen offset {x, y, towards the camera} of a step of (dx, dy, dz) blocks, in block units. */

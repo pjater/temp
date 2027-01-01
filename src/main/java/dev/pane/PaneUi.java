@@ -22,7 +22,7 @@ public final class PaneUi {
 	// ---- palette (the accent comes from PaneConfig, so it follows the existing theme setting)
 	public static final int GLASS = 0xBF14161C;      // rgba(20, 22, 28, 0.75)
 	public static final int BORDER = 0x24FFFFFF;     // thin light border
-	public static final int FIELD = 0x16FFFFFF;      // slightly lighter inset
+	public static final int FIELD = 0x16FFFFFF;
 	public static final int TEXT = 0xFFF2F4FA;
 	public static final int TEXT_DIM = 0xFF9AA3B8;
 	public static final int TEXT_FAINT = 0xFF6B7488;
@@ -34,7 +34,6 @@ public final class PaneUi {
 
 	/** Real screen pixels per layout unit (GUI scale * layout scale). Set by the screen every frame. */
 	public static float px = 1f;
-	/** Global alpha multiplier (intro fade). */
 	public static float alpha = 1f;
 
 	private PaneUi() {
@@ -52,13 +51,11 @@ public final class PaneUi {
 		return (al << 24) | (color & 0xFFFFFF);
 	}
 
-	/** Same colour with its alpha multiplied by f. */
 	public static int fade(int color, float f) {
 		int al = Math.round(((color >>> 24) & 0xFF) * Math.max(0f, Math.min(1f, f)));
 		return (al << 24) | (color & 0xFFFFFF);
 	}
 
-	// ------------------------------------------------------------------ pixel-space plumbing
 	private static final java.util.ArrayDeque<Float> outerPx = new java.util.ArrayDeque<>();
 
 	/**
@@ -144,7 +141,6 @@ public final class PaneUi {
 		emit(c, from, py, size, color);
 	}
 
-	/** Fills runs of equal coverage with one quad each. */
 	private static void emit(DrawContext c, int from, int py, int size, int color) {
 		int base = (color >>> 24) & 0xFF;
 		int start = 0;
@@ -170,8 +166,6 @@ public final class PaneUi {
 		return r - (float) Math.sqrt(Math.max(0f, r * r - t * t));
 	}
 
-	// ------------------------------------------------------------------ rounded rectangles
-	/** Filled rounded rectangle (layout units). */
 	public static void rrect(DrawContext c, float x, float y, float w, float h, float r, int color) {
 		color = a(color);
 		if ((color >>> 24) == 0 || w <= 0 || h <= 0) {
@@ -235,7 +229,6 @@ public final class PaneUi {
 		end(c);
 	}
 
-	/** Rounded outline of the given thickness in real pixels. */
 	/**
 	 * The hover of cards and rows: the whole thing swells a few units around its middle with a soft bounce,
 	 * and gives a little when pressed. Always close with popHover.
@@ -318,8 +311,6 @@ public final class PaneUi {
 		}
 	}
 
-	// ------------------------------------------------------------------ circles
-	/** Filled ellipse. */
 	public static void ellipse(DrawContext c, float cx, float cy, float rx, float ry, int color) {
 		ring(c, cx, cy, rx, ry, 0f, color);
 	}
@@ -388,7 +379,6 @@ public final class PaneUi {
 		ring(c, cx, cy, r, r, thick, color);
 	}
 
-	/** Anti-aliased straight line with round ends. */
 	public static void line(DrawContext c, float x1, float y1, float x2, float y2, float thick, int color) {
 		color = a(color);
 		if ((color >>> 24) == 0) {
@@ -419,7 +409,6 @@ public final class PaneUi {
 		end(c);
 	}
 
-	// ------------------------------------------------------------------ text
 	/**
 	 * Picks the font that was rasterised for this on-screen size (steps of 0.5 pixel per font unit, see
 	 * assets/pane/font). Drawing it at exactly that size maps every font pixel to one screen pixel.
@@ -495,8 +484,6 @@ public final class PaneUi {
 		return tr.getWidth(styled(s, step, bold)) * (customFont() ? step / (2f * px) : scale);
 	}
 
-	// ------------------------------------------------------------------ icons (all centred on cx, cy)
-	/** A vector icon from PaneIcons by name. */
 	static void vector(DrawContext c, String name, float cx, float cy, float size, int color) {
 		icon(c, name, cx, cy, size, color);
 	}
@@ -515,10 +502,8 @@ public final class PaneUi {
 		rrect(c, cx - t / 2, cy - s / 2, t, s, t / 2, color);
 	}
 
-	/** Extra size for the next icons (hover growth); the icon is rasterised sharp at that size. */
 	public static float iconScale = 1f;
 
-	/** Draws one of the vector icons from PaneIcons at exact screen resolution, tinted with color. */
 	private static void icon(DrawContext c, String name, float cx, float cy, float size, int color) {
 		color = a(color);
 		if ((color >>> 24) == 0) {

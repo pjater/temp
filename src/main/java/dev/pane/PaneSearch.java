@@ -47,7 +47,6 @@ final class PaneSearch {
 		return true;
 	}
 
-	/** Draws the field, 16 high; hover is 0..1. The caller registers the click and calls focus(). */
 	void draw(DrawContext c, TextRenderer tr, float x, float y, float w, float hover) {
 		float f = PaneAnim.approach(("search." + id).intern(), active() ? 1f : 0f, 16f);
 		PaneUi.rrect(c, x, y, w, 16f, 8f, PaneUi.fade(0x30FFFFFF, 0.45f + 0.35f * hover + 0.2f * f));

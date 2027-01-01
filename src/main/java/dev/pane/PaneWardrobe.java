@@ -206,7 +206,6 @@ final class PaneWardrobe {
 		return s.toString();
 	}
 
-	/** How many skins Essential has loaded right now; -1 when they cannot be read. */
 	static int essentialCount() {
 		try {
 			return PaneEssential.skins().size();
@@ -376,7 +375,6 @@ final class PaneWardrobe {
 		};
 	}
 
-	/** Opens the file chooser of the operating system. */
 	static void addFromFile(boolean slim, Consumer<String> done) {
 		background("Pane file chooser", () -> {
 			String result;
@@ -422,7 +420,6 @@ final class PaneWardrobe {
 		});
 	}
 
-	/** Takes the skin a player is wearing right now, with their arm width. */
 	static void addFromName(String player, Consumer<String> done) {
 		background("Pane skin lookup", () -> {
 			String result;
@@ -533,7 +530,6 @@ final class PaneWardrobe {
 		});
 	}
 
-	/** Uploads the skin to Mojang for the signed-in account. */
 	static void wear(Look look, Consumer<String> done) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		String token = mc.getSession().getAccessToken();

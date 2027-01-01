@@ -59,7 +59,6 @@ abstract class PanePanelScreen extends Screen {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
 
-	/** A clickable rectangle; returns how far it is hovered (0..1). Later ones lie on top. */
 	protected float area(String id, float x, float y, float w, float h, Runnable action) {
 		hits.add(new Hit(x, y, w, h, action));
 		return PaneAnim.approach(id.intern(), over(x, y, w, h) ? 1f : 0f, 16f);
@@ -73,7 +72,6 @@ abstract class PanePanelScreen extends Screen {
 		centered(c, label, x + w / 2f, y + 5f, PaneUi.TEXT, 0.85f);
 	}
 
-	// ------------------------------------------------------------------ icon buttons
 	/** Icons as lines on a grid from -6 to 6: {x1, y1, x2, y2, ...} per stroke. */
 	protected static final float[][] BACK = {{5, 0, -5, 0}, {-1, -4, -5, 0, -1, 4}};
 	protected static final float[][] UNDO = {{-2, -5, -5, -2, -2, 1}, {-5, -2, 2, -2, 4, -1, 5, 1, 4, 4, 1, 5}};
@@ -104,7 +102,6 @@ abstract class PanePanelScreen extends Screen {
 	private float tipX;
 	private float tipY;
 
-	/** A button with a drawn icon; the name shows as a tooltip. */
 	protected void iconButton(DrawContext c, String id, float[][] icon, String name, float x, float y, float w,
 			boolean on, Runnable action) {
 		float hv = area(id, x, y, w, 18f, action);
@@ -156,7 +153,6 @@ abstract class PanePanelScreen extends Screen {
 		PaneSound.click(1.0f);
 	}
 
-	/** True when the click landed on a button. */
 	protected boolean press(Click click) {
 		mx = (float) click.x() / k;
 		my = (float) click.y() / k;

@@ -35,7 +35,7 @@ public abstract class PressableWidgetMixin {
 		}
 		ClickableWidget widget = (ClickableWidget) (Object) this;
 		if (!PaneRender.shouldTheme(widget)) {
-			return; // icon buttons stay as they are
+			return;
 		}
 		PaneRender.drawButton(context, widget);
 		ci.cancel();
@@ -59,7 +59,7 @@ public abstract class PressableWidgetMixin {
 		ClickableWidget widget = (ClickableWidget) (Object) this;
 		boolean essential = widget.getClass().getName().startsWith("gg.essential");
 		if (!essential && !PaneRender.isIconButton(widget)) {
-			return; // text buttons are handled elsewhere
+			return;
 		}
 		PaneRender.drawButtonFrame(context, widget);
 		ci.cancel();

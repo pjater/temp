@@ -32,7 +32,6 @@ public class PaneHudEditor extends Screen {
 		}
 	}
 
-	/** Everything Undo can bring back. */
 	private static final class Layout {
 		Map<String, PaneConfig.Hud> hud;
 		Map<String, float[]> vanilla;
@@ -84,7 +83,6 @@ public class PaneHudEditor extends Screen {
 		// nothing: no dimming and no blur, everything on your screen stays visible
 	}
 
-	// ------------------------------------------------------------------ undo and reset
 	private String snapshot() {
 		Layout l = new Layout();
 		l.hud = new java.util.TreeMap<>(PaneConfig.get().hud);
@@ -184,7 +182,6 @@ public class PaneHudEditor extends Screen {
 		}
 	}
 
-	/** Every position and size back to the start; what is switched on and how it looks stays. */
 	private void reset() {
 		commit();
 		for (PaneHud.Mod m : PaneHud.Mod.values()) {
@@ -198,7 +195,6 @@ public class PaneHudEditor extends Screen {
 		PaneConfig.save();
 	}
 
-	// ------------------------------------------------------------------ places
 	private float left(PaneHud.Mod m) {
 		return PaneHud.state(m).x * (this.width - PaneHud.width(m));
 	}
@@ -207,7 +203,6 @@ public class PaneHudEditor extends Screen {
 		return PaneHud.state(m).y * (this.height - PaneHud.height(m));
 	}
 
-	/** {x, y, w, h} of a vanilla part where it stands now. */
 	private float[] box(PaneVanilla.Part part) {
 		float[] b = PaneVanilla.box(part, this.width, this.height);
 		float[] o = PaneVanilla.offset(part);
@@ -261,11 +256,9 @@ public class PaneHudEditor extends Screen {
 		panel.show(id);
 	}
 
-	// ------------------------------------------------------------------ drawing
 	/** The name of the toolbar button under the mouse, or null. */
 	private String tooltip;
 
-	/** An icon button; its name shows under the toolbar while the mouse is on it. */
 	private float button(DrawContext c, String icon, String label, float x, float y, boolean enabled, boolean main,
 			int mx, int my, Runnable action) {
 		float w = 24f;
@@ -345,7 +338,6 @@ public class PaneHudEditor extends Screen {
 			PaneUi.rrect(c, 0, guideY, this.width, 1f, 0f, PaneUi.accent());
 		}
 
-		// ---- toolbar
 		float open = PaneAnim.openProgress(0f, 320f);
 		PaneUi.alpha = open;
 		boolean testWorld = PaneEditorWorld.active();
@@ -378,7 +370,6 @@ public class PaneHudEditor extends Screen {
 		PaneUi.alpha = 1f;
 		snapMenu(c, mouseX, mouseY, by + 45f);
 
-		// ---- the settings of one mod; it springs open and shrinks away again
 		float p = PaneAnim.spring("hude.panel", picked != null ? 1f : 0f);
 		if (p > 0.02f && !panel.id().isEmpty()) {
 			boolean open2 = picked != null;
@@ -448,7 +439,6 @@ public class PaneHudEditor extends Screen {
 		return x >= panelX && x < panelX + w && y >= panelY && y < panelY + panelH;
 	}
 
-	/** The fold-out list of every HUD mod on the left edge. */
 	private void drawer(DrawContext c, int mouseX, int mouseY) {
 		PaneHud.Mod[] all = PaneHud.Mod.values();
 		int rows = all.length + 3;
@@ -509,7 +499,6 @@ public class PaneHudEditor extends Screen {
 		hits.add(tab);
 	}
 
-	/** Puts the editor away; you stay in the world. */
 	private void hide() {
 		commit();
 		PaneConfig.save();
@@ -523,7 +512,6 @@ public class PaneHudEditor extends Screen {
 		this.client.setScreen(null);
 	}
 
-	// ------------------------------------------------------------------ input
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		changedAt = System.currentTimeMillis();

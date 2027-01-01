@@ -12,12 +12,10 @@ final class PaneMenu {
 	private PaneMenu() {
 	}
 
-	/** 0..1 since a moment; always done when animations are off. */
 	static float since(long at, float ms) {
 		return PaneAnim.enabled() ? PaneAnim.clamp01((System.currentTimeMillis() - at) / ms) : 1f;
 	}
 
-	/** Draws the box; everything up to {@link #end} scales with it. */
 	static void begin(DrawContext c, float menuX, float menuY, float x, float y, float w, float h, long openedAt,
 			boolean live, float open) {
 		// pops out of the cursor with a little bounce, and shrinks back when it closes
@@ -77,7 +75,6 @@ final class PaneMenu {
 				PaneUi.line(c, ix - 3.5f, iy + 4.5f, ix + 3.5f, iy + 4.5f, 1.2f, color);
 			}
 			case VIEW -> {
-				// an eye; the pupil grows
 				PaneUi.line(c, ix - 4.5f, iy, ix - 2f, iy - 2.8f, 1f, color);
 				PaneUi.line(c, ix - 2f, iy - 2.8f, ix + 2f, iy - 2.8f, 1f, color);
 				PaneUi.line(c, ix + 2f, iy - 2.8f, ix + 4.5f, iy, 1f, color);
@@ -103,7 +100,6 @@ final class PaneMenu {
 				PaneUi.line(c, ix - 4f + tilt, iy + 0.5f, ix + 4f, iy + 0.5f, 0.9f, color);
 			}
 			case DELETE -> {
-				// the lid lifts
 				float lid = waiting ? 2f : 1.8f * hv;
 				PaneUi.line(c, ix - 3.5f, iy - 2f - lid, ix + 3.5f, iy - 2f - lid * 1.4f, 1f, color);
 				PaneUi.line(c, ix - 1.2f, iy - 3.5f - lid, ix + 1.2f, iy - 3.5f - lid * 1.2f, 1f, color);

@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** The answer to a ping packet, for the Ping HUD mod. */
 @Mixin(ClientPlayNetworkHandler.class)
 public abstract class PingResultMixin {
 	@Inject(method = "onPingResult", at = @At("HEAD"), require = 0)

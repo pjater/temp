@@ -56,7 +56,7 @@ final class PaneLogo {
 		if (tex != null) {
 			tex.draw(c, x, y, size, size);
 		} else {
-			PaneUi.rrect(c, x, y, size, size, size / 3f, 0xFF7AA2FF);
+			PaneUi.rrect(c, x, y, size, size, size / 3f, 0xFF3B66FF);
 		}
 	}
 }

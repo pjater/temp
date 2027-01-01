@@ -113,12 +113,10 @@ final class PaneFoodIcons {
 		return sheet && PaneConfig.get().foodPackIcons;
 	}
 
-	/** Size of one saturation icon in a tooltip. */
 	static int tooltipSize() {
 		return useSheet() ? 7 : 9;
 	}
 
-	/** The yellow outline over a hunger icon; quarter is 1 to 4. */
 	static void outline(DrawContext c, int x, int y, int quarter, int color) {
 		if (useSheet()) {
 			c.drawTexture(RenderPipelines.GUI_TEXTURED, SHEET, x, y, (quarter - 1) * 9f, 0f, 9, 9, 256, 256, color);
@@ -153,7 +151,6 @@ final class PaneFoodIcons {
 		return true;
 	}
 
-	/** The dotted strip behind the hunger bar, width pixels from the right end. */
 	static void exhaustion(DrawContext c, int right, int top, int width, int color) {
 		if (useSheet()) {
 			c.drawTexture(RenderPipelines.GUI_TEXTURED, SHEET, right - width, top, 81f - width, 18f, width, 9, 256,

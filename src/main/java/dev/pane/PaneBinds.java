@@ -44,7 +44,6 @@ public final class PaneBinds {
 		return ALL.get(id);
 	}
 
-	/** Puts our bindings behind the vanilla ones, once. */
 	public static KeyBinding[] addTo(KeyBinding[] keys) {
 		List<KeyBinding> out = new ArrayList<>(Arrays.asList(keys));
 		for (KeyBinding b : ALL.values()) {

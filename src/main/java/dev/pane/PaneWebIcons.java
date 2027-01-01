@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Project pictures from Modrinth (often WebP) and CurseForge, fetched in the background. */
 final class PaneWebIcons {
 	private static final Map<String, PaneImages.Tex> DONE = new HashMap<>();
 	private static final Map<String, Boolean> ASKED = new HashMap<>();

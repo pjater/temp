@@ -9,7 +9,6 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Pane settings, stored in config/pane.json */
 public class PaneConfig {
 	public boolean enabled = true;
 	public boolean customFont = true;
@@ -38,13 +37,10 @@ public class PaneConfig {
 	/** True: the music card always controls Pane's own music, not the media playing on the PC. */
 	public boolean menuMusicOnly = false;
 	public int accent = 0;
-	/** Screenshots per row, 3 to 6. */
 	public int shotColumns = 4;
-	/** True: the skin preview in the wardrobe turns by itself. */
 	public boolean previewSpin = false;
 	/** True: the skin picked in Pane wins over the vanilla and Essential skin in your game. */
 	public boolean paneSkin = true;
-	/** Client mod "3D Skin Layers". */
 	public boolean skinLayers = true;
 	/** Content browsers: 0 list, 1 grid, 2 gallery; and whether grid and gallery cards show the icon. */
 	public int browserView = 0;
@@ -53,12 +49,10 @@ public class PaneConfig {
 	public boolean layersJacket = true;
 	public boolean layersSleeves = true;
 	public boolean layersPants = true;
-	/** Thickness multiplier, 1 to 2. */
 	public float layersDepth = 1f;
 	/** Blocks from the camera up to which players get 3D layers in game. */
 	public int layersDistance = 24;
 
-	// ---- client mods
 	/** Where a HUD mod stands: x and y are 0..1 of the room left on screen, so it survives resizing. */
 	public static final class Hud {
 		public boolean on;
@@ -66,7 +60,6 @@ public class PaneConfig {
 		public float y;
 		public float scale = 1f;
 		public boolean background = true;
-		/** Index into the HUD text colours. */
 		public int color = 0;
 		/** Coordinates only: extra lines. */
 		public boolean facing = false;
@@ -97,7 +90,6 @@ public class PaneConfig {
 	public java.util.Map<String, Hud> hud = new java.util.HashMap<>();
 	/** Shifts of vanilla HUD parts, by PaneVanilla.Part name, as a part of the screen. */
 	public java.util.Map<String, float[]> vanilla = new java.util.HashMap<>();
-	// ---- Food Info (food info on the HUD)
 	public boolean food = true;
 	public boolean foodSaturation = true;
 	/** What the food in your hand adds, flashing on the bar. */
@@ -108,7 +100,6 @@ public class PaneConfig {
 	public boolean foodShake = true;
 	/** True: a resource pack made for AppleSkin draws the icons. */
 	public boolean foodPackIcons = true;
-	/** Exact numbers while F3 is open. */
 	public boolean foodNumbers = true;
 	/** Tooltips: 0 off, 1 while holding Shift, 2 always. */
 	public int foodTooltip = 2;
@@ -116,7 +107,6 @@ public class PaneConfig {
 	public int foodColor = 2;
 	/** How visible the flashing icons get, 0 to 1. */
 	public float foodFlash = 0.65f;
-	// ---- Smelt Meter
 	public boolean smelt = true;
 	public boolean smeltFlame = true;
 	public boolean smeltArrow = true;
@@ -133,7 +123,6 @@ public class PaneConfig {
 	public int smeltTooltip = 1;
 	/** Text colour, an index into the HUD colours; 2 is yellow. */
 	public int smeltColor = 2;
-	// ---- Head Radar
 	public boolean radar = true;
 	public boolean radarHeads = true;
 	public int radarSize = 8;
@@ -151,7 +140,6 @@ public class PaneConfig {
 	public int radarCompassColor = 0;
 	/** Players (by UUID) that keep the game's dot. */
 	public java.util.Set<String> radarHidden = new java.util.HashSet<>();
-	// ---- Map Peek
 	public boolean peek = true;
 	public boolean peekHotbar = true;
 	public boolean peekInventory = true;
@@ -159,14 +147,12 @@ public class PaneConfig {
 	public int peekSize = 16;
 	public boolean peekPaper = true;
 	public boolean peekBorder = false;
-	/** An index into the HUD colours. */
 	public int peekColor = 0;
 	public boolean peekMarkers = false;
 	public boolean peekNumber = false;
 	/** Large picture: 0 off, 1 while holding Shift, 2 always. */
 	public int peekPreview = 1;
 	public int peekPreviewSize = 96;
-	// ---- Health Bars
 	public boolean vitals = true;
 	public boolean vitalsPlayers = true;
 	public boolean vitalsHostile = true;
@@ -195,7 +181,6 @@ public class PaneConfig {
 	public boolean vitalsByHealth = true;
 	/** Used when the colour does not follow the health. */
 	public int vitalsColor = 4;
-	// ---- Box Preview
 	public boolean box = true;
 	/** 0 while holding Shift, 1 always. */
 	public int boxWhen = 1;
@@ -207,17 +192,14 @@ public class PaneConfig {
 	/** Item on the box in your inventory: 0 off, 1 most, 2 first. */
 	public int boxIcon = 1;
 	public boolean boxEnder = true;
-	// ---- Low Fire (drops are in hundredths of a screen unit)
 	public boolean lowFire = true;
 	public int lowFireDrop = 30;
 	public boolean lowFireHide = false;
 	/** No fire at all while you have Fire Resistance. */
 	public boolean lowFireImmune = false;
-	// ---- Low Shield
 	public boolean lowShield = true;
 	public int lowShieldIdle = 20;
 	public int lowShieldBlocking = 15;
-	// ---- Chat Timestamps
 	public boolean chatTime = true;
 	/** 0 14:05, 1 14:05:09, 2 2:05 PM. */
 	public int chatFormat = 0;
@@ -225,7 +207,6 @@ public class PaneConfig {
 	public int chatColor = 5;
 	public boolean chatStack = true;
 	public int chatHistory = 500;
-	// ---- Custom Crosshair
 	public boolean crosshair = false;
 	public int crosshairShape = 0;
 	public int crosshairSize = 4;
@@ -237,11 +218,9 @@ public class PaneConfig {
 	public boolean crosshairAim = true;
 	public int crosshairAimColor = 4;
 	public boolean crosshairCooldown = true;
-	// ---- Chat Avatars
 	public boolean chatAvatars = true;
 	/** True: the face starts the line. False: it stands right before the name. */
 	public boolean avatarAtStart = false;
-	/** The outer layer of the skin (hat). */
 	public boolean avatarHat = true;
 	public boolean avatarSpace = true;
 	public boolean avatarShadow = true;
@@ -258,7 +237,6 @@ public class PaneConfig {
 	public java.util.Set<String> warnArmorOff = new java.util.HashSet<>();
 	/** Effect ids that never get the "ending" warning. */
 	public java.util.Set<String> warnEffectOff = new java.util.HashSet<>();
-	/** Where an effect may come from to be warned about. */
 	public boolean warnFromPotion = true;
 	public boolean warnFromFood = true;
 	public boolean warnFromTotem = true;
@@ -266,19 +244,15 @@ public class PaneConfig {
 	/** Projects (ids on both sites) whose updates you want from CurseForge instead of Modrinth. */
 	public java.util.Set<String> updateFromCurse = new java.util.HashSet<>();
 	public boolean warnSound = true;
-	/** The red message at the top of the screen. */
 	public boolean warnPill = true;
-	/** The moving red arrow at a nearly broken piece of armor. */
 	public boolean warnMarker = true;
 	/** HUD editor: what dragging snaps to. */
 	public boolean snapScreen = true;
 	public boolean snapMods = true;
 	public boolean snapVanilla = true;
-	/** Armor warns when this much of its durability is left, in percent. */
 	public int warnArmorPercent = 10;
 	/** An effect warns this many seconds before it ends. */
 	public int warnEffectSeconds = 10;
-	/** True once the old keys below were carried over to Minecraft's controls. */
 	public boolean keysMoved = false;
 	public boolean zoom = true;
 	/** GLFW key code of zoom (C). */
@@ -295,10 +269,8 @@ public class PaneConfig {
 	public int layersKey = 0;
 	/** The brightness you had before Fullbright, put back when it goes off. */
 	public double gammaBefore = 0.5;
-	/** Ids of mods you already got the "Pane does this too" question for. */
 	public java.util.Set<String> dupesSeen = new java.util.HashSet<>();
 
-	// ---- worlds and servers
 	public java.util.List<String> favoriteWorlds = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteServers = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteSkins = new java.util.ArrayList<>();
@@ -308,7 +280,6 @@ public class PaneConfig {
 
 	public static final int[] ACCENTS = {0x3B66FF, 0x8B5CF6, 0x5E9E48, 0xC2433B, 0xD99A32};
 	public static final String[] ACCENT_NAMES = {"Blue", "Purple", "Green", "Red", "Orange"};
-	/** Strength of the veil behind menus. */
 	public static final int DIM_ALPHA = 0xA0;
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

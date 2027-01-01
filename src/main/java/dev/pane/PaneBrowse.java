@@ -13,7 +13,6 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** The "Get ..." button on vanilla screens: its look, and its place, worked out anew every frame. */
 public final class PaneBrowse {
 	private static final Map<ClickableWidget, java.lang.ref.WeakReference<Screen>> BUTTONS = new WeakHashMap<>();
 
@@ -32,7 +31,6 @@ public final class PaneBrowse {
 		int w = Math.round(textWidth) + 30;
 		b.setWidth(w);
 		if (screen instanceof SelectWorldScreen && PaneConfig.get().themedGuis) {
-			// in the top bar, opposite the logo
 			b.setPosition(screen.width - w - 10, 5);
 			return;
 		}

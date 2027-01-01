@@ -6,7 +6,6 @@ import net.minecraft.entity.LivingEntity;
 
 import java.util.List;
 
-/** Custom Crosshair. */
 public final class PaneCrosshair {
 	private PaneCrosshair() {
 	}

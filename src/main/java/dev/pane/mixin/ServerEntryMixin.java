@@ -17,7 +17,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The pin star on a server card. */
 @Mixin(MultiplayerServerListWidget.ServerEntry.class)
 public abstract class ServerEntryMixin {
 	@Shadow @Final private MultiplayerScreen screen;

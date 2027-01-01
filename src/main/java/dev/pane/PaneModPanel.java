@@ -50,14 +50,10 @@ final class PaneModPanel {
 	private final List<Hit> hits = new ArrayList<>();
 	private final PaneScroll scroll = new PaneScroll();
 	private String id = "";
-	/** Warnings: whether the list of armor pieces is folded out. */
 	private boolean armorList;
 	private boolean effectList;
-	/** Head Radar: whether the list of players is folded out. */
 	private boolean playerList;
-	/** Health Bars: whether the list of entity kinds is folded out. */
 	private boolean entityList;
-	/** The key row that waits for a key. */
 	private boolean binding;
 	/** The slider being dragged, by its label. */
 	private String held;
@@ -173,7 +169,6 @@ final class PaneModPanel {
 		PaneConfig.save();
 	}
 
-	// ------------------------------------------------------------------ the rows of each mod
 	private static Row row(List<Row> out, Kind kind, String icon, String label) {
 		Row r = new Row();
 		r.kind = kind;
@@ -208,7 +203,6 @@ final class PaneModPanel {
 		r.options = options;
 	}
 
-	/** The key of this mod: the same binding as in Options > Controls. */
 	private void key(List<Row> out) {
 		row(out, Kind.KEY, "key", "Key").value = binding ? "Press a key..." : PaneBinds.keyName(id);
 		List<String> clashes = PaneBinds.clashes(id);
@@ -395,7 +389,6 @@ final class PaneModPanel {
 		}
 	}
 
-	/** One switch per player who is online; switched off players keep the game's dot. */
 	private static void radarPlayers(List<Row> out, PaneConfig cfg) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.getNetworkHandler() == null || client.player == null) {
@@ -604,7 +597,6 @@ final class PaneModPanel {
 	private static final String[][] ARMOR_PARTS = {{"helmet", "Helmet"}, {"chestplate", "Chestplate"},
 		{"leggings", "Leggings"}, {"boots", "Boots"}};
 
-	/** One switch per armor piece; switched off pieces are kept by item id. */
 	private static void armorItems(List<Row> out, PaneConfig cfg) {
 		for (String[] kind : ARMOR_KINDS) {
 			section(out, kind[1]);
@@ -625,7 +617,6 @@ final class PaneModPanel {
 		});
 	}
 
-	// ------------------------------------------------------------------ drawing
 	/** mouseX and mouseY below 0 mean the panel is covered; down is the left button. */
 	void render(DrawContext c, TextRenderer tr, float x, float y, float w, float h, float mouseX, float mouseY,
 			boolean down, float dt, Runnable close) {
@@ -644,7 +635,6 @@ final class PaneModPanel {
 		}
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.FIELD);
 
-		// header
 		int accent = PaneUi.accent();
 		Boolean on = enabled(id);
 		PaneUi.rrect(c, x + 8f, y + 8f, 20f, 20f, 6f, PaneUi.fade(accent, on == null || on ? 0.45f : 0.16f));
@@ -822,7 +812,6 @@ final class PaneModPanel {
 		return y + 16f;
 	}
 
-	// ------------------------------------------------------------------ input
 	boolean click(float x, float y) {
 		mx = x;
 		my = y;

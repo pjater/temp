@@ -114,7 +114,6 @@ final class PaneMods {
 		}
 	}
 
-	// ------------------------------------------------------------------ icon tiles
 	private static final Map<String, Optional<PaneImages.Tex>> TILES = new HashMap<>();
 	private static final Map<String, Integer> COLORS = new HashMap<>();
 

@@ -16,7 +16,6 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
-/** Pane's own page of a project: description, pictures and the install button. */
 public final class PaneProjectScreen extends Screen {
 	private record Area(float x, float y, float w, float h, Runnable action) {
 	}

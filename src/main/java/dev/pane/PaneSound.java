@@ -6,11 +6,6 @@ import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 
-/**
- * Pane's interface sounds. Every kind of slider has its own voice: redesigned vanilla sliders, Pane's own
- * setting sliders (soft) and the volume bars (a little drop). Each is higher towards the right and knocks at
- * either end.
- */
 public final class PaneSound {
 	private record Voice(SoundEvent tick, SoundEvent end, float tickVolume, float endVolume, float low, float range) {
 	}
@@ -33,17 +28,14 @@ public final class PaneSound {
 		return SoundEvent.of(Identifier.of("pane", name));
 	}
 
-	/** A redesigned vanilla slider moved; value is 0..1. */
 	public static void vanilla(double value) {
 		play(VANILLA, value);
 	}
 
-	/** One of Pane's own sliders moved. */
 	public static void slide(double value) {
 		play(SOFT, value);
 	}
 
-	/** A volume or seek bar moved. */
 	public static void media(double value) {
 		play(DROP, value);
 	}

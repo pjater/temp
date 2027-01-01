@@ -24,10 +24,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * Screenshot editor: pen, marker, line, arrow, box, blur, text, crop, rotate, mirror and light/colour
- * sliders, with undo and redo. Save writes over the screenshot; the arrow next to it saves a copy instead.
- */
 final class PaneEditorScreen extends PanePanelScreen {
 	private enum Tool {
 		PEN("Pen"), MARKER("Marker"), LINE("Line"), ARROW("Arrow"), BOX("Box"), BLUR("Blur"), TEXT("Text"), CROP("Crop");
@@ -199,7 +195,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		dirty = null;
 	}
 
-	// ================================================================== drawing the screen
 	@Override
 	protected void content(DrawContext c) {
 		float m = 12f;
@@ -213,12 +208,10 @@ final class PaneEditorScreen extends PanePanelScreen {
 			picture(c, left, top, vw - left - right, vh - top - bottom, shown);
 		}
 		PaneUi.alpha = shown;
-		// the three panels slide in from their own edge
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(0f, (shown - 1f) * 24f);
 		PaneUi.glass(c, m, m, vw - 2f * m, 32f, 11f, 0xFF161A23, 0x24FFFFFF);
 
-		// ---- top bar
 		boolean leaving = System.currentTimeMillis() < leaveUntil;
 		float by = m + 7f;
 		if (leaving) {
@@ -232,7 +225,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		iconButton(c, "edit.redo", REDO, "Redo", bx + 28f, by, 24f, false, this::redo);
 		iconButton(c, "edit.rotate", ROTATE, "Rotate", bx + 62f, by, 24f, false, this::rotate);
 		iconButton(c, "edit.flip", MIRROR, "Mirror", bx + 90f, by, 24f, false, this::mirror);
-		// Save, with an arrow that offers the other way of saving
 		float sx = vw - m - 8f - 74f;
 		button(c, "edit.save", saving ? "Saving..." : "Save", sx, by, 54f, true, () -> save(false));
 		float unfold = PaneAnim.approach("edit.savemenu", saveMenu ? 1f : 0f, 16f);
@@ -249,7 +241,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		c.getMatrices().translate((shown - 1f) * 30f, 0f);
 		PaneUi.glass(c, m, top, 42f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
 
-		// ---- tools
 		Tool[] tools = Tool.values();
 		float step = Math.min(21f, (vh - top - m - 9f) / tools.length);
 		for (int i = 0; i < tools.length; i++) {
@@ -275,7 +266,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		c.getMatrices().translate((1f - shown) * 30f, 0f);
 		PaneUi.glass(c, vw - m - 116f, top, 116f, vh - top - m, 11f, 0xFF161A23, 0x24FFFFFF);
 
-		// ---- colours, thickness and sliders
 		float px = vw - m - 108f;
 		float pw = 100f;
 		for (int i = 0; i < COLORS.length; i++) {
@@ -319,7 +309,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 			refreshAll();
 		});
 
-		// ---- hint line
 		String hint;
 		if (System.currentTimeMillis() < messageUntil) {
 			hint = message;
@@ -411,7 +400,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		}
 	}
 
-	/** Redraws the part of the preview that shows this rectangle of the full picture. */
 	private void updatePreview(Rectangle r) {
 		double sx = (double) small.getWidth() / work.getWidth();
 		double sy = (double) small.getHeight() / work.getHeight();
@@ -443,7 +431,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		preview.upload();
 	}
 
-	/** After the sliders moved: same pixels, new light and colour. */
 	private void refreshAll() {
 		if (preview != null) {
 			paintPreview(new Rectangle(0, 0, preview.w, preview.h));
@@ -472,7 +459,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		return v <= 0f ? 0 : v >= 255f ? 255 : Math.round(v);
 	}
 
-	// ================================================================== editing
 	private float[] imagePoint() {
 		return new float[] {
 			Math.max(0f, Math.min(work.getWidth(), (mx - ix) / iw * work.getWidth())),
@@ -757,7 +743,6 @@ final class PaneEditorScreen extends PanePanelScreen {
 		close();
 	}
 
-	// ================================================================== input
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		if (moving()) {

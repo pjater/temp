@@ -15,7 +15,6 @@ import java.net.URI;
 /** Album art of the media playing on the PC: loaded in the background, drawn with rounded corners. */
 public final class PaneCover {
 	private static final Identifier ID = Identifier.of("pane", "media/cover");
-	/** Resolution the source picture is kept at. */
 	private static final int SIZE = 256;
 	private static String wanted = "";
 	private static BufferedImage picture;

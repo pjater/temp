@@ -26,7 +26,6 @@ public final class PaneChatTime {
 		return cfg.enabled && cfg.chatTime;
 	}
 
-	/** The message as it goes into the chat. remove is set when the line before it has to go. */
 	public static Text decorate(Text message, List<ChatHudLine> lines, Runnable refresh) {
 		if (!on()) {
 			lastLine = null;

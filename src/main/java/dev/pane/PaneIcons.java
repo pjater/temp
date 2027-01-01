@@ -14,10 +14,6 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 
-/**
- * The menu icons as anti-aliased vector art on a 16x16 grid. They are rendered once at the exact
- * on-screen pixel size, in white, and tinted when drawn. Pure Java2D, no Minecraft classes.
- */
 final class PaneIcons {
 	private static final Color FULL = Color.WHITE;
 	private static final Color SOFT = new Color(255, 255, 255, 150);
@@ -295,7 +291,6 @@ final class PaneIcons {
 		g.fill(new RoundRectangle2D.Double(11, 3, 2.4, 10, 1.2, 1.2));
 	}
 
-	/** Singleplayer: one person, drawn in the same line style as the multiplayer globe. */
 	private static void person(Graphics2D g) {
 		stroke(g, 1.15f);
 		g.draw(oval(8, 5.0, 2.9));

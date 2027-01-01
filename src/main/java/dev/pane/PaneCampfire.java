@@ -72,7 +72,6 @@ final class PaneCampfire {
 		}
 	}
 
-	/** (x, y) is the middle of the block's bottom on screen, size one block. */
 	static void draw(DrawContext c, float x, float y, float size) {
 		if (log == null || lit == null || fire == null) {
 			return;
@@ -85,22 +84,18 @@ final class PaneCampfire {
 		// ash
 		face(c, log, x, y, size, 10, 15, 6, 1, 1, SOUTH, 5, 1, 16, 11, 1, 16, 5, 0, 16);
 		spark(c, now, x, y, size, 0, 8, 16, 6, FULL, 11, 1, 0, 11, 1, 16, 5, 1, 0);
-		// lower log on the far side (x 11..15)
 		face(c, log, x, y, size, 0, 0, 16, 4, 1, TOP, 15, 4, 0, 15, 4, 16, 11, 4, 0);
 		spark(c, now, x, y, size, 0, 1, 16, 4, FULL, 11, 4, 16, 11, 4, 0, 11, 0, 16);
 		face(c, log, x, y, size, 0, 4, 4, 4, 1, SOUTH, 11, 4, 16, 15, 4, 16, 11, 0, 16);
-		// lower log on the near side (x 1..5)
 		face(c, log, x, y, size, 0, 0, 16, 4, 1, TOP, 5, 4, 0, 5, 4, 16, 1, 4, 0);
 		face(c, log, x, y, size, 0, 0, 16, 4, 1, WEST, 1, 4, 16, 1, 4, 0, 1, 0, 16);
 		face(c, log, x, y, size, 0, 4, 4, 4, 1, SOUTH, 1, 4, 16, 5, 4, 16, 1, 0, 16);
-		// far upper log (z 1..5)
 		face(c, log, x, y, size, 0, 0, 16, 4, 1, TOP, 16, 7, 5, 0, 7, 5, 16, 7, 1);
 		face(c, log, x, y, size, 0, 4, 4, 4, 1, WEST, 0, 7, 1, 0, 7, 5, 0, 3, 1);
 		spark(c, now, x, y, size, 0, 0, 16, 4, FULL, 16, 7, 5, 0, 7, 5, 16, 3, 5);
 
 		flames(c, now, x, y, size);
 
-		// near upper log (z 11..15)
 		face(c, log, x, y, size, 0, 0, 16, 4, 1, TOP, 16, 7, 15, 0, 7, 15, 16, 7, 11);
 		face(c, log, x, y, size, 0, 4, 4, 4, 1, WEST, 0, 7, 11, 0, 7, 15, 0, 3, 11);
 		spark(c, now, x, y, size, 0, 0, 16, 4, FULL, 0, 7, 15, 16, 7, 15, 0, 3, 15);

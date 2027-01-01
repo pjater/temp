@@ -79,7 +79,6 @@ public final class PaneOpenFx {
 		covered = t >= 1f;
 	}
 
-	/** Opens the screen once the full sheet has been on screen; not from inside drawing. */
 	static void tick(MinecraftClient mc) {
 		long age = System.currentTimeMillis() - startedAt;
 		if (open == null || !covered && age < 1000L) {

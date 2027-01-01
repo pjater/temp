@@ -11,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Tells Map Peek that a slot belongs to the hotbar. */
 @Mixin(InGameHud.class)
 public abstract class MapHotbarMixin {
 	@Inject(method = "renderHotbarItem", at = @At("HEAD"), require = 0)

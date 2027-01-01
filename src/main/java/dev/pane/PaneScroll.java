@@ -2,7 +2,6 @@ package dev.pane;
 
 import net.minecraft.client.gui.DrawContext;
 
-/** Smooth pixel scrolling with a draggable bar. */
 final class PaneScroll {
 	float target;
 	float pos;

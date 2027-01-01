@@ -14,7 +14,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 
-/** Pictures in memory and on the graphics card, for the screenshot viewer and editor. */
 final class PaneImages {
 	private static int next;
 
@@ -44,7 +43,6 @@ final class PaneImages {
 			texture.upload();
 		}
 
-		/** Draws the whole picture into the rectangle (layout units). */
 		void draw(DrawContext c, float x, float y, float dw, float dh) {
 			c.getMatrices().pushMatrix();
 			c.getMatrices().translate(Math.round(x * PaneUi.px) / PaneUi.px, Math.round(y * PaneUi.px) / PaneUi.px);
@@ -71,7 +69,6 @@ final class PaneImages {
 		return t;
 	}
 
-	/** Reads a picture as ARGB. */
 	static BufferedImage read(File file) throws IOException {
 		BufferedImage in = ImageIO.read(file);
 		if (in == null) {
@@ -88,7 +85,6 @@ final class PaneImages {
 		return out;
 	}
 
-	/** Smooth resize, good for making a picture smaller. */
 	static BufferedImage scale(BufferedImage in, int w, int h) {
 		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = out.createGraphics();

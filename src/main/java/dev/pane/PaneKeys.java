@@ -3,12 +3,10 @@ package dev.pane;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 
-/** What the Pane keys do while you are playing. */
 public final class PaneKeys {
 	private PaneKeys() {
 	}
 
-	/** A key went down during play. Returns true when nothing else should see it. */
 	public static boolean press(KeyInput input) {
 		if (!PaneConfig.get().enabled) {
 			return false;
@@ -21,7 +19,6 @@ public final class PaneKeys {
 		return false;
 	}
 
-	/** The same for a mouse button, for keys bound to one in Controls. */
 	public static void pressMouse(int button) {
 		if (!PaneConfig.get().enabled) {
 			return;

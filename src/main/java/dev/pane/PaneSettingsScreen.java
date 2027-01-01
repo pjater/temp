@@ -157,7 +157,6 @@ public class PaneSettingsScreen extends Screen {
 		float y = (vh - h) / 2f + (1f - open) * 12f;
 		PaneUi.glass(c, x, y, w, h, 14f, 0xEE12141B, 0x30FFFFFF);
 
-		// ---- left rail
 		float rail = 116f;
 		PaneUi.text(c, tr, "Settings", x + 16f, y + 16f, PaneUi.TEXT, 1.35f, true, false);
 		long now = System.nanoTime();
@@ -166,7 +165,6 @@ public class PaneSettingsScreen extends Screen {
 		float pillTarget = y + 46f + category * 24f;
 		pill = Float.isNaN(pill) || !PaneAnim.enabled() ? pillTarget
 			: pill + (pillTarget - pill) * (1f - (float) Math.exp(-dt * 16f));
-		// the highlight glides from one category to the next
 		PaneUi.rrect(c, x + 8f, pill, rail - 16f, 21f, 7f, PaneUi.fade(accent, 0.28f));
 		PaneUi.rrect(c, x + 8f, pill + 5f, 2.5f, 11f, 1.2f, accent);
 		for (int i = 0; i < CATEGORIES.length; i++) {
@@ -205,7 +203,6 @@ public class PaneSettingsScreen extends Screen {
 		}
 		PaneUi.rrect(c, x + rail, y + 12f, 1f / PaneUi.px, h - 24f, 0f, 0x22FFFFFF);
 
-		// ---- switches
 		boolean showPreview = w >= 440f;
 		float preview = showPreview ? 150f : 0f;
 		float lx = x + rail + 12f;
@@ -278,7 +275,6 @@ public class PaneSettingsScreen extends Screen {
 			preview(c, tr, x + w - preview - 12f, y + 42f, preview, 100f, accent);
 		}
 
-		// ---- done
 		float dx = x + w - 82f;
 		float dy = y + h - 30f;
 		float dh = hover("set.done", dx, dy, 70f, 20f);
@@ -313,7 +309,6 @@ public class PaneSettingsScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	/** One small, thin ring where you clicked. */
 	private void ripple(DrawContext c, int accent) {
 		float t = (System.currentTimeMillis() - rippleAt) / 240f;
 		if (t >= 1f || !PaneAnim.enabled()) {
@@ -486,7 +481,6 @@ public class PaneSettingsScreen extends Screen {
 	public boolean mouseReleased(Click click) {
 		draggingBar = false;
 		if (draggingVolume >= 0) {
-			// let go of the click volume: hear how loud it is now
 			if (draggingVolume == 0) {
 				PaneSound.click(1f);
 			}

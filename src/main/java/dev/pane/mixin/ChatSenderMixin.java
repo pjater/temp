@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.time.Instant;
 
-/** Remembers who a message is from while it goes into the chat. */
 @Mixin(MessageHandler.class)
 public abstract class ChatSenderMixin {
 	@Inject(method = "processChatMessageInternal", at = @At("HEAD"), require = 0)

@@ -25,7 +25,6 @@ import java.util.WeakHashMap;
  * draws itself, so it wraps, fades and scrolls with the message.
  */
 public final class PaneAvatars {
-	/** Message with a face, to the message as it came in; for the log file. */
 	private static final Map<Text, Text> BEFORE = new WeakHashMap<>();
 	private static boolean player;
 	private static boolean server;
@@ -44,7 +43,6 @@ public final class PaneAvatars {
 		sender = from;
 	}
 
-	/** A message of the server is about to be shown. */
 	public static void fromServer() {
 		server = true;
 	}
@@ -55,7 +53,6 @@ public final class PaneAvatars {
 		sender = null;
 	}
 
-	/** The message as the chat should show it. Messages of the game and of other mods stay as they are. */
 	public static Text decorate(Text message) {
 		PaneConfig cfg = PaneConfig.get();
 		MinecraftClient mc = MinecraftClient.getInstance();
@@ -128,7 +125,6 @@ public final class PaneAvatars {
 		}
 	}
 
-	/** True when the server already put a face or icon in the message. */
 	private static boolean hasObject(Text text) {
 		if (text.getContent() instanceof ObjectTextContent) {
 			return true;

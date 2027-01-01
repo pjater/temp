@@ -13,23 +13,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Your own skin as a little figure standing in the menu world. It is drawn with the same projection as the
- * world (each skin face is one affine-transformed quad) and it breathes, looks at the cursor, waves and jumps.
- */
 final class PanePlayer {
 	/** How far the camera looks down on the figure in the menu world. */
 	private static final float WORLD_PITCH = (float) Math.toRadians(32);
 	private static final long WAVE_EVERY = 11_000L;
 	private static final long WAVE_TIME = 2_400L;
 
-	/** Body rotation, changed by dragging the figure. */
 	float yaw = 0.2f;
-	/** Draws the outer skin layer as blocks, when that client mod is on. */
 	boolean layers = true;
-	/** Shows your cape on the figure. */
 	boolean cape = true;
-	/** Shows elytra wings instead of the cape. */
 	boolean elytra;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
@@ -89,7 +81,6 @@ final class PanePlayer {
 
 		List<Part> parts = parts(armW, swing * (1 - wave), rightRz, -swing, leftRz, headPitch + nod, headYaw, wave * 0.08f);
 
-		// soft shadow on the ground
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
 		m.translate(px, py);
@@ -113,7 +104,6 @@ final class PanePlayer {
 		}
 	}
 
-	/** A still figure for the wardrobe, turned to {@code turn} and seen from a little above. */
 	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
 		camera(pitch);
 		yaw = turn;
@@ -133,7 +123,6 @@ final class PanePlayer {
 		}
 	}
 
-	/** The cape hangs behind the body: 10 wide, 16 long, 1 thick, on a 64x32 texture. */
 	private void cape(DrawContext c, float px, float py, float unit) {
 		Identifier id = cape ? PaneCape.menuTexture() : null;
 		if (elytra) {
@@ -153,7 +142,6 @@ final class PanePlayer {
 		face(c, id, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, 1, 0, 10, 1, 32);
 	}
 
-	// ------------------------------------------------------------------ with 3D layers
 	private static int textures;
 	private Identifier canvasId;
 	private NativeImageBackedTexture canvas;
@@ -250,7 +238,6 @@ final class PanePlayer {
 		add(faces, place(p, x0, y0, z1), place(p, x1, y0, z1), place(p, x0, y0, z0), u + d + w, v, w, d, -0.14f);
 	}
 
-	/** a, b, d: texture top-left, top-right and bottom-left, in figure space. */
 	private void add(List<PaneRaster.Face> faces, float[] a, float[] b, float[] d, int u, int v, int tw, int th,
 			float shade) {
 		float x = a[0], y = -(a[1] * cosP - a[2] * sinP), z = a[2] * cosP + a[1] * sinP;
@@ -267,11 +254,9 @@ final class PanePlayer {
 		sinP = (float) Math.sin(pitch);
 	}
 
-	/** The six body parts, sorted far to near. */
 	private List<Part> parts(float armW, float rightRx, float rightRz, float leftRx, float leftRz, float headRx,
 			float headRy, float headRz) {
 		List<Part> parts = new ArrayList<>();
-		// legs
 		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, 0, 0, -0.02f));
 		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, 0, 0, 0.02f));
 		parts.add(new Part(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32, 0, 12, 0, 0, 0));
@@ -339,12 +324,12 @@ final class PanePlayer {
 		float z0 = p.z0() - grow, z1 = p.z0() + p.d() + grow;
 		int w = (int) p.w(), h = (int) p.h(), d = (int) p.d();
 		// corners per face: texture top-left, top-right, bottom-left
-		face(c, skin, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, u + d, v + d, w, h, 64);           // front
-		face(c, skin, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, u + d + w + d, v + d, w, h, 64);   // back
-		face(c, skin, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h, 64);               // right
-		face(c, skin, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h, 64);       // left
-		face(c, skin, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d, 64);               // top
-		face(c, skin, p, px, py, unit, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d, 64);           // bottom
+		face(c, skin, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, u + d, v + d, w, h, 64);
+		face(c, skin, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, u + d + w + d, v + d, w, h, 64);
+		face(c, skin, p, px, py, unit, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h, 64);
+		face(c, skin, p, px, py, unit, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h, 64);
+		face(c, skin, p, px, py, unit, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d, 64);
+		face(c, skin, p, px, py, unit, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d, 64);
 	}
 
 	private void face(DrawContext c, Identifier skin, Part p, float px, float py, float unit,
@@ -355,7 +340,7 @@ final class PanePlayer {
 		float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
 		float vx = px + d[0] * unit - x, vy = py - (d[1] * cosP - d[2] * sinP) * unit - y;
 		if (ux * vy - uy * vx <= 0.01f) {
-			return; // faces away from the camera
+			return;
 		}
 		// simple light: warm from the campfire on the right, cool in the shade
 		float side = ux / (float) Math.max(0.001, Math.hypot(ux, uy));

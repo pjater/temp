@@ -99,7 +99,6 @@ final class PaneWarnings {
 		alarm = alarm >= 8 ? -1 : alarm + 1;
 	}
 
-	/** Damageable and at or under the limit that was set. */
 	private static boolean nearlyBroken(ItemStack stack) {
 		return stack.isDamageable() && stack.getMaxDamage() - stack.getDamage()
 			<= Math.max(1, stack.getMaxDamage() * PaneConfig.get().warnArmorPercent / 100);

@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Turns a project description (Markdown or HTML) into blocks, keeping where every link goes. */
 final class PaneMarkdown {
 	/** A piece of text; url is null when it is not a link. */
 	record Span(String text, String url) {
@@ -68,7 +67,6 @@ final class PaneMarkdown {
 			.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
 			.replace("&#39;", "'").replace("&amp;", "&");
 
-		// [text][name] with "[name]: address" somewhere else
 		Map<String, String> named = new HashMap<>();
 		s = replace(DEFINITION, s, m -> {
 			named.put(m.group(1).toLowerCase(Locale.ROOT), m.group(2));
@@ -138,7 +136,6 @@ final class PaneMarkdown {
 		}
 	}
 
-	/** Badges and drawings (SVG) cannot be shown as pictures: with a link they become a button. */
 	private static void picture(String alt, String source, String link, String base, List<Block> out,
 			List<Span> buttons) {
 		String url = address(source, base);

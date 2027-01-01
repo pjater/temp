@@ -82,7 +82,6 @@ final class PaneEssential {
 		MinecraftClient.getInstance().setScreen((Screen) screen.getConstructor().newInstance());
 	}
 
-	/** Opens Essential's own wardrobe, which makes Essential load the saved skins. */
 	static void openWardrobe(Consumer<String> error) {
 		run(error, () -> open("gg.essential.gui.wardrobe.Wardrobe"));
 	}

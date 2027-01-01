@@ -116,7 +116,6 @@ public final class PaneAccounts {
 		return id == null ? "" : id.toString();
 	}
 
-	// ------------------------------------------------------------------ switching
 	/** Must run on the render thread, outside a world. */
 	public static void useLaunchAccount() {
 		if (launch != null) {
@@ -148,7 +147,6 @@ public final class PaneAccounts {
 		});
 	}
 
-	/** Device-code sign-in for a new account. code receives (user code, website). */
 	public static void addAccount(BiConsumer<String, String> code, BooleanSupplier cancelled,
 			BiConsumer<String, Boolean> status) {
 		background(status, () -> {
@@ -267,7 +265,6 @@ public final class PaneAccounts {
 		});
 	}
 
-	// ------------------------------------------------------------------ plumbing
 	private interface Task {
 		void run() throws Exception;
 	}

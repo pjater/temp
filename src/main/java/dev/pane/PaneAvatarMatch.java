@@ -8,7 +8,6 @@ final class PaneAvatarMatch {
 	private PaneAvatarMatch() {
 	}
 
-	/** Where a name starts: which piece of the message, how far into it, and which name. */
 	record Spot(int piece, int offset, String name) {
 	}
 

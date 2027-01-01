@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The HUD mods: what they are, how big they are and how they are drawn, in game and in the editor. */
 public final class PaneHud {
 	enum Mod {
 		FPS("FPS", true, 0f, 0f, "Badge", "Text", "Vanilla"),
@@ -47,7 +46,6 @@ public final class PaneHud {
 		}
 	}
 
-	/** An effect as the HUD shows it; seconds below 0 means forever. */
 	record Effect(String id, String name, Identifier icon, int color, int seconds, float part) {
 	}
 
@@ -82,7 +80,6 @@ public final class PaneHud {
 		return Math.max(0.5f, Math.min(2f, state(mod).scale));
 	}
 
-	/** Size on screen, with the chosen scale. */
 	static float width(Mod mod) {
 		return baseWidth(mod) * scale(mod);
 	}
@@ -95,7 +92,6 @@ public final class PaneHud {
 		return Math.floorMod(state(mod).style, mod.styles.length);
 	}
 
-	/** The last style of every mod: drawn with the game's own textures and font. */
 	static boolean vanilla(Mod mod) {
 		return style(mod) == mod.styles.length - 1;
 	}
@@ -142,7 +138,6 @@ public final class PaneHud {
 		};
 	}
 
-	/** The effects you have; in the HUD editor two examples when you have none. */
 	static List<Effect> effects() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		List<Effect> out = new ArrayList<>();
@@ -169,13 +164,11 @@ public final class PaneHud {
 		return out;
 	}
 
-	/** Whether a mod is on screen right now: switched on, and its key held when it asks for that. */
 	private static boolean visible(Mod mod) {
 		PaneConfig.Hud s = state(mod);
 		return s.on && (!s.hold || PaneBinds.held("hud." + mod.name()));
 	}
 
-	/** Called at the end of the in-game HUD. */
 	public static void render(DrawContext c) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!PaneConfig.get().enabled || mc.player == null || mc.options.hudHidden
@@ -209,12 +202,10 @@ public final class PaneHud {
 		cost += ((System.nanoTime() - started) / 1_000_000f - cost) * 0.02f;
 	}
 
-	/** The small picture of a mod, centred on cx, cy and about 10 units wide. */
 	static void icon(DrawContext c, Mod mod, float cx, float cy, int color) {
 		PaneUi.vector(c, "m_" + mod.name().toLowerCase(java.util.Locale.ROOT), cx, cy, 11f, color);
 	}
 
-	/** Draws one mod with its top left corner at x, y. Without a world it shows example values. */
 	static void draw(DrawContext c, Mod mod, float x, float y) {
 		PaneConfig.Hud s = state(mod);
 		float scale = scale(mod);
@@ -273,7 +264,6 @@ public final class PaneHud {
 		}
 	}
 
-	/** One number: as a badge with a coloured icon tile, or as plain text. */
 	private static void stat(DrawContext c, TextRenderer tr, Mod mod, float w, String value, String unit, int tone) {
 		if (style(mod) == 1) {
 			label(c, tr, w, value, unit);
@@ -506,7 +496,6 @@ public final class PaneHud {
 			Math.min(1f, stack.getCount() / (float) Math.max(1, stack.getMaxCount())));
 	}
 
-	/** Width of one slot in the Row style, wider when its value needs it. */
 	private static float cell(TextRenderer tr, Gear gear) {
 		return state(Mod.ARMOR).numbers ? Math.max(22f, PaneUi.width(tr, gear.value(), 0.65f, true) + 4f) : 22f;
 	}

@@ -25,7 +25,6 @@ public final class PaneTabs {
 		return PaneConfig.get().enabled && PaneConfig.get().themedGuis;
 	}
 
-	/** Drawn once, under all the tab buttons. */
 	public static void bar(DrawContext c, Object nav, List<? extends Element> children) {
 		PaneRender.glassUnits();
 		TabButtonWidget open = null;
@@ -59,7 +58,6 @@ public final class PaneTabs {
 		PaneUi.alpha = 1f;
 	}
 
-	/** Hover light and the label, exactly in the middle of the card. */
 	public static void tab(DrawContext c, TabButtonWidget tab) {
 		PaneRender.glassUnits();
 		PaneUi.alpha = PaneAnim.widgetIntro(tab);
@@ -76,7 +74,6 @@ public final class PaneTabs {
 		PaneUi.alpha = 1f;
 	}
 
-	/** Sideways offset of a widget of the tab page right after switching. */
 	public static float slide(ClickableWidget w) {
 		long age = System.currentTimeMillis() - switchedAt;
 		var screen = MinecraftClient.getInstance().currentScreen;

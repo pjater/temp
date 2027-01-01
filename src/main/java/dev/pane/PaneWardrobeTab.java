@@ -15,7 +15,6 @@ import java.util.List;
 final class PaneWardrobeTab {
 	/** Set when leaving for Essential's wardrobe, so coming back lands on ours again. */
 	static boolean resume;
-	/** Set while Essential has not loaded its skins yet; the import then runs by itself once it has. */
 	private static boolean essentialPending;
 
 	private final PaneTitleScreen s;
@@ -36,7 +35,6 @@ final class PaneWardrobeTab {
 	private float previewPitch = 0.2f;
 	private long previewResetAt;
 	private long refreshedAt;
-	/** The preview shows the elytra instead of the cape. */
 	private boolean elytra;
 
 	PaneWardrobeTab(PaneTitleScreen screen) {
@@ -47,7 +45,6 @@ final class PaneWardrobeTab {
 		ownWardrobe = own;
 	}
 
-	/** Dragging the preview. */
 	void turn(float dx, float dy) {
 		previewYaw += dx * 0.03f;
 		previewPitch = Math.max(-0.1f, Math.min(0.65f, previewPitch + dy * 0.01f));
@@ -182,14 +179,13 @@ final class PaneWardrobeTab {
 		PaneUi.alpha = 1f;
 	}
 
-	/** "No cape", your account capes and your own files. */
 	private void capeList(DrawContext c, TextRenderer tr, float[] r, float listW) {
 		float top = r[1] + 54f;
 		smallButton(c, tr, "pane.ward.addcape", "Add cape", r[0] + 10f, top, false, () -> PaneCape.addFromFile(s::say));
 		top += 24f;
 		float view = r[1] + r[3] - 6f - top;
 		List<PaneCape.Cape> capes = new java.util.ArrayList<>();
-		capes.add(null); // no cape
+		capes.add(null);
 		PaneCape.list().stream().filter(cape -> search.query.isBlank() || search.matches(cape.name()))
 			.sorted(Comparator.comparing(cape -> !favorite(PaneConfig.get().favoriteCapes, cape.png())))
 			.forEach(capes::add);
@@ -233,7 +229,6 @@ final class PaneWardrobeTab {
 		s.scrollBar(c, s.listScroll, r[0] + listW - 5f, top, view);
 	}
 
-	/** Add a skin, and bring over Essential's. Returns the height used. */
 	private float wardrobeTools(DrawContext c, TextRenderer tr, float x, float y, float w) {
 		float used = smallButton(c, tr, "pane.ward.add", "Add skin", x, y, false, s.skins::openAdd);
 		if (!PaneEssential.present()) {
@@ -251,7 +246,6 @@ final class PaneWardrobeTab {
 		return 33f;
 	}
 
-	/** A compact button that is as wide as its words, with a plus, a download arrow or a tick in front. */
 	private float smallButton(DrawContext c, TextRenderer tr, String id, String label, float x, float y, boolean done,
 			Runnable action) {
 		float w = PaneUi.width(tr, label, 0.8f, false) + 27f;
@@ -400,7 +394,6 @@ final class PaneWardrobeTab {
 		return look.file() != null ? look.file().getName() : "launcher." + key(look.png()) + look.slim();
 	}
 
-	/** A deleted skin spins, shrinks away and bursts into red dots. */
 	private void deletedCard(DrawContext c, float left, float top, float w, float h) {
 		PaneWardrobe.Look gone = s.skins.ghost();
 		float[] at = gone == null ? null : cardAt.get(cardKey(gone));
@@ -474,7 +467,6 @@ final class PaneWardrobeTab {
 		if (cfg.previewSpin && s.drag != PaneTitleScreen.Drag.PREVIEW) {
 			previewYaw = (previewYaw + s.dt * 0.9f) % ((float) Math.PI * 2f);
 		}
-		// gliding back to the start position
 		if (System.currentTimeMillis() - previewResetAt < 600L && s.drag != PaneTitleScreen.Drag.PREVIEW) {
 			float full = (float) Math.PI * 2f;
 			float off = ((previewYaw - 0.45f) % full + full * 1.5f) % full - full / 2f;
@@ -506,7 +498,6 @@ final class PaneWardrobeTab {
 		} catch (Throwable t) {
 			s.skin = null;
 		}
-		// back to the start position
 		PaneUi.rrect(c, x + w - 23f, y + 5f, 18f, 18f, 6f, PaneUi.FIELD);
 		s.iconButton(c, "pane.ward.reset", x + w - 23f, y + 5f, 18f, () -> {
 			previewResetAt = System.currentTimeMillis();
@@ -528,7 +519,6 @@ final class PaneWardrobeTab {
 				previewResetAt = 0L;
 			}
 		});
-		// 3D layers and auto rotate switches
 		s.settingSwitch(c, tr, "pane.ward.layers", "3D layers", x + 1f, y + h - 42f, w + 3f, cfg.skinLayers,
 			() -> cfg.skinLayers = !cfg.skinLayers);
 		s.settingSwitch(c, tr, "pane.ward.spin", "Auto rotate", x + 1f, y + h - 22f, w + 3f, cfg.previewSpin,

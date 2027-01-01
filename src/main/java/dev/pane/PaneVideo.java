@@ -37,7 +37,6 @@ final class PaneVideo {
 	private boolean hasPicture;
 	private NativeImageBackedTexture texture;
 
-	/** Music programs have no video to look for. */
 	static boolean possible(PaneMedia.Now now) {
 		if (now == null || now.length() <= 0f) {
 			return false;
@@ -159,13 +158,13 @@ final class PaneVideo {
 				float now = position();
 				while (mine == run && at > now) {
 					if (at - now > 3f) {
-						return true; // jumped back
+						return true;
 					}
 					Thread.sleep(5L);
 					now = position();
 				}
 				if (now - at > 2f && n > FPS) {
-					return true; // jumped forward
+					return true;
 				}
 				if (now - at > 0.15f) {
 					continue; // behind: drop this picture to catch up
@@ -245,7 +244,6 @@ final class PaneVideo {
 		}
 	}
 
-	/** Looks in config/pane/tools, in winget's folder and on the PATH. */
 	private static String tool(String name, String versionFlag) {
 		File own = FabricLoader.getInstance().getConfigDir().resolve("pane/tools/" + name + ".exe").toFile();
 		if (own.isFile()) {

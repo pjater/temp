@@ -112,7 +112,6 @@ final class PaneJars {
 		return false;
 	}
 
-	/** False for a loaded mod whose jar is gone from the disk. */
 	static boolean stillThere(ModContainer mod) {
 		while (mod.getContainingMod().isPresent()) {
 			mod = mod.getContainingMod().get();

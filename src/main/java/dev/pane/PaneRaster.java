@@ -9,7 +9,6 @@ import java.util.stream.IntStream;
  * near goes wrong where they overlap; checking the depth of every pixel cannot.
  */
 final class PaneRaster {
-	/** A parallelogram: corner, two edges, the depth of those three points and a rectangle of the skin. */
 	record Face(float x, float y, float z, float ux, float uy, float uz, float vx, float vy, float vz, int u, int v,
 			int tw, int th, float light) {
 	}
@@ -34,7 +33,7 @@ final class PaneRaster {
 			float ux = f.ux() * scale, uy = f.uy() * scale, vx = f.vx() * scale, vy = f.vy() * scale;
 			float det = ux * vy - uy * vx;
 			if (det <= 0.01f) {
-				continue; // faces away
+				continue;
 			}
 			int minX = Math.max(0, (int) Math.floor(ax + Math.min(0, ux) + Math.min(0, vx)));
 			int maxX = Math.min(w - 1, (int) Math.ceil(ax + Math.max(0, ux) + Math.max(0, vx)));

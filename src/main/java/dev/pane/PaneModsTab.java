@@ -20,7 +20,6 @@ final class PaneModsTab {
 	private final PaneTitleScreen s;
 	private boolean installedMods;
 	private boolean showLibraries;
-	/** 0 name, 1 newest first, 2 biggest first. */
 	private static int sort;
 	private static final java.util.Map<String, long[]> FILES = new java.util.HashMap<>();
 	/** Mod jars with a newer version; -1 until the check is done. */
@@ -186,7 +185,6 @@ final class PaneModsTab {
 		return PaneAnim.glide("pane.mods.section." + title, open ? 1f : 0f);
 	}
 
-	/** The section title with its arrow; a click folds or unfolds the section. */
 	private void sectionHeader(DrawContext c, TextRenderer tr, String title, float x, float y, float w, float open) {
 		// during a search everything stays unfolded, so there is nothing to click
 		Runnable toggle = search.query.isEmpty() ? () -> {
@@ -197,7 +195,6 @@ final class PaneModsTab {
 		float hv = s.area("pane.mods.section." + title, x, y, w, 15f, toggle, null);
 		int color = PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, toggle == null ? 0f : hv);
 		PaneUi.text(c, tr, title, x + 2f, y + 4f, color, 0.75f, true, false);
-		// points down when unfolded, to the right when folded
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x + 9f + PaneUi.width(tr, title, 0.75f, true), y + 7f);
 		c.getMatrices().rotate((open - 1f) * (float) (Math.PI / 2.0));
@@ -234,7 +231,6 @@ final class PaneModsTab {
 		}
 
 		s.beginContent(c, r[0] + 1f, top, listW - 2f, view);
-		// the sections that have something left after the search
 		List<Section> shown = new ArrayList<>();
 		float total = 0f;
 		for (int n = 0; n < SECTIONS.size(); n++) {
@@ -455,7 +451,6 @@ final class PaneModsTab {
 		}
 	}
 
-	/** Last changed and size of a mod's jar; zeros for what is not a file of its own. */
 	private static long[] file(String id) {
 		return FILES.computeIfAbsent(id, key -> {
 			try {
@@ -628,7 +623,6 @@ final class PaneModsTab {
 			PaneUi.TEXT, 1f, true);
 	}
 
-	/** The card of the picked mod: a header in the icon's colour, the facts, and the settings button. */
 	private void modDetails(DrawContext c, TextRenderer tr, PaneMods.Info mod, float x, float y, float w, float h) {
 		int color = PaneMods.color(mod.id()) & 0xFFFFFF;
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.FIELD);

@@ -133,7 +133,6 @@ public final class PaneMedia {
 		}
 	}
 
-	// ------------------------------------------------------------------ Windows
 	private static void runWindows() {
 		try {
 			Path script = FabricLoader.getInstance().getConfigDir().resolve("pane").resolve("media-bridge.ps1");
@@ -184,7 +183,6 @@ public final class PaneMedia {
 		}
 	}
 
-	// ------------------------------------------------------------------ Linux
 	private static String playerctl(String... args) {
 		try {
 			String[] cmd = new String[args.length + 1];

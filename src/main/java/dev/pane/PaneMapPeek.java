@@ -17,7 +17,6 @@ public final class PaneMapPeek {
 	}
 
 	private static final int PAPER = 0xFFD6C193;
-	/** True while the game draws the hotbar. */
 	private static boolean hotbar;
 
 	public static void hotbar(boolean drawing) {

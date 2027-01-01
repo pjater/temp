@@ -136,7 +136,6 @@ final class PaneViewerScreen extends PanePanelScreen {
 			}
 			BufferedImage result = read;
 			this.client.execute(() -> {
-				// another picture was picked, or the screen was left
 				if (!file.equals(loading) || this.client.currentScreen != this) {
 					return;
 				}
@@ -243,7 +242,6 @@ final class PaneViewerScreen extends PanePanelScreen {
 		return aspect;
 	}
 
-	/** The picture on its way from or to its thumbnail. */
 	private void flying(DrawContext c, float t) {
 		float a = aspectOf(current);
 		float tw = Math.min(viewW, viewH * a);
@@ -256,7 +254,6 @@ final class PaneViewerScreen extends PanePanelScreen {
 		if (card != null) {
 			small = new float[] {card[0] / k, card[1] / k, card[2] / k, card[3] / k};
 		} else {
-			// no thumbnail to go to: shrink a little and fade
 			small = new float[] {big[0] + big[2] * 0.06f, big[1] + big[3] * 0.06f, big[2] * 0.88f, big[3] * 0.88f};
 			alpha = t;
 		}
@@ -363,7 +360,6 @@ final class PaneViewerScreen extends PanePanelScreen {
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(0f, (1f - t) * 24f);
 
-		// ---- arrows and strip
 		if (files.size() > 1) {
 			arrow(c, "view.prev", viewX + 2f, viewY + viewH / 2f - 16f, -1);
 			arrow(c, "view.next", viewX + viewW - 22f, viewY + viewH / 2f - 16f, 1);

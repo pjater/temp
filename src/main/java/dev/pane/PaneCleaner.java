@@ -51,7 +51,6 @@ public final class PaneCleaner {
 		}
 	}
 
-	/** The old jar steps aside first (two of one mod stops the game) and is deleted once the new one is in. */
 	private static void replace(Path old, Path staged, Path target) throws InterruptedException {
 		Path aside = old.resolveSibling(old.getFileName() + ".old");
 		for (int attempt = 0; attempt < 20; attempt++) {

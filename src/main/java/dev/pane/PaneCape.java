@@ -39,7 +39,6 @@ import java.util.function.Consumer;
  * config/pane/capes (only you see those). The choice is remembered and laid over your own player.
  */
 public final class PaneCape {
-	/** id is the Mojang id of an account cape; file is set for your own files, which can be renamed and deleted. */
 	record Cape(String name, byte[] png, String id, boolean active, File file) {
 	}
 
@@ -137,12 +136,10 @@ public final class PaneCape {
 		return picked() && worn == null;
 	}
 
-	/** Whether this cape texture has its own elytra wings. */
 	static boolean wings(Identifier id) {
 		return WINGS.getOrDefault(id, false);
 	}
 
-	/** The textures your own player should be drawn with. */
 	static SkinTextures apply(SkinTextures original) {
 		if (!picked()) {
 			return original;
@@ -154,7 +151,6 @@ public final class PaneCape {
 		if (id == null) {
 			return original;
 		}
-		// textures are registered as textures/<asset>.png
 		String path = id.getPath();
 		Identifier asset = Identifier.of("pane", path.substring("textures/".length(), path.length() - ".png".length()));
 		AssetInfo.TextureAssetInfo cape = new AssetInfo.TextureAssetInfo(asset);
@@ -221,7 +217,6 @@ public final class PaneCape {
 	private static List<Cape> own = List.of();
 	private static long ownRead;
 
-	/** Your account capes, followed by your own files. */
 	static List<Cape> list() {
 		if (!fetched) {
 			fetch();
@@ -256,7 +251,6 @@ public final class PaneCape {
 		ownRead = 0L;
 	}
 
-	/** Renames one of your own capes; false when that did not work. */
 	static boolean rename(Cape cape, String name) {
 		File old = cape.file();
 		String clean = name.replaceAll("[^A-Za-z0-9 #_-]", "").trim();
@@ -275,7 +269,6 @@ public final class PaneCape {
 		return old.renameTo(out);
 	}
 
-	/** Deletes one of your own capes. When you were wearing it, your account's own cape shows again. */
 	static boolean delete(Cape cape) {
 		boolean wasWorn = picked() && worn != null && Arrays.equals(worn, cape.png());
 		if (cape.file() == null || !cape.file().delete()) {
@@ -295,7 +288,6 @@ public final class PaneCape {
 		return true;
 	}
 
-	/** Asks Mojang which capes this account owns. */
 	private static void fetch() {
 		if (fetching) {
 			return;
@@ -364,7 +356,6 @@ public final class PaneCape {
 		});
 	}
 
-	/** Copies a PNG from the computer into the capes folder. */
 	static void addFromFile(Consumer<String> done) {
 		background("Pane file chooser", () -> {
 			String result;
