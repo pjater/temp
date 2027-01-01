@@ -180,7 +180,7 @@ public final class PaneBrowserScreen extends Screen {
 		return hit != null ? hit.title() : update.old().getFileName().toString();
 	}
 
-	private void scan() {
+	void scan() {
 		long now = System.currentTimeMillis();
 		if (scanning || now - lookedAt < 1000L) {
 			return;
@@ -655,7 +655,9 @@ public final class PaneBrowserScreen extends Screen {
 		if (added && kind == PaneStore.Kind.WORLD && parent instanceof SelectWorldScreen) {
 			client.setScreen(new SelectWorldScreen(new PaneTitleScreen()));
 		} else {
-			if (parent instanceof PackScreen packs && !swapped.isEmpty()) {
+			PackScreen packs = parent instanceof PanePackScreen own ? own.vanilla
+				: parent instanceof PackScreen plain ? plain : null;
+			if (packs != null && !swapped.isEmpty()) {
 				PanePackSwap.refresh(packs, swapped);
 			}
 			client.setScreen(parent);

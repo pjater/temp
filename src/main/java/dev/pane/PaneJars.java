@@ -112,6 +112,15 @@ final class PaneJars {
 		return false;
 	}
 
+	/** False for a loaded mod whose jar is gone from the disk. */
+	static boolean stillThere(ModContainer mod) {
+		while (mod.getContainingMod().isPresent()) {
+			mod = mod.getContainingMod().get();
+		}
+		return mod.getOrigin().getKind() != net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH
+			|| mod.getOrigin().getPaths().stream().anyMatch(Files::exists);
+	}
+
 	static Report check(Path jar) {
 		JsonObject meta = meta(jar);
 		if (meta == null || !meta.has("id")) {
@@ -126,7 +135,8 @@ final class PaneJars {
 			have.put(mod.getMetadata().getId(), version);
 			mod.getMetadata().getProvides().forEach(p -> have.putIfAbsent(p, version));
 		}
-		boolean duplicate = FabricLoader.getInstance().isModLoaded(id);
+		// a loaded mod whose jar you have taken away does not count
+		boolean duplicate = FabricLoader.getInstance().getModContainer(id).filter(PaneJars::stillThere).isPresent();
 		// mods that were added a moment ago count too
 		try (DirectoryStream<Path> files = Files.newDirectoryStream(modsDir(), "*.jar")) {
 			for (Path file : files) {

@@ -211,6 +211,7 @@ public final class PaneProjectScreen extends Screen {
 				: "  -  " + String.join(", ", project.tags()));
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, room, 0.68f, false), x + 76f, y + 31f,
 			PaneUi.TEXT_DIM, 0.68f, false);
+		browser.scan();
 		boolean working = browser.working(item);
 		boolean installed = !working && browser.installed(item);
 		boolean ready = browser.ready(item) || installed;

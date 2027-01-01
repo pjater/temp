@@ -530,13 +530,15 @@ public final class PaneStore {
 		Set<String> names = new HashSet<>();
 		if (kind == Kind.MOD) {
 			for (var mod : FabricLoader.getInstance().getAllMods()) {
-				names.add(plain(mod.getMetadata().getName()));
+				if (PaneJars.stillThere(mod)) {
+					names.add(plain(mod.getMetadata().getName()));
+				}
 			}
 		}
 		for (Path file : entries(folder)) {
 			String name = file.getFileName().toString();
 			if (kind == Kind.MOD) {
-				if (name.endsWith(kind.ext)) {
+				if (name.endsWith(kind.ext) || name.endsWith(kind.ext + ".disabled")) {
 					// mods that were added a moment ago are not loaded yet
 					PaneJars.Report report = PaneJars.check(file);
 					if (report.id() != null) {
@@ -560,7 +562,8 @@ public final class PaneStore {
 		}
 		Set<String> ids = new HashSet<>();
 		List<Path> files = entries(folder).stream()
-			.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().endsWith(kind.ext)).toList();
+			.filter(f -> Files.isRegularFile(f) && (f.getFileName().toString().endsWith(kind.ext)
+				|| kind == Kind.MOD && f.getFileName().toString().endsWith(kind.ext + ".disabled"))).toList();
 		if (files.isEmpty()) {
 			return byName;
 		}

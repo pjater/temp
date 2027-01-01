@@ -47,6 +47,7 @@
     "WorldListMixin",
     "WorldListAccessor",
     "WorldEntryMixin",
+    "PackScreenSwapMixin",
     "PackOrganizerAccessor",
     "PackScreenOrganizerAccessor",
     "TabButtonMixin",
