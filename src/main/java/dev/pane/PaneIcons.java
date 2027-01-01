@@ -57,6 +57,15 @@ final class PaneIcons {
 			case "info" -> strokes(g, new double[] {8, 7, 8, 13}, new double[] {8, 3, 8, 3.1});
 			case "copy" -> strokes(g, new double[] {6, 5, 13, 5, 13, 14, 6, 14, 6, 5}, new double[] {3, 11, 3, 2, 10, 2});
 			case "back" -> strokes(g, new double[] {13, 8, 3, 8}, new double[] {7, 4, 3, 8, 7, 12});
+			case "plus" -> strokes(g, new double[] {8, 3, 8, 13}, new double[] {3, 8, 13, 8});
+			case "minus" -> strokes(g, new double[] {3.5, 8, 12.5, 8});
+			case "grip" -> {
+				for (double x : new double[] {5.5, 10.5}) {
+					for (double y : new double[] {3.5, 8, 12.5}) {
+						g.fill(oval(x, y, 1.4));
+					}
+				}
+			}
 			case "up" -> strokes(g, new double[] {3.5, 10, 8, 5.5, 12.5, 10});
 			case "down" -> strokes(g, new double[] {3.5, 6, 8, 10.5, 12.5, 6});
 			case "left" -> strokes(g, new double[] {10, 3.5, 5.5, 8, 10, 12.5});

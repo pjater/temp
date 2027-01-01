@@ -28,6 +28,15 @@ final class PaneKit {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
 
+	/** A button that glides and grows under the mouse; id keeps its animation apart from others. */
+	static void live(DrawContext c, TextRenderer tr, String id, String icon, String label, float x, float y, float w,
+			float h, float mx, float my, boolean primary, boolean enabled) {
+		boolean hot = enabled && in(mx, my, x, y, w, h);
+		float hv = PaneAnim.approach(("live." + id).intern(), hot ? 1f : 0f, 16f);
+		float g = PaneAnim.spring(("live.g." + id).intern(), hot ? 1.3f : 0f);
+		button(c, tr, icon, label, x - g, y - g, w + 2f * g, h + 2f * g, hv, primary, enabled);
+	}
+
 	/** Pill with an optional icon and label, centred together. hv is 0..1. */
 	static void button(DrawContext c, TextRenderer tr, String icon, String label, float x, float y, float w, float h,
 			float hv, boolean primary, boolean enabled) {

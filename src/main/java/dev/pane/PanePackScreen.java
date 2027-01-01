@@ -7,12 +7,16 @@ import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.pack.PackScreen;
+import net.minecraft.resource.InputSupplier;
+import net.minecraft.resource.ResourcePack;
 import net.minecraft.resource.ResourcePackProfile;
 import net.minecraft.text.Text;
 
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +27,37 @@ import java.util.Map;
 public final class PanePackScreen extends Screen {
 	private record Area(float x, float y, float w, float h, Runnable action) {
 	}
+
+	/** Where a row is drawn now; y counts from the top of its column. */
+	private static final class Pos {
+		float x;
+		float y;
+		boolean on;
+	}
+
+	/** A row that can be picked up with the mouse. */
+	private record Row(ResourcePackProfile pack, boolean on, float x, float y, float w) {
+	}
+
+	private static final float STEP = 34f;
+
+	private final List<Row> rows = new ArrayList<>();
+	private final Map<String, Pos> places = new HashMap<>();
+	/** Pack pictures by id; a null value means the pack has none. */
+	private final Map<String, PaneImages.Tex> icons = new HashMap<>();
+	private int loadedNow;
+	private Row pressed;
+	private boolean dragging;
+	private float pressX;
+	private float pressY;
+	/** Which column the dragged pack is over, and the place it would get there. */
+	private Boolean over;
+	private int gap;
+	private float columnTop;
+	private float columnView;
+	private float columnWidth;
+	private float leftX;
+	private float rightX;
 
 	final PackScreen vanilla;
 	private final Path folder;
@@ -59,6 +94,9 @@ public final class PanePackScreen extends Screen {
 
 	private void rescan() {
 		changed = folder.toFile().lastModified();
+		pressed = null;
+		dragging = false;
+		releaseIcons();
 		PanePackSwap.refresh(vanilla, Map.of());
 	}
 
@@ -93,19 +131,39 @@ public final class PanePackScreen extends Screen {
 		PaneUi.glass(c, x, y, w, h, 12f, 0xD914161C, PaneUi.BORDER);
 		PaneKit.mid(c, textRenderer, kind == PaneStore.Kind.DATAPACK ? "Data packs" : "Resource packs",
 			x + 12f, y + 16f, PaneUi.TEXT, 1.1f, true);
-		button(c, "download", "Get more", x + w - 162f, y + 6f, 82f, 20f, false,
+		button(c, "more", "download", "Get more", x + w - 162f, y + 6f, 82f, 20f, true,
 			() -> PaneBrowserScreen.open(this, kind, folder));
-		button(c, "folder", "Folder", x + w - 76f, y + 6f, 68f, 20f, false,
+		button(c, "folder", "folder", "Folder", x + w - 76f, y + 6f, 68f, 20f, false,
 			() -> net.minecraft.util.Util.getOperatingSystem().open(folder.toFile()));
 
 		float column = (w - 30f) / 2f;
-		column(c, "Available", organizer().pane$disabled(), false, left, x + 10f, y + 32f, column, h - 66f, dt);
-		column(c, "Active (top wins)", organizer().pane$enabled(), true, right, x + 20f + column, y + 32f,
-			column, h - 66f, dt);
+		leftX = x + 10f;
+		rightX = x + 20f + column;
+		columnTop = y + 48f;
+		columnView = h - 82f;
+		columnWidth = column - 6f;
+		loadedNow = 0;
+		rows.clear();
+		drag(dt);
+		List<ResourcePackProfile> floating = new ArrayList<>();
+		column(c, "Available", false, leftX, column, dt, floating);
+		column(c, "Active (top wins)", true, rightX, column, dt, floating);
 
-		PaneKit.mid(c, textRenderer, "Drop files on the window to add them", x + 12f, y + h - 16f,
+		PaneKit.mid(c, textRenderer, "Drag to move, or drop files on the window", x + 12f, y + h - 16f,
 			PaneUi.TEXT_FAINT, 0.68f, false);
-		button(c, "check", "Done", x + w - 86f, y + h - 28f, 76f, 20f, true, this::close);
+		button(c, "done", "check", "Done", x + w - 86f, y + h - 28f, 76f, 20f, true, this::close);
+
+		// rows on their way to the other column, and the one in your hand, lie on top of everything
+		for (ResourcePackProfile pack : floating) {
+			Pos p = places.get(pack.getId());
+			c.createNewRootLayer();
+			row(c, pack, p.on, p.x, columnTop + p.y - (p.on ? right : left).pos, columnWidth, false);
+		}
+		if (dragging) {
+			c.createNewRootLayer();
+			row(c, pressed.pack(), pressed.on(), mx - (pressX - pressed.x()), my - (pressY - pressed.y()), columnWidth,
+				false);
+		}
 
 		PaneDrop.draw(c, textRenderer, vw, vh, mx, my);
 		PaneToast.draw(c, textRenderer, vw, vh, mx, my);
@@ -113,62 +171,213 @@ public final class PanePackScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	private void column(DrawContext c, String title, List<ResourcePackProfile> packs, boolean on,
-			PaneScroll scroll, float x, float y, float w, float h, float dt) {
-		PaneKit.mid(c, textRenderer, title, x + 2f, y + 6f, PaneUi.TEXT_DIM, 0.75f, true);
-		float top = y + 16f;
-		float view = h - 16f;
-		scroll.update(packs.size() * 34f, view, dt);
-		c.enableScissor((int) x, (int) top, (int) (x + w), (int) (top + view));
-		for (int i = 0; i < packs.size(); i++) {
-			float at = top + i * 34f - scroll.pos;
-			// rows that are not fully visible get no buttons, so nothing hidden can be clicked
-			if (at + 30f > top && at < top + view) {
-				row(c, packs, i, on, x, at, w - 6f, at >= top - 1f && at + 30f <= top + view + 1f);
+	private List<ResourcePackProfile> list(boolean on) {
+		return on ? organizer().pane$enabled() : organizer().pane$disabled();
+	}
+
+	/** Works out where the dragged pack would land, and scrolls when it is held near an edge. */
+	private void drag(float dt) {
+		over = null;
+		if (!dragging) {
+			return;
+		}
+		if (mx >= leftX && mx < leftX + columnWidth + 6f) {
+			over = false;
+		} else if (mx >= rightX && mx < rightX + columnWidth + 6f) {
+			over = true;
+		}
+		if (over == null || over == false && pressed.pack().isRequired()) {
+			over = null;
+			return;
+		}
+		PaneScroll scroll = over ? right : left;
+		if (my < columnTop + 14f) {
+			scroll.wheel(dt * 8f);
+		} else if (my > columnTop + columnView - 14f) {
+			scroll.wheel(-dt * 8f);
+		}
+		List<ResourcePackProfile> rest = new ArrayList<>(list(over));
+		rest.remove(pressed.pack());
+		// nothing goes above or below the packs that are pinned there
+		int low = 0;
+		while (low < rest.size() && rest.get(low).isPinned()) {
+			low++;
+		}
+		int high = rest.size();
+		while (high > low && rest.get(high - 1).isPinned()) {
+			high--;
+		}
+		float at = my - (pressY - pressed.y()) - columnTop + scroll.pos;
+		gap = Math.max(low, Math.min(high, Math.round(at / STEP)));
+	}
+
+	private void column(DrawContext c, String title, boolean on, float x, float w, float dt,
+			List<ResourcePackProfile> floating) {
+		List<ResourcePackProfile> packs = list(on);
+		PaneScroll scroll = on ? right : left;
+		PaneKit.mid(c, textRenderer, title, x + 2f, columnTop - 10f, PaneUi.TEXT_DIM, 0.75f, true);
+		boolean target = over != null && over == on;
+		int count = packs.size() - (dragging && packs.contains(pressed.pack()) ? 1 : 0) + (target ? 1 : 0);
+		scroll.update(count * STEP, columnView, dt);
+		c.enableScissor((int) x, (int) columnTop, (int) (x + w), (int) (columnTop + columnView));
+		if (target) {
+			float at = columnTop + gap * STEP - scroll.pos;
+			PaneUi.rrect(c, x, at, columnWidth, 30f, 7f, PaneUi.fade(PaneUi.accent(), 0.16f));
+			PaneUi.rrectBorder(c, x, at, columnWidth, 30f, 7f, 1f, PaneUi.accent());
+		}
+		float ease = PaneAnim.enabled() ? 1f - (float) Math.exp(-dt * 16f) : 1f;
+		int index = 0;
+		// a copy: a click on a button changes the list
+		for (ResourcePackProfile pack : List.copyOf(packs)) {
+			if (dragging && pack == pressed.pack()) {
+				continue;
+			}
+			if (target && index == gap) {
+				index++;
+			}
+			float wanted = index++ * STEP;
+			Pos p = places.get(pack.getId());
+			if (p == null) {
+				p = new Pos();
+				p.x = x;
+				p.y = wanted;
+				p.on = on;
+				places.put(pack.getId(), p);
+			} else if (p.on != on) {
+				// same spot on the screen, now counted in the other column
+				p.y += scroll.pos - (p.on ? right : left).pos;
+				p.on = on;
+			}
+			p.x += (x - p.x) * ease;
+			p.y += (wanted - p.y) * ease;
+			boolean settled = Math.abs(x - p.x) < 1f && Math.abs(wanted - p.y) < 1f;
+			if (Math.abs(x - p.x) >= 1f) {
+				floating.add(pack);
+				continue;
+			}
+			float at = columnTop + p.y - scroll.pos;
+			if (at + 30f > columnTop && at < columnTop + columnView) {
+				// rows that are not fully visible get no buttons, so nothing hidden can be clicked
+				boolean live = !dragging && settled && at >= columnTop - 1f
+					&& at + 30f <= columnTop + columnView + 1f;
+				row(c, pack, on, p.x, at, columnWidth, live);
+				if (!dragging && !pack.isPinned()) {
+					rows.add(new Row(pack, on, p.x, at, columnWidth));
+				}
 			}
 		}
 		c.disableScissor();
-		scroll.bar(c, x + w - 3f, top, view, false);
+		scroll.bar(c, x + w - 3f, columnTop, columnView, false);
 	}
 
-	private void row(DrawContext c, List<ResourcePackProfile> packs, int i, boolean on, float x, float y,
-			float w, boolean live) {
-		ResourcePackProfile pack = packs.get(i);
-		PaneUi.rrect(c, x, y, w, 30f, 7f, 0x18FFFFFF);
+	private void row(DrawContext c, ResourcePackProfile pack, boolean on, float x, float y, float w, boolean live) {
+		String id = pack.getId();
+		boolean hot = live && !PaneDrop.open() && PaneKit.in(mx, my, x, y, w, 30f);
+		float hv = PaneAnim.approach(("pack." + id).intern(), hot ? 1f : 0f, 16f);
+		boolean held = dragging && pressed.pack() == pack;
+		PaneUi.rrect(c, x, y, w, 30f, 7f, held ? 0xF52A3040 : PaneUi.fade(0x40FFFFFF, 0.38f + 0.4f * hv));
+		if (held || hv > 0.01f) {
+			PaneUi.rrectBorder(c, x, y, w, 30f, 7f, 1f, PaneUi.fade(PaneUi.accent(), held ? 1f : hv));
+		}
+		if (!pack.isPinned()) {
+			PaneUi.vector(c, "grip", x + 7f, y + 15f, 9f, PaneUi.fade(0xFFFFFFFF, 0.3f + 0.5f * hv));
+		}
+		PaneImages.Tex icon = icon(pack);
+		if (icon != null) {
+			icon.draw(c, x + 14f, y + 3f, 24f, 24f);
+		} else {
+			PaneUi.rrect(c, x + 14f, y + 3f, 24f, 24f, 5f, PaneUi.fade(PaneUi.accent(), 0.35f));
+			PaneUi.vector(c, "grid", x + 26f, y + 15f, 12f, 0xFFFFFFFF);
+		}
 		boolean fits = pack.getCompatibility().isCompatible();
-		float room = w - (on ? 76f : 36f);
+		float tx = x + 43f;
+		float room = w - 43f - (on ? 66f : 28f);
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, pack.getDisplayName().getString(), room, 0.8f, true),
-			x + 8f, y + 10f, PaneUi.TEXT, 0.8f, true);
+			tx, y + 10f, PaneUi.TEXT, 0.8f, true);
 		String under = !fits ? "Made for another version"
 			: pack.getDescription().getString().replace('\n', ' ');
-		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, under, room, 0.65f, false), x + 8f, y + 21f,
+		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, under, room, 0.65f, false), tx, y + 21f,
 			fits ? PaneUi.TEXT_FAINT : 0xFFE8A84C, 0.65f, false);
-		float bx = x + w - 24f;
+		List<ResourcePackProfile> packs = list(on);
+		int i = packs.indexOf(pack);
+		float bx = x + w - 23f;
 		if (!on) {
-			boolean sure = pack.getId().equals(asked);
-			button(c, sure ? "warn" : "right", "", bx, y + 5f, 20f, 20f, sure, live ? () -> enable(pack) : null);
+			boolean sure = id.equals(asked);
+			button(c, "add." + id, sure ? "warn" : "plus", "", bx, y + 5f, 20f, 20f, sure || hot,
+				live ? () -> enable(pack) : null);
 			return;
 		}
-		button(c, "left", "", bx, y + 5f, 20f, 20f, false, live && !pack.isRequired() ? () -> {
-			packs.remove(pack);
-			organizer().pane$disabled().add(0, pack);
-		} : null);
-		button(c, "down", "", bx - 22f, y + 5f, 20f, 20f, false,
+		if (!pack.isRequired()) {
+			button(c, "off." + id, "minus", "", bx, y + 5f, 20f, 20f, false, live ? () -> {
+				packs.remove(pack);
+				organizer().pane$disabled().add(0, pack);
+			} : null);
+		}
+		button(c, "down." + id, "down", "", bx - 21f, y + 5f, 19f, 20f, false,
 			live && movable(packs, i, i + 1) ? () -> Collections.swap(packs, i, i + 1) : null);
-		button(c, "up", "", bx - 44f, y + 5f, 20f, 20f, false,
+		button(c, "up." + id, "up", "", bx - 41f, y + 5f, 19f, 20f, false,
 			live && movable(packs, i, i - 1) ? () -> Collections.swap(packs, i, i - 1) : null);
+	}
+
+	/** The pack's own pack.png. A few are read per frame, so a long list does not stall the game. */
+	private PaneImages.Tex icon(ResourcePackProfile pack) {
+		String id = pack.getId();
+		if (icons.containsKey(id) || loadedNow >= 2) {
+			return icons.get(id);
+		}
+		loadedNow++;
+		PaneImages.Tex made = null;
+		try (ResourcePack files = pack.createResourcePack()) {
+			InputSupplier<InputStream> png = files.openRoot("pack.png");
+			if (png != null) {
+				try (InputStream in = png.get()) {
+					java.awt.image.BufferedImage img = PaneJars.small(javax.imageio.ImageIO.read(in));
+					if (img != null) {
+						made = PaneImages.texture(img);
+					}
+				}
+			}
+		} catch (Exception ignored) {
+			// no picture: the plain tile is drawn
+		}
+		icons.put(id, made);
+		return made;
+	}
+
+	private void releaseIcons() {
+		for (PaneImages.Tex tex : icons.values()) {
+			if (tex != null) {
+				tex.close();
+			}
+		}
+		icons.clear();
+	}
+
+	@Override
+	public void removed() {
+		releaseIcons();
+		super.removed();
 	}
 
 	private static boolean movable(List<ResourcePackProfile> packs, int from, int to) {
 		return to >= 0 && to < packs.size() && !packs.get(from).isPinned() && !packs.get(to).isPinned();
 	}
 
-	private void enable(ResourcePackProfile pack) {
+	/** False the first time for a pack made for another version. */
+	private boolean allowed(ResourcePackProfile pack) {
 		if (!pack.getCompatibility().isCompatible() && !pack.getId().equals(asked)) {
 			asked = pack.getId();
-			return;
+			PaneToast.info("Made for another version. Add it once more to use it anyway.");
+			return false;
 		}
 		asked = null;
+		return true;
+	}
+
+	private void enable(ResourcePackProfile pack) {
+		if (!allowed(pack)) {
+			return;
+		}
 		List<ResourcePackProfile> on = organizer().pane$enabled();
 		// on top, but below packs that are pinned there
 		int at = 0;
@@ -179,13 +388,14 @@ public final class PanePackScreen extends Screen {
 		on.add(at, pack);
 	}
 
-	private void button(DrawContext c, String icon, String label, float x, float y, float w, float h,
+	private void button(DrawContext c, String id, String icon, String label, float x, float y, float w, float h,
 			boolean primary, Runnable action) {
-		boolean hot = action != null && !PaneDrop.open() && PaneKit.in(mx, my, x, y, w, h);
 		if (action != null) {
 			areas.add(new Area(x, y, w, h, action));
 		}
-		PaneKit.button(c, textRenderer, icon, label, x, y, w, h, hot ? 1f : 0f, primary, action != null);
+		boolean blocked = PaneDrop.open();
+		PaneKit.live(c, textRenderer, "packs." + id, icon, label, x, y, w, h, blocked ? -1f : mx, blocked ? -1f : my,
+			primary, action != null);
 	}
 
 	@Override
@@ -206,7 +416,53 @@ public final class PanePackScreen extends Screen {
 				return true;
 			}
 		}
+		for (Row r : rows) {
+			if (PaneKit.in(cx, cy, r.x(), r.y(), r.w(), 30f) && cy >= columnTop && cy < columnTop + columnView) {
+				pressed = r;
+				pressX = cx;
+				pressY = cy;
+				return true;
+			}
+		}
 		return super.mouseClicked(click, doubled);
+	}
+
+	@Override
+	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+		if (pressed == null) {
+			return super.mouseDragged(click, deltaX, deltaY);
+		}
+		// a few pixels of play, so a plain click never moves anything
+		dragging |= Math.abs((float) click.x() / k - pressX) + Math.abs((float) click.y() / k - pressY) > 3f;
+		return true;
+	}
+
+	@Override
+	public boolean mouseReleased(Click click) {
+		if (dragging) {
+			drop();
+		}
+		pressed = null;
+		dragging = false;
+		over = null;
+		return super.mouseReleased(click);
+	}
+
+	private void drop() {
+		ResourcePackProfile pack = pressed.pack();
+		// where it was let go is where it glides from
+		Pos p = places.get(pack.getId());
+		p.x = mx - (pressX - pressed.x());
+		p.on = over != null ? over : pressed.on();
+		p.y = my - (pressY - pressed.y()) - columnTop + (p.on ? right : left).pos;
+		if (over == null || over && !pressed.on() && !allowed(pack)) {
+			p.on = pressed.on();
+			return;
+		}
+		list(pressed.on()).remove(pack);
+		List<ResourcePackProfile> to = list(over);
+		to.add(Math.min(gap, to.size()), pack);
+		PaneSound.click(1.0f);
 	}
 
 	@Override

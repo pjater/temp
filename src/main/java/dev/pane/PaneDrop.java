@@ -27,6 +27,9 @@ final class PaneDrop {
 		String message = "Checking...";
 		State state = State.CHECKING;
 		float buttonY = -100f;
+		/** The picture inside the file; read in the background, uploaded on the render thread. */
+		volatile java.awt.image.BufferedImage art;
+		PaneImages.Tex tex;
 	}
 
 	private static final int SHOWN = 5;
@@ -55,7 +58,7 @@ final class PaneDrop {
 			}
 			return;
 		}
-		ITEMS.clear();
+		release();
 		kind = type;
 		folder = into;
 		first = 0;
@@ -73,6 +76,7 @@ final class PaneDrop {
 		CompletableFuture.runAsync(() -> {
 			int added = 0;
 			for (Item item : batch) {
+				item.art = PaneJars.icon(item.file, kind == PaneStore.Kind.MOD);
 				check(item, false);
 				added += item.state == State.ADDED ? 1 : 0;
 			}
@@ -175,30 +179,40 @@ final class PaneDrop {
 			PaneUi.rrect(c, x + 10f, ry, W - 20f, 30f, 8f, 0x20FFFFFF);
 			int color = item.state == State.ADDED ? PaneUi.GREEN : item.state == State.ASK ? PaneUi.YELLOW
 				: item.state == State.REJECTED ? PaneUi.RED : PaneUi.accent();
-			PaneUi.disc(c, x + 24f, ry + 15f, 8f, PaneUi.fade(color, 0.4f));
+			if (item.tex == null && item.art != null) {
+				item.tex = PaneImages.texture(item.art);
+			}
+			// the file's own picture, with the result as a small badge on its corner
+			if (item.tex != null) {
+				item.tex.draw(c, x + 14f, ry + 4f, 22f, 22f);
+			} else {
+				PaneUi.rrect(c, x + 14f, ry + 4f, 22f, 22f, 6f, PaneUi.fade(PaneUi.accent(), 0.35f));
+				PaneUi.vector(c, kind == PaneStore.Kind.MOD ? "m_layers" : "grid", x + 25f, ry + 15f, 12f, 0xFFFFFFFF);
+			}
+			c.createNewRootLayer();
+			PaneUi.disc(c, x + 35f, ry + 24f, 5f, color);
 			if (item.state == State.CHECKING) {
 				double a = System.currentTimeMillis() / 130.0;
-				PaneUi.disc(c, x + 24f + (float) Math.cos(a) * 5f, ry + 15f + (float) Math.sin(a) * 5f, 2f, 0xFFFFFFFF);
+				PaneUi.disc(c, x + 35f + (float) Math.cos(a) * 2.5f, ry + 24f + (float) Math.sin(a) * 2.5f, 1.3f,
+					0xFFFFFFFF);
 			} else {
 				PaneUi.vector(c, item.state == State.ADDED ? "check" : item.state == State.ASK ? "warn" : "cross",
-					x + 24f, ry + 15f, 9f, 0xFFFFFFFF);
+					x + 35f, ry + 24f, 7f, 0xFFFFFFFF);
 			}
-			float room = W - 52f - (item.state == State.ASK ? 70f : 0f);
-			PaneKit.mid(c, tr, PaneKit.fit(tr, item.name, room, 0.82f, false), x + 38f, ry + 10f, PaneUi.TEXT, 0.82f, false);
-			PaneKit.mid(c, tr, PaneKit.fit(tr, item.message, room, 0.7f, false), x + 38f, ry + 21f, color, 0.7f, false);
+			float room = W - 58f - (item.state == State.ASK ? 70f : 0f);
+			PaneKit.mid(c, tr, PaneKit.fit(tr, item.name, room, 0.82f, false), x + 44f, ry + 10f, PaneUi.TEXT, 0.82f, false);
+			PaneKit.mid(c, tr, PaneKit.fit(tr, item.message, room, 0.7f, false), x + 44f, ry + 21f, color, 0.7f, false);
 			if (item.state == State.ASK) {
 				item.buttonY = ry + 7f;
-				boolean hot = PaneKit.in(mx, my, x + W - 78f, ry + 7f, 62f, 16f);
-				PaneKit.button(c, tr, null, "Add anyway", x + W - 78f, ry + 7f, 62f, 16f, hot ? 1f : 0f, false, true);
+				PaneKit.live(c, tr, "drop.add" + n, null, "Add anyway", x + W - 78f, ry + 7f, 62f, 16f, mx, my, false,
+					true);
 			}
 		}
 		if (ITEMS.size() > shown) {
 			PaneKit.mid(c, tr, "Scroll for more", x + 12f, y + h - 15f, PaneUi.TEXT_FAINT, 0.7f, false);
 		}
-		boolean copy = PaneKit.in(mx, my, x + W - 150f, y + h - 25f, 74f, 19f);
-		boolean ok = PaneKit.in(mx, my, x + W - 70f, y + h - 25f, 60f, 19f);
-		PaneKit.button(c, tr, "copy", "Copy report", x + W - 150f, y + h - 25f, 74f, 19f, copy ? 1f : 0f, false, true);
-		PaneKit.button(c, tr, null, "Done", x + W - 70f, y + h - 25f, 60f, 19f, ok ? 1f : 0f, true, busy == 0);
+		PaneKit.live(c, tr, "drop.copy", "copy", "Copy report", x + W - 150f, y + h - 25f, 74f, 19f, mx, my, false, true);
+		PaneKit.live(c, tr, "drop.done", null, "Done", x + W - 70f, y + h - 25f, 60f, 19f, mx, my, true, busy == 0);
 		PaneUi.alpha = alpha;
 	}
 
@@ -209,7 +223,7 @@ final class PaneDrop {
 		}
 		boolean busy = ITEMS.stream().anyMatch(i -> i.state == State.CHECKING);
 		if (PaneKit.in(mx, my, x + W - 70f, y + h - 25f, 60f, 19f) && !busy) {
-			open = false;
+			close();
 		} else if (PaneKit.in(mx, my, x + W - 150f, y + h - 25f, 74f, 19f)) {
 			StringBuilder report = new StringBuilder("Minecraft " + PaneJars.gameVersion() + "\n");
 			ITEMS.forEach(i -> report.append(i.name).append(": ").append(i.message).append('\n'));
@@ -237,5 +251,16 @@ final class PaneDrop {
 
 	static void close() {
 		open = false;
+		release();
+	}
+
+	private static void release() {
+		for (Item item : ITEMS) {
+			if (item.tex != null) {
+				item.tex.close();
+				item.tex = null;
+			}
+		}
+		ITEMS.clear();
 	}
 }

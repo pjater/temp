@@ -43,6 +43,7 @@ public final class PaneClient {
 			zoomToggled = false;
 		}
 		PaneBinds.migrate(cfg);
+		PaneInstalled.warm(mc);
 		PaneEditorWorld.tick(mc);
 		PaneWarnings.tick(mc);
 		PanePing.tick(mc);

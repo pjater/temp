@@ -23,9 +23,13 @@ final class PaneToast {
 		float x;
 		float y;
 		float h;
+		/** True when not everything fits in the small form. */
+		boolean more;
 	}
 
 	private static final float W = 210f;
+	/** Lines shown before you hover. */
+	private static final int SHORT = 3;
 	private static final List<Toast> TOASTS = new ArrayList<>();
 
 	private PaneToast() {
@@ -64,14 +68,19 @@ final class PaneToast {
 				out.add(line.toString());
 				line.setLength(0);
 			}
-			if (out.size() == 3) {
-				out.set(2, PaneKit.fit(tr, out.get(2) + " ...", width, 0.72f, false));
-				return out;
+			// a path or address wider than the toast is broken instead of cut off
+			while (line.length() == 0 && word.length() > 1 && PaneUi.width(tr, word, 0.72f, false) > width) {
+				int end = word.length() - 1;
+				while (end > 1 && PaneUi.width(tr, word.substring(0, end), 0.72f, false) > width) {
+					end--;
+				}
+				out.add(word.substring(0, end));
+				word = word.substring(end);
 			}
 			line.append(line.length() > 0 ? " " : "").append(word);
 		}
 		if (line.length() > 0) {
-			out.add(PaneKit.fit(tr, line.toString(), width, 0.72f, false));
+			out.add(line.toString());
 		}
 		return out;
 	}
@@ -84,12 +93,22 @@ final class PaneToast {
 		for (int i = TOASTS.size() - 1; i >= 0; i--) {
 			Toast t = TOASTS.get(i);
 			boolean error = t.type == Type.ERROR;
-			List<String> lines = t.detail.isEmpty() ? List.of() : wrap(tr, t.detail, W - 38f);
-			t.h = 24f + lines.size() * 9f + (error ? 19f : 0f);
-			// hovering keeps it on screen
-			if (PaneKit.in(mx, my, t.x, t.y, W, t.h) && now < t.until) {
+			// a title that does not fit is repeated in full underneath
+			boolean longTitle = PaneUi.width(tr, t.title, 0.85f, true) > W - 44f;
+			String body = !longTitle ? t.detail : t.detail.isEmpty() ? t.title : t.title + " - " + t.detail;
+			List<String> all = body.isEmpty() ? List.of() : wrap(tr, body, W - 38f);
+			t.more = all.size() > SHORT;
+			boolean over = PaneKit.in(mx, my, t.x, t.y, W, t.h) && now < t.until;
+			// hovering keeps it on screen, and opens a long one
+			if (over) {
 				t.until = Math.max(t.until, now + 2000L);
 			}
+			float open = PaneAnim.approach(t, over && t.more ? 1f : 0f, 14f);
+			int most = Math.max(SHORT, (int) ((vh - 70f) / 9f));
+			int full = Math.min(all.size(), most);
+			float rows = Math.min(all.size(), SHORT) + Math.max(0, full - SHORT) * open;
+			boolean copy = error || t.more;
+			t.h = 24f + rows * 9f + (t.more ? 9f * (1f - open) : 0f) + (copy ? 19f : 0f);
 			float in = PaneAnim.enabled() ? PaneAnim.easeOut((now - t.born) / 260f)
 				* (1f - PaneAnim.clamp01((now - t.until) / 250f)) : 1f;
 			t.x = vw - W - 10f + (1f - in) * 40f;
@@ -103,13 +122,20 @@ final class PaneToast {
 			PaneKit.mid(c, tr, PaneKit.fit(tr, t.title, W - 44f, 0.85f, true), t.x + 28f, t.y + 12f, PaneUi.TEXT, 0.85f,
 				true);
 			PaneUi.vector(c, "cross", t.x + W - 11f, t.y + 12f, 7f, PaneUi.TEXT_DIM);
-			for (int n = 0; n < lines.size(); n++) {
-				PaneKit.mid(c, tr, lines.get(n), t.x + 28f, t.y + 25f + n * 9f, PaneUi.TEXT_DIM, 0.72f, false);
+			for (int n = 0; n < (int) (rows + 0.05f); n++) {
+				String line = all.get(n);
+				if (n == (int) (rows + 0.05f) - 1 && n < all.size() - 1) {
+					line = PaneKit.fit(tr, line + " ...", W - 38f, 0.72f, false);
+				}
+				PaneKit.mid(c, tr, line, t.x + 28f, t.y + 25f + n * 9f, PaneUi.TEXT_DIM, 0.72f, false);
 			}
-			if (error) {
-				boolean hot = PaneKit.in(mx, my, t.x + 28f, t.y + t.h - 20f, 74f, 15f);
-				PaneKit.button(c, tr, t.copied ? "check" : "copy", t.copied ? "Copied" : "Copy error", t.x + 28f,
-					t.y + t.h - 20f, 74f, 15f, hot ? 1f : 0f, false, true);
+			if (t.more && open < 0.5f) {
+				PaneKit.mid(c, tr, "Hover to read all", t.x + 28f, t.y + 25f + rows * 9f, color, 0.65f, false);
+			}
+			if (copy) {
+				PaneKit.live(c, tr, "toast." + t.born, t.copied ? "check" : "copy",
+					t.copied ? "Copied" : error ? "Copy error" : "Copy text", t.x + 28f, t.y + t.h - 20f, 74f, 15f,
+					mx, my, false, true);
 			}
 			bottom -= (t.h + 6f) * in;
 		}
@@ -121,7 +147,7 @@ final class PaneToast {
 			if (!PaneKit.in(mx, my, t.x, t.y, W, t.h)) {
 				continue;
 			}
-			if (t.type == Type.ERROR && PaneKit.in(mx, my, t.x + 28f, t.y + t.h - 20f, 74f, 15f)) {
+			if ((t.type == Type.ERROR || t.more) && PaneKit.in(mx, my, t.x + 28f, t.y + t.h - 20f, 74f, 15f)) {
 				MinecraftClient.getInstance().keyboard.setClipboard(t.title + "\n" + t.detail + "\nMinecraft "
 					+ PaneJars.gameVersion());
 				t.copied = true;

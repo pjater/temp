@@ -75,15 +75,18 @@ public final class PaneBrowserScreen extends Screen {
 	private float grab = -1f;
 	private float[] clip;
 
-	/** What was in each folder last time, so "Installed" is there in the first frame when you come back. */
-	private static final Map<Path, PaneStore.Have> KNOWN = new HashMap<>();
+	/** False until it is certain what you have; the list waits for that, but never long. */
+	private boolean knows;
+	private final long openedAt = System.currentTimeMillis();
 
 	private PaneBrowserScreen(Screen parent, PaneStore.Kind kind, Path folder) {
 		super(Text.literal("Get " + kind.label));
 		this.parent = parent;
 		this.kind = kind;
 		this.folder = folder;
-		this.have = KNOWN.getOrDefault(folder, PaneStore.Have.NOTHING);
+		PaneStore.Have known = PaneInstalled.known(folder);
+		this.have = known != null ? known : PaneStore.Have.NOTHING;
+		this.knows = known != null || kind == PaneStore.Kind.WORLD;
 	}
 
 	public static void open(Screen parent, PaneStore.Kind kind, Path folder) {
@@ -205,17 +208,24 @@ public final class PaneBrowserScreen extends Screen {
 				PaneStore.Have all = PaneStore.have(kind, folder, names);
 				MinecraftClient.getInstance().execute(() -> {
 					have = all;
-					KNOWN.put(folder, all);
+					PaneInstalled.remember(folder, all);
 				});
 			} finally {
-				MinecraftClient.getInstance().execute(() -> scanning = false);
+				MinecraftClient.getInstance().execute(() -> {
+					scanning = false;
+					if (!knows) {
+						knows = true;
+						shownAt = System.currentTimeMillis();
+					}
+				});
 			}
 		});
 	}
 
 	/** True for a search result or page of something that is in your folder already. */
 	boolean installed(Object item) {
-		return item instanceof PaneStore.Hit hit && (done.contains(item) || have.has(hit));
+		// a world can be added as often as you like
+		return kind != PaneStore.Kind.WORLD && item instanceof PaneStore.Hit hit && (done.contains(item) || have.has(hit));
 	}
 
 	boolean working(Object item) {
@@ -443,7 +453,10 @@ public final class PaneBrowserScreen extends Screen {
 			h -= 26f;
 		}
 		List<?> items = updating ? updates : hits;
-		boolean wait = updating ? checking : loading;
+		if (!updating && !knows && System.currentTimeMillis() - openedAt < 2500L) {
+			items = List.of();
+		}
+		boolean wait = updating ? checking : loading || !knows && System.currentTimeMillis() - openedAt < 2500L;
 		scroll.update(items.size() * ROW, h, dt);
 		clip = new float[] {x - 3f, y, w + 6f, h};
 		c.enableScissor((int) Math.floor(x - 3f), (int) Math.floor(y), (int) Math.ceil(x + w + 3f), (int) Math.ceil(y + h));
@@ -497,24 +510,12 @@ public final class PaneBrowserScreen extends Screen {
 		PaneUi.pushHover(c, "browser." + id, over(x, y, w, h), x, y, w, h);
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(0x40FFFFFF, 0.32f + 0.38f * hv));
 		PaneUi.rrectBorder(c, x, y, w, h, 10f, 1f, PaneUi.fade(PaneUi.accent(), hv));
-		boolean here = update == null && installed(item);
-		if (here) {
-			// what you already have is green all over, so it stands out while scrolling
-			PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(PaneUi.GREEN, 0.16f));
-			PaneUi.rrectBorder(c, x, y, w, h, 10f, 1.2f, PaneUi.fade(PaneUi.GREEN, 0.85f));
-			PaneUi.rrect(c, x, y + 8f, 3f, h - 16f, 1.5f, PaneUi.GREEN);
-		}
 		PaneImages.Tex picture = hit == null ? null : PaneWebIcons.get(hit.icon());
 		if (picture != null) {
 			picture.draw(c, x + 7f, y + 6f, 28f, 28f);
 		} else {
 			PaneUi.rrect(c, x + 7f, y + 6f, 28f, 28f, 7f, PaneUi.fade(PaneUi.accent(), 0.5f));
 			centered(c, title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(), x + 21f, y + 20f, PaneUi.TEXT, 1.1f);
-		}
-		if (here) {
-			c.createNewRootLayer();
-			PaneUi.disc(c, x + 34f, y + 32f, 6.5f, PaneUi.GREEN);
-			PaneUi.vector(c, "check", x + 34f, y + 32f, 9f, 0xFFFFFFFF);
 		}
 		float room = w - 44f - 84f;
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, title, room, 0.9f, true), x + 43f, y + 13f, PaneUi.TEXT, 0.9f,
@@ -582,11 +583,9 @@ public final class PaneBrowserScreen extends Screen {
 		updates = copy;
 	}
 
-	/** A solid green label, not a button: there is nothing left to do. */
+	/** A dimmed button that cannot be pressed: there is nothing left to do. */
 	static void installedPill(DrawContext c, net.minecraft.client.font.TextRenderer tr, float x, float y, float w) {
-		PaneUi.rrect(c, x, y, w, 20f, 7f, 0xFF2F8F4E);
-		PaneUi.vector(c, "check", x + 11f, y + 10f, 10f, 0xFFFFFFFF);
-		PaneKit.mid(c, tr, "Installed", x + 20f, y + 10f, 0xFFFFFFFF, 0.78f, true);
+		PaneKit.button(c, tr, "check", "Installed", x, y, w, 20f, 0f, false, false);
 	}
 
 	private static String amount(long n) {

@@ -121,6 +121,48 @@ final class PaneJars {
 			|| mod.getOrigin().getPaths().stream().anyMatch(Files::exists);
 	}
 
+	/** Only the mod's name: quick, unlike check(), which compares it with every other mod. */
+	static String name(Path jar) {
+		JsonObject meta = meta(jar);
+		if (meta == null || !meta.has("id")) {
+			return null;
+		}
+		return (meta.has("name") ? meta.get("name") : meta.get("id")).getAsString();
+	}
+
+	/** The picture packed inside a mod or pack, at most 64 pixels, or null. */
+	static java.awt.image.BufferedImage icon(Path file, boolean mod) {
+		try (ZipFile zip = new ZipFile(file.toFile())) {
+			String path = "pack.png";
+			if (mod) {
+				JsonObject meta = meta(file);
+				if (meta == null || !meta.has("icon")) {
+					return null;
+				}
+				JsonElement icon = meta.get("icon");
+				// either one path, or a path for each size
+				path = icon.isJsonObject() ? icon.getAsJsonObject().entrySet().iterator().next().getValue().getAsString()
+					: icon.getAsString();
+			}
+			ZipEntry entry = zip.getEntry(path.startsWith("./") ? path.substring(2) : path);
+			if (entry == null) {
+				return null;
+			}
+			try (InputStream in = zip.getInputStream(entry)) {
+				return small(javax.imageio.ImageIO.read(in));
+			}
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	static java.awt.image.BufferedImage small(java.awt.image.BufferedImage img) {
+		if (img == null) {
+			return null;
+		}
+		return img.getWidth() > 64 || img.getHeight() > 64 ? PaneImages.scale(img, 64, 64) : PaneImages.copy(img);
+	}
+
 	static Report check(Path jar) {
 		JsonObject meta = meta(jar);
 		if (meta == null || !meta.has("id")) {

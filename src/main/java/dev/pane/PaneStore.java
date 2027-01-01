@@ -545,9 +545,9 @@ public final class PaneStore {
 			if (kind == Kind.MOD) {
 				if (name.endsWith(kind.ext) || name.endsWith(kind.ext + ".disabled")) {
 					// mods that were added a moment ago are not loaded yet
-					PaneJars.Report report = PaneJars.check(file);
-					if (report.id() != null) {
-						names.add(plain(report.name()));
+					String mod = PaneJars.name(file);
+					if (mod != null) {
+						names.add(plain(mod));
 					}
 				}
 			} else if (kind == Kind.WORLD) {
@@ -572,36 +572,60 @@ public final class PaneStore {
 		if (files.isEmpty()) {
 			return byName;
 		}
+		PaneInstalled.Memory memory = PaneInstalled.memory();
 		try {
-			List<String> hashes = new ArrayList<>();
+			// only files that were never looked up go to the site
+			Map<String, String> asked = new LinkedHashMap<>();
 			for (Path file : files) {
-				hashes.add(sha1(file));
+				if (!memory.modrinth.containsKey(PaneInstalled.key(file))) {
+					asked.put(sha1(file), PaneInstalled.key(file));
+				}
 			}
-			String body = GSON.toJson(Map.of("hashes", hashes, "algorithm", "sha1"));
-			JsonObject found = json(request(MODRINTH + "/version_files").header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject();
-			for (var e : found.entrySet()) {
-				ids.add("m" + text(e.getValue().getAsJsonObject(), "project_id"));
+			if (!asked.isEmpty()) {
+				String body = GSON.toJson(Map.of("hashes", List.copyOf(asked.keySet()), "algorithm", "sha1"));
+				JsonObject found = json(request(MODRINTH + "/version_files").header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject();
+				asked.forEach((hash, key) -> memory.modrinth.put(key,
+					found.has(hash) ? text(found.getAsJsonObject(hash), "project_id") : ""));
 			}
 		} catch (Exception e) {
 			// names still work without Modrinth
 		}
 		if (!curseKey().isEmpty()) {
 			try {
-				List<Long> prints = new ArrayList<>();
+				Map<Long, String> asked = new LinkedHashMap<>();
 				for (Path file : files) {
-					prints.add(fingerprint(Files.readAllBytes(file)));
+					if (!memory.curse.containsKey(PaneInstalled.key(file))) {
+						asked.put(fingerprint(Files.readAllBytes(file)), PaneInstalled.key(file));
+					}
 				}
-				String body = GSON.toJson(Map.of("fingerprints", prints));
-				JsonObject data = json(request(CURSE + "/fingerprints/432").header("Content-Type", "application/json")
-					.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject().getAsJsonObject("data");
-				for (JsonElement e : data.getAsJsonArray("exactMatches")) {
-					ids.add("c" + e.getAsJsonObject().getAsJsonObject("file").get("modId").getAsString());
+				if (!asked.isEmpty()) {
+					String body = GSON.toJson(Map.of("fingerprints", List.copyOf(asked.keySet())));
+					JsonObject data = json(request(CURSE + "/fingerprints/432").header("Content-Type", "application/json")
+						.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject().getAsJsonObject("data");
+					Map<Long, String> found = new java.util.HashMap<>();
+					for (JsonElement e : data.getAsJsonArray("exactMatches")) {
+						JsonObject file = e.getAsJsonObject().getAsJsonObject("file");
+						found.put(file.get("fileFingerprint").getAsLong(), file.get("modId").getAsString());
+					}
+					asked.forEach((print, key) -> memory.curse.put(key, found.getOrDefault(print, "")));
 				}
 			} catch (Exception e) {
 				// names still work without CurseForge
 			}
 		}
+		for (Path file : files) {
+			String key = PaneInstalled.key(file);
+			String m = memory.modrinth.getOrDefault(key, "");
+			String cf = memory.curse.getOrDefault(key, "");
+			if (!m.isEmpty()) {
+				ids.add("m" + m);
+			}
+			if (!cf.isEmpty()) {
+				ids.add("c" + cf);
+			}
+		}
+		PaneInstalled.save();
 		return new Have(ids, byName.names());
 	}
 
