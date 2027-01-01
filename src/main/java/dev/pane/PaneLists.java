@@ -41,7 +41,7 @@ final class PaneLists {
 				search = t;
 			} else if (e instanceof TextWidget t) {
 				t.setPosition(32, 11);
-			} else if (e instanceof ClickableWidget b) {
+			} else if (e instanceof ClickableWidget b && !PaneBrowse.is(b)) {
 				if (b.getWidth() <= 24) {
 					iconX -= b.getWidth() + 2;
 					b.setPosition(iconX, 5);

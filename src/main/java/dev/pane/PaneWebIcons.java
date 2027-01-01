@@ -46,6 +46,30 @@ final class PaneWebIcons {
 		return DONE.get(url);
 	}
 
+	/** A bigger picture in its own shape, for project pages. The caller closes the texture. */
+	static void picture(String url, java.util.function.Consumer<PaneImages.Tex> done) {
+		if (url == null || !url.startsWith("https://")) {
+			return;
+		}
+		POOL.execute(() -> {
+			try {
+				HttpRequest request = HttpRequest.newBuilder(URI.create(url.replace(" ", "%20")))
+					.header("User-Agent", "pjater/pane (Minecraft mod)").timeout(Duration.ofSeconds(30)).build();
+				HttpResponse<byte[]> r = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+				BufferedImage img = r.statusCode() != 200 || r.body().length > 8_000_000 ? null : decode(r.body());
+				if (img == null) {
+					return;
+				}
+				int w = Math.min(800, img.getWidth());
+				int h = Math.max(1, Math.round(img.getHeight() * (w / (float) img.getWidth())));
+				BufferedImage sized = PaneImages.scale(img, w, Math.min(h, 1600));
+				MinecraftClient.getInstance().execute(() -> done.accept(PaneImages.texture(sized)));
+			} catch (Exception ignored) {
+				// the page simply goes without this picture
+			}
+		});
+	}
+
 	private static void load(String url) {
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(url.replace(" ", "%20")))

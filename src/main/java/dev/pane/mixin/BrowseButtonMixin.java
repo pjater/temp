@@ -10,6 +10,8 @@ import net.minecraft.client.gui.screen.pack.PackScreen;
 import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import dev.pane.PaneBrowse;
 import net.minecraft.text.Text;
 import dev.pane.PaneBrowserScreen;
 import dev.pane.PaneConfig;
@@ -53,12 +55,13 @@ public abstract class BrowseButtonMixin {
 		}
 		// init(II) runs again when you come back to a screen
 		for (Element child : screen.children()) {
-			if (child instanceof ButtonWidget b && b.getMessage().getString().startsWith("Get ")) {
-				b.setX(width - 104);
+			if (child instanceof ClickableWidget w && PaneBrowse.is(w)) {
 				return;
 			}
 		}
-		addDrawableChild(ButtonWidget.builder(Text.literal("Get " + kind.label),
-			b -> PaneBrowserScreen.open(screen, kind, folder)).dimensions(width - 104, 4, 100, 20).build());
+		ButtonWidget button = ButtonWidget.builder(Text.literal("Get " + kind.label),
+			b -> PaneBrowserScreen.open(screen, kind, folder)).dimensions(width - 104, 4, 100, 20).build();
+		PaneBrowse.add(button, screen);
+		addDrawableChild(button);
 	}
 }

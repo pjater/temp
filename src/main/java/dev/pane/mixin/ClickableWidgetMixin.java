@@ -26,15 +26,17 @@ public abstract class ClickableWidgetMixin {
 			return;
 		}
 		ClickableWidget w = (ClickableWidget) (Object) this;
-		if (w.getHeight() > 48 || PaneAnim.msSinceOpen() > 600f) {
-			return; // lists and large widgets stay put; after the intro this costs nothing
+		if (w.getHeight() > 48) {
+			return; // lists and large widgets stay put
 		}
-		float p = PaneAnim.widgetIntro(w);
-		if (p >= 0.999f) {
+		// after switching tabs the new page glides in from the side you went to
+		float dx = dev.pane.PaneTabs.slide(w);
+		float p = PaneAnim.msSinceOpen() > 600f ? 1f : PaneAnim.widgetIntro(w);
+		if (p >= 0.999f && dx == 0f) {
 			return;
 		}
 		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(0f, (1f - p) * 9f);
+		context.getMatrices().translate(dx, p >= 0.999f ? 0f : (1f - p) * 9f);
 		this.pane$pushed = true;
 	}
 

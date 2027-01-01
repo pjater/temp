@@ -1,10 +1,14 @@
-Pane 1.9.0
-==========
+Pane 1.10.0
+===========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.10.0: mod names grow smoothly, space between switch options, content updates delete the old version (resource packs
+that are on are swapped first), a Pane page for every project, installed worlds open at once, new Get buttons and
+create world tabs.
 
 1.9.0: hover grows instead of turning green, category filter for client mods, transitions for opening mod settings,
 the HUD editor panel and the mod list, flat key chips, a red warning with an alarm and a moving marker at nearly broken

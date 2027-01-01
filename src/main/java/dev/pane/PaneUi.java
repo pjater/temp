@@ -245,13 +245,18 @@ public final class PaneUi {
 			net.minecraft.client.MinecraftClient.getInstance().getWindow().getHandle(), 0) == 1;
 		float s = PaneAnim.spring(("pop." + id).intern(), hot ? (pressed ? 0.25f : 1f) : 0f);
 		float k = 1f + 6f * s / Math.max(90f, w);
+		swell = k;
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x + w / 2f, y + h / 2f);
 		c.getMatrices().scale(k, k);
 		c.getMatrices().translate(-(x + w / 2f), -(y + h / 2f));
 	}
 
+	/** How much the hovered card is swollen right now; text must grow with it instead of picking new font sizes. */
+	private static float swell = 1f;
+
 	static void popHover(DrawContext c) {
+		swell = 1f;
 		c.getMatrices().popMatrix();
 	}
 
@@ -461,6 +466,8 @@ public final class PaneUi {
 		if (unit < 0.01f || c.getMatrices().m01 != 0f) {
 			unit = px;
 		}
+		// the font size comes from the card at rest, so the hover scales the letters evenly
+		unit /= swell;
 		int step = Math.max(3, Math.min(24, Math.round(unit * scale * 2f)));
 		Text t = styled(s, step, bold);
 		float exact = customFont() ? step / (2f * unit) : scale;
@@ -473,8 +480,10 @@ public final class PaneUi {
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x, y);
 		// snap the final position to whole screen pixels, not just the position inside the panel
-		c.getMatrices().m20 = Math.round(c.getMatrices().m20 * gui) / gui;
-		c.getMatrices().m21 = Math.round(c.getMatrices().m21 * gui) / gui;
+		if (swell == 1f) {
+			c.getMatrices().m20 = Math.round(c.getMatrices().m20 * gui) / gui;
+			c.getMatrices().m21 = Math.round(c.getMatrices().m21 * gui) / gui;
+		}
 		c.getMatrices().scale(exact, exact);
 		c.drawText(tr, t, 0, 0, col, shadow);
 		c.getMatrices().popMatrix();

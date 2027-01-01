@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -384,6 +387,15 @@ public final class PaneStore {
 		notes.add("Added " + report.name() + (report.problems().isEmpty() ? "" : " (" + report.problems().get(0) + ")"));
 	}
 
+	private static String lastWorld;
+
+	/** The save folder of the world installed last; only once. Same thread as install. */
+	static String takeWorld() {
+		String name = lastWorld;
+		lastWorld = null;
+		return name;
+	}
+
 	private static String installWorld(Hit hit, Path saves) throws Exception {
 		String base = CURSE + "/mods/" + Long.parseLong(hit.id()) + "/files?pageSize=10";
 		JsonArray files = json(request(base + "&gameVersion=" + PaneJars.gameVersion()).build()).getAsJsonObject()
@@ -452,6 +464,7 @@ public final class PaneStore {
 					throw new IOException("This world is too large");
 				}
 			}
+			lastWorld = world.getFileName().toString();
 		}
 	}
 
@@ -644,31 +657,73 @@ public final class PaneStore {
 	}
 
 	/**
-	 * Packs are swapped at once. A mod jar is in use while the game runs, so its new version waits in
-	 * pane-updates and changes places with the old one when the game closes.
+	 * Packs are swapped at once and the old file is deleted. A mod jar is in use while the game runs, so its
+	 * new version waits in pane-updates and changes places with the old one when the game closes.
 	 */
 	static String update(Kind kind, Update u) throws Exception {
 		String name = safe(u.latest().file(), kind);
 		Path target = u.old().resolveSibling(name);
+		Path staged = u.old().resolveSibling("pane-updates").resolve(name);
+		fetch(u.latest(), staged);
 		if (kind == Kind.MOD) {
-			Path staged = u.old().resolveSibling("pane-updates").resolve(name);
-			fetch(u.latest(), staged);
 			if (!PaneRemover.replaceOnClose(u.old(), staged, target)) {
 				throw new IOException("Could not plan this update");
 			}
-			return "Ready: restart to finish";
+			return "Ready: restart to finish. The old version is then deleted";
 		}
-		Path staged = u.old().resolveSibling("pane-updates").resolve(name);
-		fetch(u.latest(), staged);
-		Path bin = u.old().resolveSibling("pane-removed");
-		Files.createDirectories(bin);
-		Files.move(u.old(), bin.resolve(u.old().getFileName()), StandardCopyOption.REPLACE_EXISTING);
-		Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+		if (kind == Kind.RESOURCEPACK) {
+			MinecraftClient mc = MinecraftClient.getInstance();
+			return CompletableFuture.supplyAsync(() -> PanePackSwap.swap(u.old(), staged, target), mc)
+				.thenCompose(f -> f).get(3, TimeUnit.MINUTES);
+		}
 		// Iris keeps a shader pack's settings in a text file with the same name
 		Path settings = u.old().resolveSibling(u.old().getFileName() + ".txt");
-		if (kind == Kind.SHADER && Files.exists(settings)) {
-			Files.copy(settings, u.old().resolveSibling(name + ".txt"), StandardCopyOption.REPLACE_EXISTING);
+		Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+		if (kind == Kind.SHADER && !target.equals(u.old()) && Files.exists(settings)) {
+			Files.move(settings, u.old().resolveSibling(name + ".txt"), StandardCopyOption.REPLACE_EXISTING);
 		}
-		return "Updated. Check that it is still switched on";
+		if (!target.equals(u.old())) {
+			PanePackSwap.delete(u.old());
+		}
+		return kind == Kind.SHADER ? "Updated. Pick it again in the shader list" : "Updated, the old version is gone";
+	}
+
+	// ------------------------------------------------------------------ project page
+	record Picture(String url, String title) {
+	}
+
+	/** Everything the page of a project shows. body is Markdown (Modrinth) or HTML (CurseForge). */
+	record Project(String body, List<Picture> gallery, List<String> tags, String website) {
+	}
+
+	static Project project(Hit hit) throws IOException, InterruptedException {
+		List<Picture> gallery = new ArrayList<>();
+		List<String> tags = new ArrayList<>();
+		if (hit.curse()) {
+			String base = CURSE + "/mods/" + Long.parseLong(hit.id());
+			JsonObject o = json(request(base).build()).getAsJsonObject().getAsJsonObject("data");
+			if (o.has("screenshots")) {
+				for (JsonElement e : o.getAsJsonArray("screenshots")) {
+					gallery.add(new Picture(text(e.getAsJsonObject(), "url"), text(e.getAsJsonObject(), "title")));
+				}
+			}
+			for (JsonElement e : o.getAsJsonArray("categories")) {
+				tags.add(text(e.getAsJsonObject(), "name"));
+			}
+			String body = text(json(request(base + "/description").build()).getAsJsonObject(), "data");
+			String site = o.has("links") && o.get("links").isJsonObject()
+				? text(o.getAsJsonObject("links"), "websiteUrl") : "";
+			return new Project(body, gallery, tags, site);
+		}
+		JsonObject o = json(request(MODRINTH + "/project/" + enc(hit.id())).build()).getAsJsonObject();
+		if (o.has("gallery")) {
+			for (JsonElement e : o.getAsJsonArray("gallery")) {
+				gallery.add(new Picture(text(e.getAsJsonObject(), "url"), text(e.getAsJsonObject(), "title")));
+			}
+		}
+		for (JsonElement e : o.getAsJsonArray("categories")) {
+			tags.add(e.getAsString());
+		}
+		return new Project(text(o, "body"), gallery, tags, "https://modrinth.com/project/" + hit.id());
 	}
 }

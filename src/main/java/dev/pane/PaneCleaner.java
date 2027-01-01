@@ -31,13 +31,49 @@ public final class PaneCleaner {
 				Path old = Path.of(p[0]);
 				Path staged = Path.of(p[1]);
 				// the new jar only goes in when the old one is really gone: two of one mod stops the game
-				if (Files.exists(old) && Files.exists(staged) && bin(old)) {
-					Files.move(staged, Path.of(p[2]), StandardCopyOption.REPLACE_EXISTING);
+				if (Files.exists(old) && Files.exists(staged)) {
+					replace(old, staged, Path.of(p[2]));
 				} else {
 					Files.deleteIfExists(staged);
 				}
 			}
 			Files.deleteIfExists(updates);
+		}
+		Path deletes = list.resolveSibling("pane-delete.txt");
+		if (Files.exists(deletes)) {
+			for (String line : Files.readAllLines(deletes)) {
+				try {
+					Files.deleteIfExists(Path.of(line));
+				} catch (Exception ignored) {
+				}
+			}
+			Files.deleteIfExists(deletes);
+		}
+	}
+
+	/** The old jar steps aside first (two of one mod stops the game) and is deleted once the new one is in. */
+	private static void replace(Path old, Path staged, Path target) throws InterruptedException {
+		Path aside = old.resolveSibling(old.getFileName() + ".old");
+		for (int attempt = 0; attempt < 20; attempt++) {
+			try {
+				Files.move(old, aside, StandardCopyOption.REPLACE_EXISTING);
+				break;
+			} catch (Exception e) {
+				Thread.sleep(500L);
+			}
+		}
+		try {
+			if (Files.exists(old)) {
+				Files.deleteIfExists(staged);
+				return;
+			}
+			Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+			Files.deleteIfExists(aside);
+		} catch (Exception e) {
+			try {
+				Files.move(aside, old);
+			} catch (Exception ignored) {
+			}
 		}
 	}
 

@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.pack.PackScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
@@ -174,7 +175,18 @@ public final class PaneBrowserScreen extends Screen {
 		return hit != null ? hit.title() : update.old().getFileName().toString();
 	}
 
-	private void take(Object item) {
+	boolean working(Object item) {
+		return busy.contains(item);
+	}
+
+	boolean ready(Object item) {
+		return done.contains(item);
+	}
+
+	/** Old file name to new file name of the packs that were updated here. */
+	private final Map<String, String> swapped = new HashMap<>();
+
+	void take(Object item) {
 		if (busy.contains(item) || done.contains(item)) {
 			return;
 		}
@@ -183,14 +195,19 @@ public final class PaneBrowserScreen extends Screen {
 		DOWNLOADS.execute(() -> {
 			String message = null;
 			String error = null;
+			String made = null;
 			try {
 				message = item instanceof PaneStore.Hit hit ? PaneStore.install(kind, hit, folder)
 					: PaneStore.update(kind, (PaneStore.Update) item);
+				if (kind == PaneStore.Kind.WORLD) {
+					made = PaneStore.takeWorld();
+				}
 			} catch (Exception e) {
 				error = why(e);
 			}
 			String result = message;
 			String failed = error;
+			String world = made;
 			MinecraftClient.getInstance().execute(() -> {
 				busy.remove(item);
 				if (failed != null) {
@@ -200,9 +217,28 @@ public final class PaneBrowserScreen extends Screen {
 					done.add(item);
 					added = true;
 					PaneToast.success(title, result);
+					if (item instanceof PaneStore.Update u) {
+						swapped.put(u.old().getFileName().toString(), u.latest().file());
+					}
+					if (world != null) {
+						play(world);
+					}
 				}
 			});
 		});
+	}
+
+	/** Straight into a world that was just installed, unless you have gone somewhere else meanwhile. */
+	private void play(String world) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		Screen now = mc.currentScreen;
+		boolean here = now == this || now instanceof PaneProjectScreen page && page.browser == this;
+		if (mc.world != null || !here) {
+			return;
+		}
+		PaneSearch.blur();
+		PaneDrop.close();
+		mc.createIntegratedServerLoader().start(world, () -> mc.setScreen(this));
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -234,14 +270,15 @@ public final class PaneBrowserScreen extends Screen {
 	/** A switcher: all choices side by side, with a pill that slides to the picked one. */
 	private void segments(DrawContext c, String id, String[] icons, String[] labels, int active, float x, float y,
 			float cell, java.util.function.IntConsumer pick) {
-		PaneUi.rrect(c, x, y, cell * labels.length + 4f, 20f, 8f, PaneUi.FIELD);
+		float gap = 3f;
+		PaneUi.rrect(c, x, y, cell * labels.length + gap * (labels.length - 1) + 4f, 20f, 8f, PaneUi.FIELD);
 		float pos = pills.getOrDefault(id, (float) active);
 		pos += (active - pos) * 0.25f;
 		pills.put(id, pos);
-		PaneUi.rrect(c, x + 2f + pos * cell, y + 2f, cell, 16f, 6f, PaneUi.accent());
+		PaneUi.rrect(c, x + 2f + pos * (cell + gap), y + 2f, cell, 16f, 6f, PaneUi.accent());
 		for (int i = 0; i < labels.length; i++) {
 			int index = i;
-			float cx = x + 2f + i * cell;
+			float cx = x + 2f + i * (cell + gap);
 			float hv = area(id + i, cx, y + 2f, cell, 16f, () -> pick.accept(index));
 			float on = PaneAnim.clamp01(1f - Math.abs(pos - i));
 			PaneUi.rrect(c, cx, y + 2f, cell, 16f, 6f, PaneUi.fade(0x26FFFFFF, hv * (1f - on)));
@@ -324,7 +361,7 @@ public final class PaneBrowserScreen extends Screen {
 				shownAt = System.currentTimeMillis();
 			});
 		if (!updating) {
-			segments(c, "source", null, new String[] {"Both", "Modrinth", "CurseForge"}, source, x + w - 178f, y + 36f, 56f,
+			segments(c, "source", null, new String[] {"Both", "Modrinth", "CurseForge"}, source, x + w - 184f, y + 36f, 56f,
 				i -> {
 					if (source != i) {
 						source = i;
@@ -410,7 +447,8 @@ public final class PaneBrowserScreen extends Screen {
 		String title = update == null ? hit.title() : name(update);
 		float h = ROW - 6f;
 		String id = (update == null ? "hit." + hit.curse() + hit.id() : "up." + update.old().getFileName());
-		float hv = area("card." + id, x, y, w, h, null);
+		float hv = area("card." + id, x, y, w, h,
+			hit == null ? null : () -> client.setScreen(new PaneProjectScreen(this, kind, hit, item)));
 		PaneUi.pushHover(c, "browser." + id, over(x, y, w, h), x, y, w, h);
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.fade(0x40FFFFFF, 0.32f + 0.38f * hv));
 		PaneUi.rrectBorder(c, x, y, w, h, 10f, 1f, PaneUi.fade(PaneUi.accent(), hv));
@@ -580,6 +618,9 @@ public final class PaneBrowserScreen extends Screen {
 		if (added && kind == PaneStore.Kind.WORLD && parent instanceof SelectWorldScreen) {
 			client.setScreen(new SelectWorldScreen(new PaneTitleScreen()));
 		} else {
+			if (parent instanceof PackScreen packs && !swapped.isEmpty()) {
+				PanePackSwap.refresh(packs, swapped);
+			}
 			client.setScreen(parent);
 		}
 	}

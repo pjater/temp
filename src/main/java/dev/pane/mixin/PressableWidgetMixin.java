@@ -25,6 +25,11 @@ public abstract class PressableWidgetMixin {
 	)
 	private void pane$drawButton(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
+		if (cfg.enabled && dev.pane.PaneBrowse.is((ClickableWidget) (Object) this)) {
+			dev.pane.PaneBrowse.draw(context, (ClickableWidget) (Object) this);
+			ci.cancel();
+			return;
+		}
 		if (!cfg.enabled || !cfg.themeButtons || PanePacks.yieldsSprite("widget/button")) {
 			return;
 		}

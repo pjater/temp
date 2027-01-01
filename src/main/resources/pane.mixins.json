@@ -46,7 +46,11 @@
     "MultiplayerScreenMixin",
     "WorldListMixin",
     "WorldListAccessor",
-    "WorldEntryMixin"
+    "WorldEntryMixin",
+    "PackOrganizerAccessor",
+    "PackScreenOrganizerAccessor",
+    "TabButtonMixin",
+    "TabNavigationMixin"
   ],
   "injectors": {
     "defaultRequire": 0

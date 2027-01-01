@@ -38,7 +38,7 @@ final class PaneRemover {
 			} catch (Exception ignored) {
 			}
 			// the last clean-up did not happen: try again
-			if (!queue.isEmpty() || Files.exists(updates())) {
+			if (!queue.isEmpty() || Files.exists(updates()) || Files.exists(deletes())) {
 				startCleaner();
 			}
 		}
@@ -47,6 +47,21 @@ final class PaneRemover {
 
 	private static Path updates() {
 		return FabricLoader.getInstance().getConfigDir().resolve("pane-updates.txt");
+	}
+
+	private static Path deletes() {
+		return FabricLoader.getInstance().getConfigDir().resolve("pane-delete.txt");
+	}
+
+	/** For an old file that is still in use: it is deleted once the game has closed. */
+	static synchronized void deleteOnClose(Path file) {
+		try {
+			Files.writeString(deletes(), file.toAbsolutePath() + "\n", java.nio.file.StandardOpenOption.CREATE,
+				java.nio.file.StandardOpenOption.APPEND);
+			queue();
+			startCleaner();
+		} catch (IOException ignored) {
+		}
 	}
 
 	/** Puts the new jar in the place of the old one once the game has closed. */
