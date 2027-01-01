@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
@@ -20,12 +21,6 @@ public final class PaneProjectScreen extends Screen {
 	private record Area(float x, float y, float w, float h, Runnable action) {
 	}
 
-	/** kind: 0 text, 1 big heading, 2 small heading, 3 bullet, 4 picture (text is its address). */
-	private record Block(int kind, String text) {
-	}
-
-	private static final Pattern IMAGE = Pattern.compile("!\\[[^\\]]*]\\(\\s*([^)\\s]+)[^)]*\\)");
-
 	final PaneBrowserScreen browser;
 	private final PaneStore.Kind kind;
 	private final PaneStore.Hit hit;
@@ -33,13 +28,15 @@ public final class PaneProjectScreen extends Screen {
 	private final List<Area> areas = new ArrayList<>();
 	private final PaneScroll scroll = new PaneScroll();
 	private final Map<String, PaneImages.Tex> pictures = new HashMap<>();
-	private final Map<String, List<String>> wrapped = new HashMap<>();
-	private final List<Block> blocks = new ArrayList<>();
+	private final Map<String, List<List<PaneMarkdown.Span>>> wrapped = new HashMap<>();
+	private final List<PaneMarkdown.Block> blocks = new ArrayList<>();
 	private PaneStore.Project project;
 	private String problem;
 	private boolean asked;
 	private boolean closed;
 	private boolean gallery;
+	/** The address under the mouse, shown at the bottom so you see where a click goes. */
+	private String hovered;
 	private float grab = -1f;
 	private float k = 1f;
 	private float mx;
@@ -64,7 +61,7 @@ public final class PaneProjectScreen extends Screen {
 		CompletableFuture.runAsync(() -> {
 			try {
 				PaneStore.Project found = PaneStore.project(hit);
-				List<Block> parsed = parse(found.body());
+				List<PaneMarkdown.Block> parsed = PaneMarkdown.parse(found.body(), hit.curse());
 				MinecraftClient.getInstance().execute(() -> {
 					project = found;
 					blocks.addAll(parsed);
@@ -73,51 +70,6 @@ public final class PaneProjectScreen extends Screen {
 				MinecraftClient.getInstance().execute(() -> problem = "This page could not be loaded");
 			}
 		});
-	}
-
-	/** Markdown and HTML both become plain blocks of text, headings, bullets and pictures. */
-	private static List<Block> parse(String body) {
-		String s = body.replace("\r", "")
-			.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", "")
-			.replaceAll("(?is)<img[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>", "\n![]($1)\n")
-			.replaceAll("(?i)<h[12][^>]*>", "\n# ")
-			.replaceAll("(?i)<h[3-6][^>]*>", "\n## ")
-			.replaceAll("(?i)<li[^>]*>", "\n- ")
-			.replaceAll("(?i)<br\\s*/?>|</(p|div|h[1-6]|ul|ol|tr)>", "\n")
-			.replaceAll("<[^>]+>", "")
-			.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-			.replace("&#39;", "'").replace("&amp;", "&");
-		List<Block> out = new ArrayList<>();
-		for (String raw : s.split("\n")) {
-			var images = IMAGE.matcher(raw);
-			while (images.find() && out.size() < 600) {
-				String url = images.group(1);
-				// badges are tiny labels that only make noise here
-				if (!url.contains("shields.io") && !url.contains("badge")) {
-					out.add(new Block(4, url));
-				}
-			}
-			String line = IMAGE.matcher(raw).replaceAll("")
-				.replaceAll("\\[([^\\]]*)]\\([^)]*\\)", "$1")
-				.replaceAll("\\*\\*|__|~~|`", "")
-				.replaceAll("^\\s*>+\\s?", "")
-				.replace('|', ' ').trim();
-			if (line.isEmpty() || line.matches("[-=*_:\\s]+")) {
-				continue;
-			}
-			int type = 0;
-			if (line.startsWith("#")) {
-				type = line.startsWith("###") ? 2 : 1;
-				line = line.replaceAll("^#+\\s*", "");
-			} else if (line.startsWith("- ") || line.startsWith("* ")) {
-				type = 3;
-				line = line.substring(2).trim();
-			}
-			if (!line.isEmpty() && out.size() < 600) {
-				out.add(new Block(type, line));
-			}
-		}
-		return out;
 	}
 
 	private PaneImages.Tex picture(String url) {
@@ -134,24 +86,80 @@ public final class PaneProjectScreen extends Screen {
 		return pictures.get(url);
 	}
 
-	private List<String> wrap(String text, float width, float scale, boolean bold) {
-		return wrapped.computeIfAbsent(width + "|" + scale + "|" + bold + "|" + text, key -> {
-			List<String> lines = new ArrayList<>();
-			String line = "";
-			for (String word : text.split("\\s+")) {
-				String next = line.isEmpty() ? word : line + " " + word;
-				if (PaneUi.width(textRenderer, next, scale, bold) <= width) {
-					line = next;
-					continue;
+	/** Wraps the text to lines; each line is a list of pieces that are either plain or one link. */
+	private List<List<PaneMarkdown.Span>> wrap(List<PaneMarkdown.Span> spans, float width, float scale, boolean bold) {
+		return wrapped.computeIfAbsent(width + "|" + scale + "|" + bold + "|" + spans, key -> {
+			List<List<PaneMarkdown.Span>> lines = new ArrayList<>();
+			List<PaneMarkdown.Span> line = new ArrayList<>();
+			float used = 0f;
+			boolean space = false;
+			for (PaneMarkdown.Span span : spans) {
+				var words = Pattern.compile("\\s+|\\S+").matcher(span.text());
+				while (words.find()) {
+					String word = words.group();
+					if (word.isBlank()) {
+						space = true;
+						continue;
+					}
+					String piece = space && !line.isEmpty() ? " " + word : word;
+					if (!line.isEmpty() && used + PaneUi.width(textRenderer, piece, scale, bold) > width) {
+						lines.add(line);
+						line = new ArrayList<>();
+						used = 0f;
+						piece = word;
+					}
+					space = false;
+					if (line.isEmpty() && PaneUi.width(textRenderer, piece, scale, bold) > width) {
+						piece = PaneKit.fit(textRenderer, piece, width, scale, bold);
+					}
+					used += PaneUi.width(textRenderer, piece, scale, bold);
+					PaneMarkdown.Span last = line.isEmpty() ? null : line.get(line.size() - 1);
+					if (last != null && Objects.equals(last.url(), span.url())) {
+						line.set(line.size() - 1, new PaneMarkdown.Span(last.text() + piece, span.url()));
+					} else {
+						// the space in front of a link is not part of the link
+						if (piece.startsWith(" ") && span.url() != null) {
+							line.add(new PaneMarkdown.Span(" ", null));
+							piece = piece.substring(1);
+						}
+						line.add(new PaneMarkdown.Span(piece, span.url()));
+					}
 				}
-				if (!line.isEmpty()) {
-					lines.add(line);
-				}
-				line = PaneKit.fit(textRenderer, word, width, scale, bold);
 			}
-			lines.add(line);
+			if (!line.isEmpty()) {
+				lines.add(line);
+			}
 			return lines;
 		});
+	}
+
+	/** Makes a rectangle of the description clickable, as far as it is in view. Returns whether the mouse is on it. */
+	private boolean link(String url, float x, float y, float w, float h, float top, float view) {
+		float from = Math.max(y, top);
+		float to = Math.min(y + h, top + view);
+		if (to <= from) {
+			return false;
+		}
+		areas.add(new Area(x, from, w, to - from, () -> open(url)));
+		boolean over = PaneKit.in(mx, my, x, from, w, to - from);
+		if (over) {
+			hovered = url;
+		}
+		return over;
+	}
+
+	private static void open(String url) {
+		net.minecraft.util.Util.getOperatingSystem().open(URI.create(url));
+	}
+
+	private float chip(DrawContext c, String label, String url, float x, float y, float w, float top, float view) {
+		float wide = Math.min(w, PaneUi.width(textRenderer, label, 0.8f, false) + 30f);
+		if (y + 18f > top && y < top + view) {
+			boolean over = link(url, x, y, wide, 18f, top, view);
+			PaneKit.button(c, textRenderer, "globe", PaneKit.fit(textRenderer, label, wide - 24f, 0.8f, false), x, y,
+				wide, 18f, over ? 1f : 0f, false, true);
+		}
+		return wide;
 	}
 
 	private float button(DrawContext c, String id, String icon, String label, float x, float y, float w,
@@ -181,6 +189,7 @@ public final class PaneProjectScreen extends Screen {
 		PaneUi.px = (float) client.getWindow().getScaleFactor() * k;
 		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
 		areas.clear();
+		hovered = null;
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
 
@@ -203,8 +212,10 @@ public final class PaneProjectScreen extends Screen {
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, room, 0.68f, false), x + 76f, y + 31f,
 			PaneUi.TEXT_DIM, 0.68f, false);
 		boolean working = browser.working(item);
-		boolean ready = browser.ready(item);
-		String label = ready ? "Done" : working ? "..." : item instanceof PaneStore.Update ? "Update" : "Install";
+		boolean installed = !working && browser.installed(item);
+		boolean ready = browser.ready(item) || installed;
+		String label = installed ? "Installed" : ready ? "Done" : working ? "..."
+			: item instanceof PaneStore.Update ? "Update" : "Install";
 		button(c, "take", ready ? "check" : working ? null : "download", label, x + w - 86f, y + 12f, 76f, !ready,
 			ready || working ? null : () -> browser.take(item));
 		if (project != null && !project.website().isEmpty()) {
@@ -233,6 +244,12 @@ public final class PaneProjectScreen extends Screen {
 		c.disableScissor();
 		scroll.update(total, ch, dt);
 		scroll.bar(c, x + w - 12f, top, ch, grab >= 0f);
+		if (hovered != null) {
+			String where = PaneKit.fit(textRenderer, hovered, w - 30f, 0.68f, false);
+			float ww = PaneUi.width(textRenderer, where, 0.68f, false) + 12f;
+			PaneUi.rrect(c, x + 8f, y + h - 20f, ww, 14f, 5f, 0xF2101216);
+			PaneKit.mid(c, textRenderer, where, x + 14f, y + h - 13f, PaneUi.TEXT, 0.68f, false);
+		}
 
 		PaneToast.draw(c, textRenderer, vw, vh, mx, my);
 		c.getMatrices().popMatrix();
@@ -247,19 +264,41 @@ public final class PaneProjectScreen extends Screen {
 	/** Returns the height of everything; only what is in view is drawn. */
 	private float description(DrawContext c, float x, float y, float w, float top, float view) {
 		float at = y;
-		for (Block block : blocks) {
+		for (PaneMarkdown.Block block : blocks) {
 			if (block.kind() == 4) {
 				// pictures load once you scroll near them
 				PaneImages.Tex tex = at < top + view + 200f ? picture(block.text()) : pictures.get(block.text());
 				if (tex == null) {
+					// a linked picture that cannot be shown stays usable as a button
+					if (block.link() != null) {
+						chip(c, URI.create(block.link()).getHost() == null ? "Open link"
+							: URI.create(block.link()).getHost(), block.link(), x, at, w, top, view);
+						at += 23f;
+					}
 					continue;
 				}
 				float pw = Math.min(w, tex.w / 2f);
 				float ph = pw * tex.h / tex.w;
 				if (at + ph > top && at < top + view) {
 					tex.draw(c, x, at, pw, ph);
+					if (block.link() != null) {
+						link(block.link(), x, at, pw, ph, top, view);
+					}
 				}
 				at += ph + 6f;
+				continue;
+			}
+			if (block.kind() == 5) {
+				float across = 0f;
+				for (PaneMarkdown.Span b : block.spans()) {
+					float need = Math.min(w, PaneUi.width(textRenderer, b.text(), 0.8f, false) + 30f);
+					if (across > 0f && across + need > w) {
+						across = 0f;
+						at += 23f;
+					}
+					across += chip(c, b.text(), b.url(), x + across, at, w, top, view) + 5f;
+				}
+				at += 25f;
 				continue;
 			}
 			boolean head = block.kind() == 1 || block.kind() == 2;
@@ -270,10 +309,20 @@ public final class PaneProjectScreen extends Screen {
 			if (block.kind() == 3 && at + step > top && at < top + view) {
 				PaneUi.disc(c, x + 4f, at + 4f, 1.6f, PaneUi.accent());
 			}
-			for (String line : wrap(block.text(), w - indent, scale, head)) {
+			for (List<PaneMarkdown.Span> line : wrap(block.spans(), w - indent, scale, head)) {
 				if (at + step > top && at < top + view) {
-					PaneUi.text(c, textRenderer, line, x + indent, at, head ? PaneUi.TEXT : PaneUi.TEXT_DIM, scale,
-						head, false);
+					float across = x + indent;
+					for (PaneMarkdown.Span part : line) {
+						float wide = PaneUi.width(textRenderer, part.text(), scale, head);
+						int color = head ? PaneUi.TEXT : PaneUi.TEXT_DIM;
+						if (part.url() != null) {
+							boolean over = link(part.url(), across, at - 2f, wide, step, top, view);
+							color = over ? 0xFFFFFFFF : PaneUi.accent();
+							PaneUi.rrect(c, across, at + 9f * scale, wide, over ? 1f : 0.5f, 0f, color);
+						}
+						PaneUi.text(c, textRenderer, part.text(), across, at, color, scale, head, false);
+						across += wide;
+					}
 				}
 				at += step;
 			}

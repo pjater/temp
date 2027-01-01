@@ -51,6 +51,11 @@ public final class PaneBrowserScreen extends Screen {
 	private List<PaneStore.Update> updates = new ArrayList<>();
 	private Map<String, PaneStore.Hit> projects = new HashMap<>();
 	private boolean updating;
+	/** What is already in your folder; looked up again when the folder changes. */
+	private PaneStore.Have have = PaneStore.Have.NOTHING;
+	private boolean scanning;
+	private long scannedFolder = -1L;
+	private long lookedAt;
 	private boolean loading;
 	private boolean checking;
 	private boolean started;
@@ -175,6 +180,36 @@ public final class PaneBrowserScreen extends Screen {
 		return hit != null ? hit.title() : update.old().getFileName().toString();
 	}
 
+	private void scan() {
+		long now = System.currentTimeMillis();
+		if (scanning || now - lookedAt < 1000L) {
+			return;
+		}
+		lookedAt = now;
+		long changed = folder.toFile().lastModified();
+		if (changed == scannedFolder) {
+			return;
+		}
+		scannedFolder = changed;
+		scanning = true;
+		CompletableFuture.runAsync(() -> {
+			try {
+				PaneStore.Have names = PaneStore.haveByName(kind, folder);
+				// names are shown at once, without losing what the sites said last time
+				MinecraftClient.getInstance().execute(() -> have = new PaneStore.Have(have.ids(), names.names()));
+				PaneStore.Have all = PaneStore.have(kind, folder, names);
+				MinecraftClient.getInstance().execute(() -> have = all);
+			} finally {
+				MinecraftClient.getInstance().execute(() -> scanning = false);
+			}
+		});
+	}
+
+	/** True for a search result or page of something that is in your folder already. */
+	boolean installed(Object item) {
+		return item instanceof PaneStore.Hit hit && (done.contains(item) || have.has(hit));
+	}
+
 	boolean working(Object item) {
 		return busy.contains(item);
 	}
@@ -187,7 +222,7 @@ public final class PaneBrowserScreen extends Screen {
 	private final Map<String, String> swapped = new HashMap<>();
 
 	void take(Object item) {
-		if (busy.contains(item) || done.contains(item)) {
+		if (busy.contains(item) || done.contains(item) || installed(item)) {
 			return;
 		}
 		String title = item instanceof PaneStore.Hit hit ? hit.title() : name((PaneStore.Update) item);
@@ -318,6 +353,7 @@ public final class PaneBrowserScreen extends Screen {
 		}
 		PaneUi.px = (float) client.getWindow().getScaleFactor() * k;
 		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
+		scan();
 		areas.clear();
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
@@ -470,8 +506,9 @@ public final class PaneBrowserScreen extends Screen {
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, room, 0.62f, false), x + 43f, y + 34f,
 			PaneUi.TEXT_FAINT, 0.62f, false);
 		boolean working = busy.contains(item);
-		boolean ready = done.contains(item);
-		String label = ready ? "Done" : working ? "..." : update != null ? "Update" : "Install";
+		boolean installed = !working && installed(item);
+		boolean ready = done.contains(item) || installed;
+		String label = installed ? "Installed" : ready ? "Done" : working ? "..." : update != null ? "Update" : "Install";
 		button(c, "take." + id, ready ? "check" : working ? null : "download", label, x + w - 76f, y + 10f, 68f, 20f, !ready,
 			working || ready ? null : () -> take(item));
 		if (working) {

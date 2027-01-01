@@ -508,6 +508,106 @@ public final class PaneStore {
 		}
 	}
 
+	// ------------------------------------------------------------------ what you have already
+	/** Projects by id ("m" Modrinth, "c" CurseForge) and the plain names of what is there. */
+	record Have(Set<String> ids, Set<String> names) {
+		static final Have NOTHING = new Have(Set.of(), Set.of());
+
+		boolean has(Hit hit) {
+			String name = plain(hit.title());
+			return ids.contains((hit.curse() ? "c" : "m") + hit.id()) || !name.isEmpty() && names.contains(name);
+		}
+	}
+
+	/** "Sodium (Fabric)" and "sodium" are the same thing. */
+	private static String plain(String name) {
+		return name.replaceAll("\\([^)]*\\)|\\[[^\\]]*]", "").toLowerCase(java.util.Locale.ROOT)
+			.replaceAll("[^\\p{L}\\p{N}]", "");
+	}
+
+	/** The quick part, without the internet: names of mods, files and world folders. */
+	static Have haveByName(Kind kind, Path folder) {
+		Set<String> names = new HashSet<>();
+		if (kind == Kind.MOD) {
+			for (var mod : FabricLoader.getInstance().getAllMods()) {
+				names.add(plain(mod.getMetadata().getName()));
+			}
+		}
+		for (Path file : entries(folder)) {
+			String name = file.getFileName().toString();
+			if (kind == Kind.MOD) {
+				if (name.endsWith(kind.ext)) {
+					// mods that were added a moment ago are not loaded yet
+					PaneJars.Report report = PaneJars.check(file);
+					if (report.id() != null) {
+						names.add(plain(report.name()));
+					}
+				}
+			} else if (kind == Kind.WORLD) {
+				names.add(plain(name));
+			} else if (name.endsWith(kind.ext) || Files.isDirectory(file)) {
+				names.add(plain(name.endsWith(kind.ext) ? name.substring(0, name.length() - kind.ext.length()) : name));
+			}
+		}
+		names.remove("");
+		return new Have(Set.of(), names);
+	}
+
+	/** Also asks both sites which projects your files belong to, so renamed files are known too. */
+	static Have have(Kind kind, Path folder, Have byName) {
+		if (kind == Kind.WORLD) {
+			return byName;
+		}
+		Set<String> ids = new HashSet<>();
+		List<Path> files = entries(folder).stream()
+			.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().endsWith(kind.ext)).toList();
+		if (files.isEmpty()) {
+			return byName;
+		}
+		try {
+			List<String> hashes = new ArrayList<>();
+			for (Path file : files) {
+				hashes.add(sha1(file));
+			}
+			String body = GSON.toJson(Map.of("hashes", hashes, "algorithm", "sha1"));
+			JsonObject found = json(request(MODRINTH + "/version_files").header("Content-Type", "application/json")
+				.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject();
+			for (var e : found.entrySet()) {
+				ids.add("m" + text(e.getValue().getAsJsonObject(), "project_id"));
+			}
+		} catch (Exception e) {
+			// names still work without Modrinth
+		}
+		if (!curseKey().isEmpty()) {
+			try {
+				List<Long> prints = new ArrayList<>();
+				for (Path file : files) {
+					prints.add(fingerprint(Files.readAllBytes(file)));
+				}
+				String body = GSON.toJson(Map.of("fingerprints", prints));
+				JsonObject data = json(request(CURSE + "/fingerprints/432").header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(body)).build()).getAsJsonObject().getAsJsonObject("data");
+				for (JsonElement e : data.getAsJsonArray("exactMatches")) {
+					ids.add("c" + e.getAsJsonObject().getAsJsonObject("file").get("modId").getAsString());
+				}
+			} catch (Exception e) {
+				// names still work without CurseForge
+			}
+		}
+		return new Have(ids, byName.names());
+	}
+
+	private static List<Path> entries(Path folder) {
+		List<Path> out = new ArrayList<>();
+		if (Files.isDirectory(folder)) {
+			try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
+				files.forEach(out::add);
+			} catch (IOException ignored) {
+			}
+		}
+		return out;
+	}
+
 	// ------------------------------------------------------------------ updates
 	static List<Update> updates(Kind kind, Path folder) throws Exception {
 		Map<String, Path> mine = new LinkedHashMap<>();
