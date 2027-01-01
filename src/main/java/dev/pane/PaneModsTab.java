@@ -80,8 +80,8 @@ final class PaneModsTab {
 
 	private static final List<Section> SECTIONS = List.of(
 		new Section("HUD", hudIds()),
-		new Section("Gameplay", List.of("zoom", "fullbright")),
-		new Section("Looks", List.of("layers")));
+		new Section("Gameplay", List.of("zoom", "fullbright", "smelt")),
+		new Section("Looks", List.of("layers", "crosshair", "lowfire", "lowshield")));
 
 	private static List<String> hudIds() {
 		List<String> list = new ArrayList<>();
@@ -90,6 +90,11 @@ final class PaneModsTab {
 		}
 		list.add("food");
 		list.add("avatars");
+		list.add("radar");
+		list.add("peek");
+		list.add("vitals");
+		list.add("box");
+		list.add("chattime");
 		list.add("warnings");
 		return list;
 	}

@@ -1,8 +1,10 @@
 package dev.pane;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.network.PlayerListEntry;
 
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.registry.Registries;
@@ -51,6 +53,10 @@ final class PaneModPanel {
 	/** Warnings: whether the list of armor pieces is folded out. */
 	private boolean armorList;
 	private boolean effectList;
+	/** Head Radar: whether the list of players is folded out. */
+	private boolean playerList;
+	/** Health Bars: whether the list of entity kinds is folded out. */
+	private boolean entityList;
 	/** The key row that waits for a key. */
 	private boolean binding;
 	/** The slider being dragged, by its label. */
@@ -92,6 +98,15 @@ final class PaneModPanel {
 			case "fullbright" -> "Fullbright";
 			case "warnings" -> "Warnings";
 			case "food" -> "Food Info";
+			case "smelt" -> "Smelt Meter";
+			case "radar" -> "Head Radar";
+			case "peek" -> "Map Peek";
+			case "vitals" -> "Health Bars";
+			case "box" -> "Box Preview";
+			case "lowfire" -> "Low Fire";
+			case "lowshield" -> "Low Shield";
+			case "chattime" -> "Chat Timestamps";
+			case "crosshair" -> "Custom Crosshair";
 			case "avatars" -> "Chat Avatars";
 			default -> id;
 		};
@@ -115,6 +130,15 @@ final class PaneModPanel {
 			case "fullbright" -> cfg.fullbright;
 			case "warnings" -> cfg.warnings;
 			case "food" -> cfg.food;
+			case "smelt" -> cfg.smelt;
+			case "radar" -> cfg.radar;
+			case "peek" -> cfg.peek;
+			case "vitals" -> cfg.vitals;
+			case "box" -> cfg.box;
+			case "lowfire" -> cfg.lowFire;
+			case "lowshield" -> cfg.lowShield;
+			case "chattime" -> cfg.chatTime;
+			case "crosshair" -> cfg.crosshair;
 			case "avatars" -> cfg.chatAvatars;
 			default -> null;
 		};
@@ -132,6 +156,15 @@ final class PaneModPanel {
 				case "fullbright" -> cfg.fullbright = !cfg.fullbright;
 				case "warnings" -> cfg.warnings = !cfg.warnings;
 				case "food" -> cfg.food = !cfg.food;
+				case "smelt" -> cfg.smelt = !cfg.smelt;
+				case "radar" -> cfg.radar = !cfg.radar;
+				case "peek" -> cfg.peek = !cfg.peek;
+				case "vitals" -> cfg.vitals = !cfg.vitals;
+				case "box" -> cfg.box = !cfg.box;
+				case "lowfire" -> cfg.lowFire = !cfg.lowFire;
+				case "lowshield" -> cfg.lowShield = !cfg.lowShield;
+				case "chattime" -> cfg.chatTime = !cfg.chatTime;
+				case "crosshair" -> cfg.crosshair = !cfg.crosshair;
 				case "avatars" -> cfg.chatAvatars = !cfg.chatAvatars;
 				default -> {
 				}
@@ -228,6 +261,15 @@ final class PaneModPanel {
 		}
 		switch (id) {
 			case "food" -> food(out, cfg);
+			case "smelt" -> smelt(out, cfg);
+			case "radar" -> radar(out, cfg);
+			case "peek" -> peek(out, cfg);
+			case "vitals" -> vitals(out, cfg);
+			case "box" -> box(out, cfg);
+			case "lowfire" -> lowFire(out, cfg);
+			case "lowshield" -> lowShield(out, cfg);
+			case "chattime" -> chatTime(out, cfg);
+			case "crosshair" -> crosshair(out, cfg);
 			case "avatars" -> avatars(out, cfg);
 			case "layers" -> {
 				section(out, "Look");
@@ -321,6 +363,213 @@ final class PaneModPanel {
 		section(out, "Which messages");
 		toggle(out, "m_avatars", "Your own", cfg.avatarOwn, () -> cfg.avatarOwn = !cfg.avatarOwn);
 		toggle(out, "m_avatars", "Server messages", cfg.avatarServer, () -> cfg.avatarServer = !cfg.avatarServer);
+	}
+
+	private void radar(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "Shows on the locator bar, so the server has to have that bar on.");
+		section(out, "Heads");
+		toggle(out, "m_radar", "Show heads", cfg.radarHeads, () -> cfg.radarHeads = !cfg.radarHeads);
+		slider(out, "size", "Head size", cfg.radarSize + " px", (cfg.radarSize - 5) / 11f,
+			v -> cfg.radarSize = 5 + Math.round(v * 11f));
+		toggle(out, "m_radar", "Hat layer", cfg.radarHat, () -> cfg.radarHat = !cfg.radarHat);
+		choice(out, "m_radar", "Names", cfg.radarNames, i -> cfg.radarNames = i, "Never", "Always", "Look", "Tab");
+		section(out, "Border");
+		choice(out, "style", "Border", cfg.radarBorder, i -> cfg.radarBorder = i, "Off", "Team", "Colour");
+		slider(out, "size", "Thickness", cfg.radarThickness + " px", (cfg.radarThickness - 1) / 2f,
+			v -> cfg.radarThickness = 1 + Math.round(v * 2f));
+		Row edge = row(out, Kind.COLORS, "color", "Border colour");
+		edge.active = Math.floorMod(cfg.radarColor, PaneHud.COLOR_NAMES.length);
+		edge.pick = i -> cfg.radarColor = i;
+		section(out, "Compass");
+		toggle(out, "compass", "Compass letters", cfg.radarCompass, () -> cfg.radarCompass = !cfg.radarCompass);
+		toggle(out, "background", "Letter shadow", cfg.radarCompassShadow,
+			() -> cfg.radarCompassShadow = !cfg.radarCompassShadow);
+		Row letters = row(out, Kind.COLORS, "color", "Letter colour");
+		letters.active = Math.floorMod(cfg.radarCompassColor, PaneHud.COLOR_NAMES.length);
+		letters.pick = i -> cfg.radarCompassColor = i;
+		section(out, "Players");
+		Row list = row(out, Kind.BUTTON, "m_radar", playerList ? "Hide players" : "Choose players");
+		list.run = () -> playerList = !playerList;
+		if (playerList) {
+			radarPlayers(out, cfg);
+		}
+	}
+
+	/** One switch per player who is online; switched off players keep the game's dot. */
+	private static void radarPlayers(List<Row> out, PaneConfig cfg) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.getNetworkHandler() == null || client.player == null) {
+			row(out, Kind.NOTE, null, "Join a server to see its players here.");
+			return;
+		}
+		for (PlayerListEntry entry : client.getNetworkHandler().getPlayerList()) {
+			String key = entry.getProfile().id().toString();
+			if (!entry.getProfile().id().equals(client.player.getUuid())) {
+				toggle(out, "m_radar", entry.getProfile().name(), !cfg.radarHidden.contains(key), () -> {
+					if (!cfg.radarHidden.remove(key)) {
+						cfg.radarHidden.add(key);
+					}
+				});
+			}
+		}
+	}
+
+	private void vitals(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "Only for what you can see: never through walls.");
+		section(out, "Who");
+		toggle(out, "m_vitals", "Players", cfg.vitalsPlayers, () -> cfg.vitalsPlayers = !cfg.vitalsPlayers);
+		toggle(out, "m_vitals", "Hostile mobs", cfg.vitalsHostile, () -> cfg.vitalsHostile = !cfg.vitalsHostile);
+		toggle(out, "m_vitals", "Other mobs", cfg.vitalsPassive, () -> cfg.vitalsPassive = !cfg.vitalsPassive);
+		toggle(out, "m_vitals", "Armor stands", cfg.vitalsStands, () -> cfg.vitalsStands = !cfg.vitalsStands);
+		toggle(out, "m_vitals", "Boats and minecarts", cfg.vitalsVehicles,
+			() -> cfg.vitalsVehicles = !cfg.vitalsVehicles);
+		toggle(out, "m_vitals", "Other entities (name)", cfg.vitalsOther, () -> cfg.vitalsOther = !cfg.vitalsOther);
+		Row kinds = row(out, Kind.BUTTON, "m_vitals", entityList ? "Hide kinds" : "Choose kinds nearby");
+		kinds.run = () -> entityList = !entityList;
+		if (entityList) {
+			PaneVitals.nearby().forEach((key, name) -> toggle(out, "m_vitals", name,
+				!cfg.vitalsHidden.contains(key), () -> {
+					if (!cfg.vitalsHidden.remove(key)) {
+						cfg.vitalsHidden.add(key);
+					}
+				}));
+		}
+		section(out, "When");
+		choice(out, "mode", "Show", cfg.vitalsShow, i -> cfg.vitalsShow = i, "All", "Hurt", "Looking");
+		slider(out, "distance", "Distance", cfg.vitalsRange + " blocks", (cfg.vitalsRange - 8) / 56f,
+			v -> cfg.vitalsRange = 8 + Math.round(v * 14f) * 4);
+		section(out, "Look");
+		choice(out, "style", "Style", cfg.vitalsStyle, i -> cfg.vitalsStyle = i, "Bar", "Number", "Hearts");
+		choice(out, "m_vitals", "Text on bar", cfg.vitalsValue, i -> cfg.vitalsValue = i, "Off", "Health", "%");
+		slider(out, "size", "Bar width", cfg.vitalsWidth + " px", (cfg.vitalsWidth - 20) / 60f,
+			v -> cfg.vitalsWidth = 20 + Math.round(v * 12f) * 5);
+		slider(out, "size", "Bar height", cfg.vitalsHeight + " px", (cfg.vitalsHeight - 2) / 6f,
+			v -> cfg.vitalsHeight = 2 + Math.round(v * 6f));
+		slider(out, "distance", "Height above", Math.round(cfg.vitalsLift * 10f) / 10f + " blocks",
+			cfg.vitalsLift / 1.5f, v -> cfg.vitalsLift = Math.round(v * 15f) / 10f);
+		toggle(out, "size", "Smaller when far", cfg.vitalsScale, () -> cfg.vitalsScale = !cfg.vitalsScale);
+		toggle(out, "background", "Background", cfg.vitalsBackground,
+			() -> cfg.vitalsBackground = !cfg.vitalsBackground);
+		toggle(out, "m_vitals", "Name", cfg.vitalsName, () -> cfg.vitalsName = !cfg.vitalsName);
+		toggle(out, "m_armor", "Armor points", cfg.vitalsArmor, () -> cfg.vitalsArmor = !cfg.vitalsArmor);
+		toggle(out, "color", "Colour follows health", cfg.vitalsByHealth,
+			() -> cfg.vitalsByHealth = !cfg.vitalsByHealth);
+		if (!cfg.vitalsByHealth) {
+			Row colors = row(out, Kind.COLORS, "color", "Colour");
+			colors.active = Math.floorMod(cfg.vitalsColor, PaneHud.COLOR_NAMES.length);
+			colors.pick = i -> cfg.vitalsColor = i;
+		}
+	}
+
+	private static void lowFire(List<Row> out, PaneConfig cfg) {
+		section(out, "Fire on your screen");
+		slider(out, "size", "Lower by", cfg.lowFireDrop + "%", cfg.lowFireDrop / 60f,
+			v -> cfg.lowFireDrop = Math.round(v * 12f) * 5);
+		toggle(out, "m_lowfire", "Hide completely", cfg.lowFireHide, () -> cfg.lowFireHide = !cfg.lowFireHide);
+		toggle(out, "m_lowfire", "Hide with Fire Resistance", cfg.lowFireImmune,
+			() -> cfg.lowFireImmune = !cfg.lowFireImmune);
+	}
+
+	private static void lowShield(List<Row> out, PaneConfig cfg) {
+		section(out, "Shield in your view");
+		slider(out, "size", "Lower when held", cfg.lowShieldIdle + "%", cfg.lowShieldIdle / 60f,
+			v -> cfg.lowShieldIdle = Math.round(v * 12f) * 5);
+		slider(out, "size", "Lower when blocking", cfg.lowShieldBlocking + "%", cfg.lowShieldBlocking / 60f,
+			v -> cfg.lowShieldBlocking = Math.round(v * 12f) * 5);
+	}
+
+	private static void chatTime(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "Changes show on new messages.");
+		section(out, "Time");
+		choice(out, "mode", "Format", cfg.chatFormat, i -> cfg.chatFormat = i, "14:05", "14:05:09", "2:05 PM");
+		toggle(out, "m_chattime", "Brackets", cfg.chatBrackets, () -> cfg.chatBrackets = !cfg.chatBrackets);
+		Row colors = row(out, Kind.COLORS, "color", "Time colour");
+		colors.active = Math.floorMod(cfg.chatColor, PaneHud.COLOR_NAMES.length);
+		colors.pick = i -> cfg.chatColor = i;
+		section(out, "Messages");
+		toggle(out, "m_chattime", "Stack repeats", cfg.chatStack, () -> cfg.chatStack = !cfg.chatStack);
+		slider(out, "size", "History", cfg.chatHistory + " lines", (cfg.chatHistory - 100) / 900f,
+			v -> cfg.chatHistory = 100 + Math.round(v * 9f) * 100);
+	}
+
+	private static void crosshair(List<Row> out, PaneConfig cfg) {
+		section(out, "Shape");
+		choice(out, "style", "Shape", cfg.crosshairShape, i -> cfg.crosshairShape = i, "+", "T", "Circle", "Box",
+			"Dot");
+		slider(out, "size", "Length", cfg.crosshairSize + " px", (cfg.crosshairSize - 1) / 11f,
+			v -> cfg.crosshairSize = 1 + Math.round(v * 11f));
+		slider(out, "distance", "Gap", cfg.crosshairGap + " px", cfg.crosshairGap / 8f,
+			v -> cfg.crosshairGap = Math.round(v * 8f));
+		slider(out, "size", "Thickness", cfg.crosshairThickness + " px", (cfg.crosshairThickness - 1) / 3f,
+			v -> cfg.crosshairThickness = 1 + Math.round(v * 3f));
+		toggle(out, "m_crosshair", "Centre dot", cfg.crosshairDot, () -> cfg.crosshairDot = !cfg.crosshairDot);
+		section(out, "Look");
+		toggle(out, "background", "Outline", cfg.crosshairOutline,
+			() -> cfg.crosshairOutline = !cfg.crosshairOutline);
+		Row colors = row(out, Kind.COLORS, "color", "Colour");
+		colors.active = Math.floorMod(cfg.crosshairColor, PaneHud.COLOR_NAMES.length);
+		colors.pick = i -> cfg.crosshairColor = i;
+		toggle(out, "m_crosshair", "Change on a target", cfg.crosshairAim,
+			() -> cfg.crosshairAim = !cfg.crosshairAim);
+		Row aim = row(out, Kind.COLORS, "color", "Target colour");
+		aim.active = Math.floorMod(cfg.crosshairAimColor, PaneHud.COLOR_NAMES.length);
+		aim.pick = i -> cfg.crosshairAimColor = i;
+		toggle(out, "m_crosshair", "Attack cooldown bar", cfg.crosshairCooldown,
+			() -> cfg.crosshairCooldown = !cfg.crosshairCooldown);
+	}
+
+	private static void box(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "Point at a shulker box to see its items.");
+		section(out, "Preview");
+		choice(out, "mode", "Show", cfg.boxWhen, i -> cfg.boxWhen = i, "Shift", "Always");
+		choice(out, "style", "Layout", cfg.boxLayout, i -> cfg.boxLayout = i, "Slots", "Totals");
+		toggle(out, "background", "Box colour", cfg.boxTint, () -> cfg.boxTint = !cfg.boxTint);
+		toggle(out, "m_box", "Hide the text list", cfg.boxHideList, () -> cfg.boxHideList = !cfg.boxHideList);
+		toggle(out, "m_box", "Ender chest too", cfg.boxEnder, () -> cfg.boxEnder = !cfg.boxEnder);
+		section(out, "In your inventory");
+		choice(out, "m_box", "Item on box", cfg.boxIcon, i -> cfg.boxIcon = i, "Off", "Most", "First");
+	}
+
+	private static void peek(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "A map shows once the game has received it, for example while you carry it.");
+		section(out, "Show on");
+		toggle(out, "m_peek", "Hotbar", cfg.peekHotbar, () -> cfg.peekHotbar = !cfg.peekHotbar);
+		toggle(out, "m_peek", "Inventory and chests", cfg.peekInventory,
+			() -> cfg.peekInventory = !cfg.peekInventory);
+		section(out, "Look");
+		slider(out, "size", "Map size", cfg.peekSize + " px", (cfg.peekSize - 10) / 6f,
+			v -> cfg.peekSize = 10 + Math.round(v * 3f) * 2);
+		toggle(out, "background", "Paper background", cfg.peekPaper, () -> cfg.peekPaper = !cfg.peekPaper);
+		toggle(out, "m_peek", "Markers", cfg.peekMarkers, () -> cfg.peekMarkers = !cfg.peekMarkers);
+		toggle(out, "m_peek", "Map number", cfg.peekNumber, () -> cfg.peekNumber = !cfg.peekNumber);
+		toggle(out, "style", "Border", cfg.peekBorder, () -> cfg.peekBorder = !cfg.peekBorder);
+		Row colors = row(out, Kind.COLORS, "color", "Border colour");
+		colors.active = Math.floorMod(cfg.peekColor, PaneHud.COLOR_NAMES.length);
+		colors.pick = i -> cfg.peekColor = i;
+		section(out, "Large preview");
+		choice(out, "m_peek", "When pointing", cfg.peekPreview, i -> cfg.peekPreview = i, "Off", "Shift", "Always");
+		slider(out, "size", "Preview size", cfg.peekPreviewSize + " px", (cfg.peekPreviewSize - 64) / 96f,
+			v -> cfg.peekPreviewSize = 64 + Math.round(v * 6f) * 16);
+	}
+
+	private static void smelt(List<Row> out, PaneConfig cfg) {
+		row(out, Kind.NOTE, null, "Hover the flame or arrow of a furnace, or the fuel bar of a brewing stand.");
+		section(out, "Show on");
+		toggle(out, "m_smelt", "Furnace flame", cfg.smeltFlame, () -> cfg.smeltFlame = !cfg.smeltFlame);
+		toggle(out, "m_smelt", "Furnace arrow", cfg.smeltArrow, () -> cfg.smeltArrow = !cfg.smeltArrow);
+		toggle(out, "m_smelt", "Brewing stand", cfg.smeltBrew, () -> cfg.smeltBrew = !cfg.smeltBrew);
+		toggle(out, "m_smelt", "Line above the screen", cfg.smeltLabel, () -> cfg.smeltLabel = !cfg.smeltLabel);
+		choice(out, "m_smelt", "Fuel item tooltip", cfg.smeltTooltip, i -> cfg.smeltTooltip = i, "Off", "Shift",
+			"Always");
+		section(out, "Content");
+		toggle(out, "m_smelt", "Count fuel in the slot", cfg.smeltCountSlot,
+			() -> cfg.smeltCountSlot = !cfg.smeltCountSlot);
+		choice(out, "mode", "Extra details", cfg.smeltDetails, i -> cfg.smeltDetails = i, "Shift", "Always");
+		choice(out, "m_smelt", "Time as", cfg.smeltTime, i -> cfg.smeltTime = i, "Clock", "Seconds", "Ticks");
+		section(out, "Look");
+		Row colors = row(out, Kind.COLORS, "color", "Text colour");
+		colors.active = Math.floorMod(cfg.smeltColor, PaneHud.COLOR_NAMES.length);
+		colors.pick = i -> cfg.smeltColor = i;
 	}
 
 	private static void food(List<Row> out, PaneConfig cfg) {

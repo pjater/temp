@@ -30,9 +30,9 @@ public final class PaneFoodTooltip {
 	 * the tooltip is built.
 	 */
 	public static final class Line implements Text, OrderedText {
-		private final Icons icons;
+		private final TooltipComponent icons;
 
-		private Line(Icons icons) {
+		Line(TooltipComponent icons) {
 			this.icons = icons;
 		}
 

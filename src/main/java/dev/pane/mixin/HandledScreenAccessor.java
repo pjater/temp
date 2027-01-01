@@ -6,6 +6,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(HandledScreen.class)
 public interface HandledScreenAccessor {
+	@Accessor("focusedSlot")
+	net.minecraft.screen.slot.Slot pane$getFocusedSlot();
+
 	@Accessor("x")
 	int pane$getX();
 

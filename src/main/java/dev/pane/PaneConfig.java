@@ -116,6 +116,127 @@ public class PaneConfig {
 	public int foodColor = 2;
 	/** How visible the flashing icons get, 0 to 1. */
 	public float foodFlash = 0.65f;
+	// ---- Smelt Meter
+	public boolean smelt = true;
+	public boolean smeltFlame = true;
+	public boolean smeltArrow = true;
+	public boolean smeltBrew = true;
+	/** A line above the furnace or brewing stand, without hovering. */
+	public boolean smeltLabel = false;
+	/** True: fuel still in the slot is counted too. */
+	public boolean smeltCountSlot = true;
+	/** Extra lines: 0 while holding Shift, 1 always. */
+	public int smeltDetails = 0;
+	/** 0 clock, 1 seconds, 2 ticks. */
+	public int smeltTime = 0;
+	/** Lines on fuel items: 0 off, 1 while holding Shift, 2 always. */
+	public int smeltTooltip = 1;
+	/** Text colour, an index into the HUD colours; 2 is yellow. */
+	public int smeltColor = 2;
+	// ---- Head Radar
+	public boolean radar = true;
+	public boolean radarHeads = true;
+	public int radarSize = 8;
+	/** The outer layer of the skin (hat). */
+	public boolean radarHat = true;
+	/** 0 off, 1 team colour, 2 chosen colour. */
+	public int radarBorder = 1;
+	public int radarThickness = 1;
+	/** Indexes into the HUD colours. */
+	public int radarColor = 0;
+	/** 0 never, 1 always, 2 looking at, 3 player list. */
+	public int radarNames = 2;
+	public boolean radarCompass = false;
+	public boolean radarCompassShadow = true;
+	public int radarCompassColor = 0;
+	/** Players (by UUID) that keep the game's dot. */
+	public java.util.Set<String> radarHidden = new java.util.HashSet<>();
+	// ---- Map Peek
+	public boolean peek = true;
+	public boolean peekHotbar = true;
+	public boolean peekInventory = true;
+	/** Pixels of the slot's 16 that the map takes. */
+	public int peekSize = 16;
+	public boolean peekPaper = true;
+	public boolean peekBorder = false;
+	/** An index into the HUD colours. */
+	public int peekColor = 0;
+	public boolean peekMarkers = false;
+	public boolean peekNumber = false;
+	/** Large picture: 0 off, 1 while holding Shift, 2 always. */
+	public int peekPreview = 1;
+	public int peekPreviewSize = 96;
+	// ---- Health Bars
+	public boolean vitals = true;
+	public boolean vitalsPlayers = true;
+	public boolean vitalsHostile = true;
+	public boolean vitalsPassive = true;
+	public boolean vitalsStands = false;
+	public boolean vitalsVehicles = false;
+	/** Anything else, which has no health: shown by name. */
+	public boolean vitalsOther = false;
+	/** Entity type ids switched off. */
+	public java.util.Set<String> vitalsHidden = new java.util.HashSet<>();
+	/** 0 all, 1 hurt only, 2 the one you look at. */
+	public int vitalsShow = 0;
+	public int vitalsRange = 24;
+	/** 0 bar, 1 numbers, 2 hearts. */
+	public int vitalsStyle = 0;
+	/** Text on the bar: 0 none, 1 health, 2 percent. */
+	public int vitalsValue = 1;
+	public int vitalsWidth = 40;
+	public int vitalsHeight = 5;
+	/** Blocks above the top of the entity. */
+	public float vitalsLift = 0.8f;
+	public boolean vitalsScale = true;
+	public boolean vitalsName = false;
+	public boolean vitalsArmor = false;
+	public boolean vitalsBackground = true;
+	public boolean vitalsByHealth = true;
+	/** Used when the colour does not follow the health. */
+	public int vitalsColor = 4;
+	// ---- Box Preview
+	public boolean box = true;
+	/** 0 while holding Shift, 1 always. */
+	public int boxWhen = 1;
+	/** 0 the slots as they are, 1 equal items added together. */
+	public int boxLayout = 0;
+	public boolean boxHideList = true;
+	/** Background in the colour of the shulker box. */
+	public boolean boxTint = true;
+	/** Item on the box in your inventory: 0 off, 1 most, 2 first. */
+	public int boxIcon = 1;
+	public boolean boxEnder = true;
+	// ---- Low Fire (drops are in hundredths of a screen unit)
+	public boolean lowFire = true;
+	public int lowFireDrop = 30;
+	public boolean lowFireHide = false;
+	/** No fire at all while you have Fire Resistance. */
+	public boolean lowFireImmune = false;
+	// ---- Low Shield
+	public boolean lowShield = true;
+	public int lowShieldIdle = 20;
+	public int lowShieldBlocking = 15;
+	// ---- Chat Timestamps
+	public boolean chatTime = true;
+	/** 0 14:05, 1 14:05:09, 2 2:05 PM. */
+	public int chatFormat = 0;
+	public boolean chatBrackets = true;
+	public int chatColor = 5;
+	public boolean chatStack = true;
+	public int chatHistory = 500;
+	// ---- Custom Crosshair
+	public boolean crosshair = false;
+	public int crosshairShape = 0;
+	public int crosshairSize = 4;
+	public int crosshairGap = 2;
+	public int crosshairThickness = 1;
+	public boolean crosshairDot = false;
+	public boolean crosshairOutline = true;
+	public int crosshairColor = 0;
+	public boolean crosshairAim = true;
+	public int crosshairAimColor = 4;
+	public boolean crosshairCooldown = true;
 	// ---- Chat Avatars
 	public boolean chatAvatars = true;
 	/** True: the face starts the line. False: it stands right before the name. */

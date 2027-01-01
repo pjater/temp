@@ -13,6 +13,15 @@ final class PaneDupes {
 
 	static {
 		put("Food Info", "appleskin");
+		put("Smelt Meter", "fuelinfo");
+		put("Head Radar", "locatorheads");
+		put("Box Preview", "shulkerboxtooltip");
+		put("Low Fire", "lowfire");
+		put("Low Shield", "lowshield", "lowershield", "lowershields");
+		put("Chat Timestamps", "chattimestamps", "chatpatches");
+		put("Custom Crosshair", "customcrosshair", "customcrosshairmod", "crosshairmod");
+		put("Health Bars", "healthindicators", "neat", "torohealth");
+		put("Map Peek", "mapinslot", "mapinslots", "mapsinslots");
 		put("Chat Avatars", "chatheads", "chat_heads");
 		put("Zoom", "zoomify", "okzoomer", "logicalzoom", "justzoom", "wizoom", "zoom");
 		put("Fullbright", "fullbright", "gammautils", "fullbrightness", "boostedbrightness");
