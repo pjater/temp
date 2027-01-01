@@ -37,6 +37,12 @@ public final class PaneBrowserScreen extends Screen {
 	});
 	/** 0 both sites, 1 Modrinth, 2 CurseForge; kept while the game runs. */
 	private static int source;
+	/** Leave out what you already have; kept while the game runs. */
+	private static boolean hideInstalled;
+	/** The last site page in the list: with installed ones hidden, more than one is fetched to fill it. */
+	private int last;
+	private boolean loadingMore;
+	private boolean noMore;
 
 	private final Screen parent;
 	private final PaneStore.Kind kind;
@@ -114,6 +120,9 @@ public final class PaneBrowserScreen extends Screen {
 	private void search(int to) {
 		searched = search.query;
 		page = to;
+		last = to;
+		loadingMore = false;
+		noMore = false;
 		scroll.reset();
 		hits = new ArrayList<>();
 		problem = "";
@@ -150,6 +159,44 @@ public final class PaneBrowserScreen extends Screen {
 					hits = result.hits();
 					total = result.total();
 				}
+			});
+		});
+	}
+
+	/** The search results to draw. What you install right now stays, so it does not vanish under your mouse. */
+	private List<PaneStore.Hit> shown() {
+		return !hideInstalled || kind == PaneStore.Kind.WORLD ? hits
+			: hits.stream().filter(h -> done.contains(h) || !have.has(h)).toList();
+	}
+
+	/** Adds the next page of the sites under the list. */
+	private void more() {
+		loadingMore = true;
+		int mine = request;
+		int next = last + 1;
+		String query = searched;
+		int from = source;
+		CompletableFuture.runAsync(() -> {
+			PaneStore.Page found = null;
+			try {
+				found = PaneStore.search(kind, query, next * PER_PAGE, from);
+			} catch (Exception e) {
+				// what is there stays; no further pages are tried
+			}
+			PaneStore.Page result = found;
+			MinecraftClient.getInstance().execute(() -> {
+				if (mine != request) {
+					return;
+				}
+				loadingMore = false;
+				if (result == null || result.hits().isEmpty()) {
+					noMore = true;
+					return;
+				}
+				last = next;
+				List<PaneStore.Hit> all = new ArrayList<>(hits);
+				result.hits().stream().filter(h -> !all.contains(h)).forEach(all::add);
+				hits = all;
 			});
 		});
 	}
@@ -415,6 +462,12 @@ public final class PaneBrowserScreen extends Screen {
 				shownAt = System.currentTimeMillis();
 			});
 		if (!updating) {
+			button(c, "hide", hideInstalled ? "check" : null, "Hide installed", x + 160f, y + 36f, 92f, 20f,
+				hideInstalled, () -> {
+					hideInstalled = !hideInstalled;
+					scroll.reset();
+					shownAt = System.currentTimeMillis();
+				});
 			segments(c, "source", null, new String[] {"Both", "Modrinth", "CurseForge"}, source, x + w - 184f, y + 36f, 56f,
 				i -> {
 					if (source != i) {
@@ -452,11 +505,17 @@ public final class PaneBrowserScreen extends Screen {
 			y += 26f;
 			h -= 26f;
 		}
-		List<?> items = updating ? updates : hits;
+		// at most five extra pages, so a very full folder does not keep asking the sites
+		if (!updating && hideInstalled && knows && !loading && !loadingMore && !noMore && problem.isEmpty()
+				&& shown().size() < 8 && (last + 1) * PER_PAGE < total && last - page < 5) {
+			more();
+		}
+		List<?> items = updating ? updates : shown();
 		if (!updating && !knows && System.currentTimeMillis() - openedAt < 2500L) {
 			items = List.of();
 		}
-		boolean wait = updating ? checking : loading || !knows && System.currentTimeMillis() - openedAt < 2500L;
+		boolean wait = updating ? checking
+			: loading || loadingMore && items.isEmpty() || !knows && System.currentTimeMillis() - openedAt < 2500L;
 		scroll.update(items.size() * ROW, h, dt);
 		clip = new float[] {x - 3f, y, w + 6f, h};
 		c.enableScissor((int) Math.floor(x - 3f), (int) Math.floor(y), (int) Math.ceil(x + w + 3f), (int) Math.ceil(y + h));
@@ -484,7 +543,8 @@ public final class PaneBrowserScreen extends Screen {
 			}
 		} else if (items.isEmpty()) {
 			String text = updating ? "Everything that could be checked is up to date"
-				: problem.isEmpty() ? "Nothing found" : "The search did not work";
+				: !problem.isEmpty() ? "The search did not work"
+				: hits.isEmpty() ? "Nothing found" : "You already have everything here";
 			PaneUi.vector(c, updating ? "check" : problem.isEmpty() ? "search" : "warn", x + w / 2f, y + h / 2f - 14f, 22f,
 				PaneUi.TEXT_DIM);
 			centered(c, text, x + w / 2f, y + h / 2f + 6f, PaneUi.TEXT_DIM, 0.85f);
@@ -628,7 +688,7 @@ public final class PaneBrowserScreen extends Screen {
 			at += cell(n) + 3f;
 			before = n;
 		}
-		button(c, "next", "right", "", at, y + 4f, 20f, 18f, false, page < pages - 1 ? () -> search(page + 1) : null);
+		button(c, "next", "right", "", at, y + 4f, 20f, 18f, false, (hideInstalled ? last : page) < pages - 1 ? () -> search((hideInstalled ? last : page) + 1) : null);
 	}
 
 	private float cell(int page) {

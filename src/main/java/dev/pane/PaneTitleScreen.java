@@ -2008,9 +2008,11 @@ public class PaneTitleScreen extends Screen {
 		float cellW = (listW - 22f - (cols - 1) * 5f) / cols;
 		float cellH = 98f;
 		int rows = (looks.size() + cols - 1) / cols;
-		listScroll.update(rows * (cellH + 5f), view, dt);
+		// room around the cards, so one that grows (picked, just saved) is not cut off by the edge of the list
+		float room = 7f;
+		listScroll.update(rows * (cellH + 5f) + 2f * room, view, dt);
 		Identifier wornNow = PaneWardrobe.worn(username);
-		beginList(c, r[0] + 6f, top, listW - 14f, view);
+		beginList(c, r[0] + 3f, top, listW - 11f, view);
 		for (int i = 0; i < looks.size(); i++) {
 			PaneWardrobe.Look look = looks.get(i);
 			float tx = (i % cols) * (cellW + 5f);
@@ -2022,7 +2024,7 @@ public class PaneTitleScreen extends Screen {
 			at[1] = ease(at[1], ty, 12f);
 			at[2] = ease(at[2], 1f, 9f);
 			float x = r[0] + 8f + at[0];
-			float y = top + 1f + at[1] - listScroll.pos;
+			float y = top + room + at[1] - listScroll.pos;
 			if (y + cellH < top || y > top + view) {
 				continue;
 			}
@@ -2073,7 +2075,7 @@ public class PaneTitleScreen extends Screen {
 			}
 			c.getMatrices().popMatrix();
 		}
-		deletedCard(c, r[0] + 8f, top + 1f - listScroll.pos, cellW, cellH);
+		deletedCard(c, r[0] + 8f, top + room - listScroll.pos, cellW, cellH);
 		endList(c);
 		scrollBar(c, listScroll, r[0] + listW - 5f, top, view);
 	}
