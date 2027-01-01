@@ -7,6 +7,7 @@ import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
@@ -55,7 +56,7 @@ public final class PaneHud {
 	private static final Map<String, Integer> LONGEST = new HashMap<>();
 
 	private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
-		EquipmentSlot.FEET, EquipmentSlot.MAINHAND};
+		EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
 	private static final int BOX = 0x8C0E1016;
 	static final String[] COLOR_NAMES = {"White", "Theme", "Yellow", "Green", "Red", "Aqua", "Pink"};
 	static final int[] COLORS = {0xFFF2F4FA, 0, 0xFFE0B04A, 0xFF7DB45C, 0xFFCF4E45, 0xFF22D3EE,
@@ -102,8 +103,8 @@ public final class PaneHud {
 			case CPS -> style == 0 ? 78f : 62f;
 			case COORDS -> style == 0 ? 104f : 118f;
 			case KEYS -> 62f;
-			case ARMOR -> style == 0 ? 56f : style == 1 ? 52f : SLOTS.length * 22f + 2f;
-			case EFFECTS -> style == 0 ? 118f : style == 1 ? Math.max(1, effects().size()) * 24f + 2f : 112f;
+			case ARMOR -> armorWidth(style);
+			case EFFECTS -> style == 0 ? 118f : style == 1 ? Math.max(1, effects().size()) * 28f - 2f : 112f;
 			case ARROWS, TOTEMS -> style == 0 ? 46f : 62f;
 		};
 	}
@@ -115,9 +116,10 @@ public final class PaneHud {
 			case FPS, PING, CPS -> style == 0 ? 18f : 15f;
 			case COORDS -> (style == 0 ? 37f : 15f) + (s.facing ? 11f : 0f) + (s.biome ? 11f : 0f);
 			case KEYS -> 72f;
-			case ARMOR -> style == 2 ? 30f : SLOTS.length * 18f + 2f;
+			case ARMOR -> style != 2 ? SLOTS.length * 18f + 2f : s.numbers ? 30f : 20f;
 			case EFFECTS -> style == 0 ? Math.max(1, effects().size()) * 26f - 2f
-				: style == 1 ? 32f : Math.max(1, effects().size()) * 13f + 4f;
+				: style == 1 ? 23f + (s.timer ? 9f : 0f) + (s.bar ? 5f : 0f)
+				: Math.max(1, effects().size()) * 13f + 4f;
 			case ARROWS, TOTEMS -> style == 0 ? 20f : 15f;
 		};
 	}
@@ -346,11 +348,14 @@ public final class PaneHud {
 	private static void sprite(DrawContext c, Identifier icon, float x, float y, int size) {
 		c.getMatrices().pushMatrix();
 		c.getMatrices().translate(x, y);
+		PaneRender.plainEffectIcon = true;
 		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, icon, 0, 0, size, size);
+		PaneRender.plainEffectIcon = false;
 		c.getMatrices().popMatrix();
 	}
 
 	private static void potions(DrawContext c, TextRenderer tr, float w, float h, int style) {
+		PaneConfig.Hud s = state(Mod.EFFECTS);
 		List<Effect> list = effects();
 		if (style == 2) {
 			box(c, w, h);
@@ -361,31 +366,46 @@ public final class PaneHud {
 			// the last ten seconds pulse red
 			boolean ending = e.seconds() >= 0 && e.seconds() < 10;
 			float pulse = ending ? 0.6f + 0.4f * (float) Math.abs(Math.sin(System.currentTimeMillis() / 220.0)) : 1f;
-			int timeColor = ending ? PaneUi.fade(PaneUi.RED, pulse) : PaneUi.TEXT_DIM;
-			float tw = PaneUi.width(tr, time, 0.75f, true);
+			int timeColor = ending ? PaneUi.fade(PaneUi.RED, pulse) : style == 1 ? ink : PaneUi.TEXT_DIM;
+			float tw = s.timer ? PaneUi.width(tr, time, 0.75f, true) : 0f;
+			int tile = PaneRender.lerp(0xFF1A1D26, e.color(), 0.35f);
 			if (style == 0) {
 				float y = i * 26f;
 				if (boxed) {
 					PaneUi.rrect(c, 0f, y, w, 24f, 6f, BOX);
 				}
-				PaneUi.rrect(c, 2f, y + 2f, 20f, 20f, 5f, PaneUi.fade(e.color(), 0.35f));
+				PaneUi.rrect(c, 2f, y + 2f, 20f, 20f, 5f, tile);
 				sprite(c, e.icon(), 4f, y + 4f, 16);
+				// without a bar the text sits in the middle of the card
+				float ty = s.bar ? y + 5f : y + 9f;
 				String name = e.name();
 				while (name.length() > 3 && PaneUi.width(tr, name, 0.75f, true) > w - tw - 36f) {
 					name = name.substring(0, name.length() - 1);
 				}
-				text(c, tr, name, 27f, y + 5f, ink, 0.75f, true);
-				text(c, tr, time, w - 5f - tw, y + 5f, timeColor, 0.75f, true);
-				PaneUi.rrect(c, 27f, y + 17f, w - 32f, 2.5f, 1.2f, 0x30FFFFFF);
-				PaneUi.rrect(c, 27f, y + 17f, Math.max(2.5f, (w - 32f) * e.part()), 2.5f, 1.2f, e.color());
-			} else if (style == 1) {
-				float x = i * 24f;
-				if (boxed) {
-					PaneUi.rrect(c, x, 0f, 22f, 32f, 6f, BOX);
+				text(c, tr, name, 27f, ty, ink, 0.75f, true);
+				if (s.timer) {
+					text(c, tr, time, w - 5f - tw, ty, timeColor, 0.75f, true);
 				}
-				sprite(c, e.icon(), x + 3f, 3f, 16);
-				text(c, tr, time, x + 11f - tw / 2f, 21f, timeColor, 0.75f, true);
-				PaneUi.rrect(c, x + 3f, 28.5f, Math.max(2f, 16f * e.part()), 1.8f, 0.9f, e.color());
+				if (s.bar) {
+					PaneUi.rrect(c, 27f, y + 17f, w - 32f, 2.5f, 1.2f, 0x30FFFFFF);
+					PaneUi.rrect(c, 27f, y + 17f, Math.max(2.5f, (w - 32f) * e.part()), 2.5f, 1.2f, e.color());
+				}
+			} else if (style == 1) {
+				// tile, then the time, then the bar: each on its own line
+				float x = i * 28f;
+				if (boxed) {
+					PaneUi.rrect(c, x, 0f, 26f, h, 6f, BOX);
+				}
+				PaneUi.rrect(c, x + 3f, 1.5f, 20f, 20f, 5f, tile);
+				sprite(c, e.icon(), x + 5f, 3.5f, 16);
+				if (s.timer) {
+					text(c, tr, time, x + 13f - tw / 2f, 24f, timeColor, 0.75f, true);
+				}
+				if (s.bar) {
+					float by = s.timer ? 33f : 24f;
+					PaneUi.rrect(c, x + 3f, by, 20f, 2.5f, 1.2f, 0x30FFFFFF);
+					PaneUi.rrect(c, x + 3f, by, Math.max(2.5f, 20f * e.part()), 2.5f, 1.2f, e.color());
+				}
 			} else {
 				float y = 5f + i * 13f;
 				String name = e.name();
@@ -393,7 +413,9 @@ public final class PaneHud {
 					name = name.substring(0, name.length() - 1);
 				}
 				text(c, tr, name, 5f, y, ink, 0.75f, false);
-				text(c, tr, time, w - 5f - tw, y, timeColor, 0.75f, true);
+				if (s.timer) {
+					text(c, tr, time, w - 5f - tw, y, timeColor, 0.75f, true);
+				}
 			}
 		}
 	}
@@ -442,15 +464,67 @@ public final class PaneHud {
 		text(c, tr, name, x + (w - tw) / 2f, y + h / 2f - 3.2f, ink, 0.7f, true);
 	}
 
+	/** What one armor or hand slot shows: a value, its colour and how full the bar is (below 0: empty). */
+	private record Gear(ItemStack stack, String value, int color, float part) {
+	}
+
+	private static Gear gear(EquipmentSlot slot) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		ItemStack stack = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(slot);
+		if (stack.isEmpty()) {
+			return new Gear(stack, "-", PaneUi.TEXT_FAINT, -1f);
+		}
+		// an unbreakable item is not "damageable", but it did have durability
+		if (stack.contains(DataComponentTypes.UNBREAKABLE) && stack.contains(DataComponentTypes.MAX_DAMAGE)) {
+			return new Gear(stack, "Unbreakable", PaneUi.GREEN, 1f);
+		}
+		if (stack.isDamageable()) {
+			int rest = stack.getMaxDamage() - stack.getDamage();
+			float part = rest / (float) Math.max(1, stack.getMaxDamage());
+			return new Gear(stack, rest + "", part > 0.5f ? PaneUi.GREEN : (part > 0.2f ? PaneUi.YELLOW : PaneUi.RED),
+				part);
+		}
+		// no durability: how full the stack in this slot is
+		return new Gear(stack, stack.getCount() + "", ink,
+			Math.min(1f, stack.getCount() / (float) Math.max(1, stack.getMaxCount())));
+	}
+
+	/** Width of one slot in the Row style, wider when its value needs it. */
+	private static float cell(TextRenderer tr, Gear gear) {
+		return state(Mod.ARMOR).numbers ? Math.max(22f, PaneUi.width(tr, gear.value(), 0.65f, true) + 4f) : 22f;
+	}
+
+	private static float armorWidth(int style) {
+		PaneConfig.Hud s = state(Mod.ARMOR);
+		TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+		if (style == 2) {
+			float sum = 2f;
+			for (EquipmentSlot slot : SLOTS) {
+				sum += cell(tr, gear(slot));
+			}
+			return sum;
+		}
+		if (!s.numbers) {
+			return style == 0 && s.bar ? 56f : 22f;
+		}
+		float widest = 0f;
+		for (EquipmentSlot slot : SLOTS) {
+			widest = Math.max(widest, PaneUi.width(tr, gear(slot).value(), style == 0 ? 0.7f : 0.75f, true));
+		}
+		return Math.max(style == 0 ? 56f : 52f, 27f + widest);
+	}
+
 	private static void armor(DrawContext c, TextRenderer tr, MinecraftClient mc, float w, float h, int style) {
+		PaneConfig.Hud s = state(Mod.ARMOR);
 		box(c, w, h);
+		float left = 1f;
 		for (int i = 0; i < SLOTS.length; i++) {
-			float ix = style == 2 ? 3f + i * 22f : 3f;
+			Gear gear = gear(SLOTS[i]);
+			ItemStack stack = gear.stack();
+			float cell = style == 2 ? cell(tr, gear) : 0f;
+			float ix = style == 2 ? left + (cell - 16f) / 2f : 3f;
 			float iy = style == 2 ? 2f : 2f + i * 18f;
-			ItemStack stack = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(SLOTS[i]);
-			String value = "-";
-			int color = PaneUi.TEXT_FAINT;
-			float part = -1f;
+			left += cell;
 			boolean low = i < 4 && !stack.isEmpty() && PaneWarnings.marked(stack);
 			if (low) {
 				PaneWarnings.halo(c, ix + 8f, iy + 8f);
@@ -460,29 +534,27 @@ public final class PaneHud {
 				c.getMatrices().translate(ix, iy);
 				c.drawItem(stack, 0, 0);
 				c.getMatrices().popMatrix();
-				if (stack.isDamageable()) {
-					int rest = stack.getMaxDamage() - stack.getDamage();
-					part = rest / (float) Math.max(1, stack.getMaxDamage());
-					value = rest + "";
-					color = part > 0.5f ? PaneUi.GREEN : (part > 0.2f ? PaneUi.YELLOW : PaneUi.RED);
-				} else {
-					value = stack.getCount() + "";
-					color = ink;
-				}
 			} else {
 				PaneUi.rrect(c, ix + 1f, iy + 1f, 14f, 14f, 3f, 0x24FFFFFF);
 			}
 			if (style == 0) {
-				PaneUi.rrect(c, 23f, iy + 10f, 29f, 3f, 1.5f, 0x30FFFFFF);
-				if (part >= 0f) {
-					PaneUi.rrect(c, 23f, iy + 10f, Math.max(3f, 29f * part), 3f, 1.5f, color);
+				if (s.bar) {
+					float by = s.numbers ? iy + 10f : iy + 6.5f;
+					PaneUi.rrect(c, 23f, by, w - 27f, 3f, 1.5f, 0x30FFFFFF);
+					if (gear.part() >= 0f) {
+						PaneUi.rrect(c, 23f, by, Math.max(3f, (w - 27f) * gear.part()), 3f, 1.5f, gear.color());
+					}
 				}
-				text(c, tr, value, 23f, iy + 1.5f, color, 0.7f, true);
+				if (s.numbers) {
+					text(c, tr, gear.value(), 23f, s.bar ? iy + 1.5f : iy + 5f, gear.color(), 0.7f, true);
+				}
 			} else if (style == 1) {
-				text(c, tr, value, 23f, iy + 4f, color, 0.75f, true);
-			} else {
-				float tw = PaneUi.width(tr, value, 0.65f, true);
-				text(c, tr, value, ix + 8f - tw / 2f, 20f, color, 0.65f, true);
+				if (s.numbers) {
+					text(c, tr, gear.value(), 23f, iy + 4f, gear.color(), 0.75f, true);
+				}
+			} else if (s.numbers) {
+				float tw = PaneUi.width(tr, gear.value(), 0.65f, true);
+				text(c, tr, gear.value(), ix + 8f - tw / 2f, 20f, gear.color(), 0.65f, true);
 			}
 			if (low) {
 				if (style == 2) {

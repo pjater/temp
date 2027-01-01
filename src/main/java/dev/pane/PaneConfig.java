@@ -74,6 +74,12 @@ public class PaneConfig {
 		public boolean hold = false;
 		/** Index into the looks of this mod. */
 		public int style = 0;
+		/** Effects only: the time left, in the styles that show it. */
+		public boolean timer = true;
+		/** Armor and effects: the progress bar, in the styles that have one. */
+		public boolean bar = true;
+		/** Armor only: the numbers next to the items. */
+		public boolean numbers = true;
 
 		public Hud() {
 		}
@@ -92,6 +98,10 @@ public class PaneConfig {
 	public boolean warnArmor = true;
 	public boolean warnTotem = true;
 	public boolean warnEffect = true;
+	/** True: only effects from potions you used yourself get the effect warning. */
+	public boolean warnPotionsOnly = false;
+	/** Item ids of armor pieces that never get a warning or marker. */
+	public java.util.Set<String> warnArmorOff = new java.util.HashSet<>();
 	public boolean warnSound = true;
 	/** The red message at the top of the screen. */
 	public boolean warnPill = true;

@@ -45,6 +45,8 @@ final class PaneModPanel {
 	private final List<Hit> hits = new ArrayList<>();
 	private final PaneScroll scroll = new PaneScroll();
 	private String id = "";
+	/** Warnings: whether the list of armor pieces is folded out. */
+	private boolean armorList;
 	/** The key row that waits for a key. */
 	private boolean binding;
 	/** The slider being dragged, by its label. */
@@ -187,6 +189,23 @@ final class PaneModPanel {
 			Row colors = row(out, Kind.COLORS, "color", "Text colour");
 			colors.active = Math.floorMod(hud.color, PaneHud.COLOR_NAMES.length);
 			colors.pick = i -> hud.color = i;
+			int style = PaneHud.style(mod);
+			if (mod == PaneHud.Mod.ARMOR) {
+				section(out, "Content");
+				// only the first style has bars
+				if (style == 0) {
+					toggle(out, "m_armor", "Progress bars", hud.bar, () -> hud.bar = !hud.bar);
+				}
+				toggle(out, "m_armor", "Numbers", hud.numbers, () -> hud.numbers = !hud.numbers);
+			}
+			if (mod == PaneHud.Mod.EFFECTS) {
+				section(out, "Content");
+				toggle(out, "m_effects", "Timer", hud.timer, () -> hud.timer = !hud.timer);
+				// the Text style has no bar
+				if (style != 2) {
+					toggle(out, "m_effects", "Time bar", hud.bar, () -> hud.bar = !hud.bar);
+				}
+			}
 			if (mod == PaneHud.Mod.COORDS) {
 				section(out, "Content");
 				toggle(out, "compass", "Direction", hud.facing, () -> hud.facing = !hud.facing);
@@ -228,9 +247,17 @@ final class PaneModPanel {
 			case "warnings" -> {
 				section(out, "Warn me when");
 				toggle(out, "m_armor", "Armor is almost broken", cfg.warnArmor, () -> cfg.warnArmor = !cfg.warnArmor);
+				Row custom = row(out, Kind.BUTTON, "m_armor",
+					armorList ? "Hide armor items" : "Customize armor items");
+				custom.run = () -> armorList = !armorList;
+				if (armorList) {
+					armorItems(out, cfg);
+				}
 				toggle(out, "m_totems", "Totems run out", cfg.warnTotem, () -> cfg.warnTotem = !cfg.warnTotem);
 				toggle(out, "m_effects", "An effect is ending", cfg.warnEffect,
 					() -> cfg.warnEffect = !cfg.warnEffect);
+				choice(out, "m_effects", "Which effects", cfg.warnPotionsOnly ? 1 : 0,
+					i -> cfg.warnPotionsOnly = i == 1, "All", "My potions");
 				section(out, "Limits");
 				slider(out, "m_armor", "Armor left", cfg.warnArmorPercent + "%", (cfg.warnArmorPercent - 5) / 45f,
 					v -> cfg.warnArmorPercent = 5 + Math.round(v * 9f) * 5);
@@ -247,6 +274,33 @@ final class PaneModPanel {
 			}
 		}
 		return out;
+	}
+
+	private static final String[][] ARMOR_KINDS = {{"leather", "Leather"}, {"copper", "Copper"},
+		{"chainmail", "Chainmail"}, {"iron", "Iron"}, {"golden", "Golden"}, {"diamond", "Diamond"},
+		{"netherite", "Netherite"}};
+	private static final String[][] ARMOR_PARTS = {{"helmet", "Helmet"}, {"chestplate", "Chestplate"},
+		{"leggings", "Leggings"}, {"boots", "Boots"}};
+
+	/** One switch per armor piece; switched off pieces are kept by item id. */
+	private static void armorItems(List<Row> out, PaneConfig cfg) {
+		for (String[] kind : ARMOR_KINDS) {
+			section(out, kind[1]);
+			for (String[] part : ARMOR_PARTS) {
+				armorItem(out, cfg, "minecraft:" + kind[0] + "_" + part[0], kind[1] + " " + part[1]);
+			}
+		}
+		section(out, "Other");
+		armorItem(out, cfg, "minecraft:turtle_helmet", "Turtle Helmet");
+		armorItem(out, cfg, "minecraft:elytra", "Elytra");
+	}
+
+	private static void armorItem(List<Row> out, PaneConfig cfg, String item, String label) {
+		toggle(out, "m_armor", label, !cfg.warnArmorOff.contains(item), () -> {
+			if (!cfg.warnArmorOff.remove(item)) {
+				cfg.warnArmorOff.add(item);
+			}
+		});
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -340,7 +394,7 @@ final class PaneModPanel {
 		float right = x + w - 6f;
 		switch (r.kind) {
 			case SWITCH -> {
-				PaneUi.toggle(c, "panel.sw." + id + "." + i, right - 24f, y + 4.5f, r.on);
+				PaneUi.toggle(c, "panel.sw." + id + "." + r.label, right - 24f, y + 4.5f, r.on);
 				hit(x, y, w, ROW - 2f, top, view, saved(r.run));
 			}
 			case SLIDER -> {

@@ -3,11 +3,15 @@ package dev.pane;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.PotionContentsComponent;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Hand;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,6 +32,15 @@ final class PaneWarnings {
 	private static final Set<EquipmentSlot> BROKEN = new HashSet<>();
 	/** Effects that lasted long enough to be worth a warning, and whether they got one. */
 	private static final Map<String, Boolean> EFFECTS = new HashMap<>();
+	/** Effects that a potion you just used can give, with the ticks left to wait for them. */
+	private static final Map<String, Integer> BREWED = new HashMap<>();
+	/** Last seen duration per effect, to notice a new or renewed one. */
+	private static final Map<String, Integer> LAST = new HashMap<>();
+	/** Running effects that came from your own potion. */
+	private static final Set<String> FROM_POTION = new HashSet<>();
+	private static ItemStack[] held = {ItemStack.EMPTY, ItemStack.EMPTY};
+	/** Ticks after a world change in which missing effects are not forgotten yet. */
+	private static int settle;
 	private static int totems;
 	private static Object world;
 	/** Three beeps, high-low-high; counts the ticks while the alarm plays, -1 when quiet. */
@@ -78,7 +91,62 @@ final class PaneWarnings {
 	/** Whether this piece of armor should carry the red marker. */
 	static boolean marked(ItemStack stack) {
 		PaneConfig cfg = PaneConfig.get();
-		return cfg.warnings && cfg.warnArmor && cfg.warnMarker && nearlyBroken(stack);
+		return cfg.warnings && cfg.warnArmor && cfg.warnMarker && chosen(stack) && nearlyBroken(stack);
+	}
+
+	/** False for armor pieces that were switched off under "Customize armor items". */
+	private static boolean chosen(ItemStack stack) {
+		return !PaneConfig.get().warnArmorOff.contains(Registries.ITEM.getId(stack.getItem()).toString());
+	}
+
+	/** Remembers which effects come from potions that you drink or throw yourself. */
+	private static void potions(MinecraftClient mc) {
+		BREWED.replaceAll((name, ticks) -> ticks - 1);
+		BREWED.values().removeIf(ticks -> ticks <= 0);
+		if (mc.player.isUsingItem() && mc.player.getActiveItem().isOf(Items.POTION)) {
+			brew(mc.player.getActiveItem(), 40);
+		}
+		Hand[] hands = {Hand.MAIN_HAND, Hand.OFF_HAND};
+		for (int i = 0; i < hands.length; i++) {
+			ItemStack now = mc.player.getStackInHand(hands[i]);
+			ItemStack before = held[i];
+			// thrown: the use key with it in hand, or it left your hand while no screen was open
+			if (before.isOf(Items.SPLASH_POTION) || before.isOf(Items.LINGERING_POTION)) {
+				if (mc.currentScreen == null && (mc.options.useKey.isPressed() || now.isEmpty())) {
+					brew(before, before.isOf(Items.LINGERING_POTION) ? 200 : 60);
+				}
+			}
+			held[i] = now.copy();
+		}
+		if (settle > 0) {
+			settle--;
+		}
+		Set<String> present = new HashSet<>();
+		for (StatusEffectInstance e : mc.player.getStatusEffects()) {
+			String name = e.getEffectType().value().getName().getString();
+			present.add(name);
+			Integer before = LAST.put(name, e.getDuration());
+			if (before == null || e.getDuration() > before + 5) {
+				if (BREWED.containsKey(name)) {
+					FROM_POTION.add(name);
+				} else if (before != null) {
+					FROM_POTION.remove(name);
+				}
+			}
+		}
+		if (settle == 0) {
+			LAST.keySet().retainAll(present);
+			FROM_POTION.retainAll(present);
+		}
+	}
+
+	private static void brew(ItemStack potion, int ticks) {
+		PotionContentsComponent contents = potion.get(DataComponentTypes.POTION_CONTENTS);
+		if (contents != null) {
+			for (StatusEffectInstance e : contents.getEffects()) {
+				BREWED.put(e.getEffectType().value().getName().getString(), ticks);
+			}
+		}
 	}
 
 	/** A red glow that throbs behind the item. */
@@ -130,7 +198,13 @@ final class PaneWarnings {
 	static void tick(MinecraftClient mc) {
 		PaneConfig cfg = PaneConfig.get();
 		sound(mc);
+		if (mc.player == null || !mc.player.isAlive()) {
+			BREWED.clear();
+			LAST.clear();
+			FROM_POTION.clear();
+		}
 		if (mc.player == null || mc.world != world || !mc.player.isAlive()) {
+			settle = 40;
 			// a new world or a death: start over, without warning about what is gone
 			world = mc.world;
 			BROKEN.clear();
@@ -138,6 +212,8 @@ final class PaneWarnings {
 			totems = 0;
 			return;
 		}
+		// tracked even while warnings are off, so switching them on knows what is running
+		potions(mc);
 		if (!cfg.enabled || !cfg.warnings) {
 			return;
 		}
@@ -146,7 +222,7 @@ final class PaneWarnings {
 			boolean low = nearlyBroken(stack);
 			if (!low) {
 				BROKEN.remove(slot);
-			} else if (BROKEN.add(slot) && cfg.warnArmor) {
+			} else if (cfg.warnArmor && chosen(stack) && BROKEN.add(slot)) {
 				add(stack.getName().getString() + " is almost broken", "m_armor");
 			}
 		}
@@ -172,7 +248,7 @@ final class PaneWarnings {
 				EFFECTS.put(name, false);
 			} else if (e.getDuration() <= cfg.warnEffectSeconds * 20 && Boolean.FALSE.equals(EFFECTS.get(name))) {
 				EFFECTS.put(name, true);
-				if (cfg.warnEffect) {
+				if (cfg.warnEffect && (!cfg.warnPotionsOnly || FROM_POTION.contains(name))) {
 					add(name + " ends in " + cfg.warnEffectSeconds + " seconds", "m_effects");
 				}
 			}

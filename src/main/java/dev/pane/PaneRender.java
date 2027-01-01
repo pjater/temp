@@ -482,6 +482,9 @@ public final class PaneRender {
 			ambient ? PaneUi.fade(0xFF000000 | PaneConfig.get().accentColor(), 0.7f) : 0x30FFFFFF);
 	}
 
+	/** True while a HUD mod draws an effect icon: it brings its own background, without tile or bar. */
+	static boolean plainEffectIcon;
+
 	/** A tile and a bar in the effect's own colour, drawn under its icon. */
 	private static void drawEffectTile(DrawContext c, Identifier effect, int x, int y, int w, int h) {
 		var type = Registries.STATUS_EFFECT.get(effect);
@@ -519,7 +522,7 @@ public final class PaneRender {
 			drawEffectCard(c, path.endsWith("_ambient"), x, y, w, h);
 			return true;
 		}
-		if (cfg.themedGuis && path.startsWith("mob_effect/")) {
+		if (cfg.themedGuis && !plainEffectIcon && path.startsWith("mob_effect/")) {
 			drawEffectTile(c, Identifier.of(id.getNamespace(), path.substring("mob_effect/".length())), x, y, w, h);
 			return false; // vanilla draws the icon on top
 		}
