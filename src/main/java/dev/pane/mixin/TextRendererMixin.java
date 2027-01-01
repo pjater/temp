@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.util.Identifier;
+import dev.pane.PaneCompat;
 import dev.pane.PaneConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class TextRendererMixin {
 	@ModifyVariable(method = "getGlyphs", at = @At("HEAD"), argsOnly = true)
 	private StyleSpriteSource pane$sharpFont(StyleSpriteSource source) {
+		if (PaneCompat.vanillaFont) {
+			return source;
+		}
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc == null || mc.getWindow() == null || !PaneConfig.get().enabled || !PaneConfig.get().customFont || !StyleSpriteSource.DEFAULT.equals(source)) {
 			return source;

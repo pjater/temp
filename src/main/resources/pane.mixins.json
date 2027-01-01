@@ -20,6 +20,7 @@
     "ClickableWidgetMixin",
     "CreativeScreenMixin",
     "TextRendererMixin",
+    "CheatUtilsFontMixin",
     "OptionsScreenMixin",
     "EssentialMenuButtonMixin",
     "LoadingScreenMixin",
