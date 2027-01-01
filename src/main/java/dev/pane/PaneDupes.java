@@ -12,6 +12,8 @@ final class PaneDupes {
 	private static final Map<String, String> KNOWN = new HashMap<>();
 
 	static {
+		put("Food Info", "appleskin");
+		put("Chat Avatars", "chatheads", "chat_heads");
 		put("Zoom", "zoomify", "okzoomer", "logicalzoom", "justzoom", "wizoom", "zoom");
 		put("Fullbright", "fullbright", "gammautils", "fullbrightness", "boostedbrightness");
 		put("3D Skin Layers", "skinlayers3d", "3dskinlayers");

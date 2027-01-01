@@ -14,5 +14,6 @@ public abstract class InGameHudMixin {
 	@Inject(method = "render", at = @At("TAIL"), require = 0)
 	private void pane$hud(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
 		PaneHud.render(context);
+		dev.pane.PaneFood.numbers(context);
 	}
 }

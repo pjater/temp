@@ -2,14 +2,18 @@ package dev.pane.mixin;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.ScreenRect;
+import net.minecraft.client.gui.tooltip.TooltipState;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.sound.SoundManager;
 import dev.pane.PaneAnim;
 import dev.pane.PaneConfig;
+import dev.pane.PaneSlider;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -46,6 +50,20 @@ public abstract class ClickableWidgetMixin {
 			this.pane$pushed = false;
 			context.getMatrices().popMatrix();
 		}
+	}
+
+	/** A redesigned slider shows its tooltip under the mouse only, and not while you are changing it. */
+	@Redirect(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/gui/tooltip/TooltipState;render(Lnet/minecraft/client/gui/DrawContext;IIZZLnet/minecraft/client/gui/ScreenRect;)V"),
+		require = 0)
+	private void pane$sliderTooltip(TooltipState tooltip, DrawContext context, int mouseX, int mouseY,
+			boolean hovered, boolean focused, ScreenRect area) {
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.enabled && cfg.themeSliders && (Object) this instanceof PaneSlider slider) {
+			hovered &= !slider.pane$adjusting();
+			focused = false;
+		}
+		tooltip.render(context, mouseX, mouseY, hovered, focused, area);
 	}
 
 	/** Every button click goes through the "Click sounds" setting. */

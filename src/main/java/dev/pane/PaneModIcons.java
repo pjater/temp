@@ -106,6 +106,20 @@ final class PaneModIcons {
 					line(g, 8 + 5.3 * Math.cos(a), 8 + 5.3 * Math.sin(a), 8 + 6.8 * Math.cos(a), 8 + 6.8 * Math.sin(a));
 				}
 			}
+			case "m_food" -> {
+				// a drumstick, like the game's hunger icon
+				circle(g, 6.2, 6.2, 4.4);
+				line(g, 9.4, 9.4, 12.4, 12.4);
+				circle(g, 13.6, 12.2, 1.2);
+				circle(g, 12.2, 13.6, 1.2);
+			}
+			case "m_avatars" -> {
+				// a face in a speech bubble
+				path(g, true, 1.8, 2, 14.2, 2, 14.2, 11.6, 7.4, 11.6, 3.6, 14.6, 4.2, 11.6, 1.8, 11.6);
+				dot(g, 5.6, 6, 1);
+				dot(g, 10.4, 6, 1);
+				line(g, 6, 8.8, 10, 8.8);
+			}
 			case "m_warnings" -> {
 				path(g, true, 8, 2, 15, 13.8, 1, 13.8);
 				line(g, 8, 6.4, 8, 9.4);

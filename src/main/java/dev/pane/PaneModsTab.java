@@ -88,6 +88,8 @@ final class PaneModsTab {
 		for (PaneHud.Mod m : PaneHud.Mod.values()) {
 			list.add("hud." + m.name());
 		}
+		list.add("food");
+		list.add("avatars");
 		list.add("warnings");
 		return list;
 	}

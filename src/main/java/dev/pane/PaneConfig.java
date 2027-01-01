@@ -97,6 +97,36 @@ public class PaneConfig {
 	public java.util.Map<String, Hud> hud = new java.util.HashMap<>();
 	/** Shifts of vanilla HUD parts, by PaneVanilla.Part name, as a part of the screen. */
 	public java.util.Map<String, float[]> vanilla = new java.util.HashMap<>();
+	// ---- Food Info (food info on the HUD)
+	public boolean food = true;
+	public boolean foodSaturation = true;
+	/** What the food in your hand adds, flashing on the bar. */
+	public boolean foodPreview = true;
+	public boolean foodOffhand = true;
+	public boolean foodExhaustion = true;
+	public boolean foodHealth = true;
+	public boolean foodShake = true;
+	/** True: a resource pack made for AppleSkin draws the icons. */
+	public boolean foodPackIcons = true;
+	/** Exact numbers while F3 is open. */
+	public boolean foodNumbers = true;
+	/** Tooltips: 0 off, 1 while holding Shift, 2 always. */
+	public int foodTooltip = 2;
+	/** Saturation outline, an index into the HUD colours; 2 is yellow. */
+	public int foodColor = 2;
+	/** How visible the flashing icons get, 0 to 1. */
+	public float foodFlash = 0.65f;
+	// ---- Chat Avatars
+	public boolean chatAvatars = true;
+	/** True: the face starts the line. False: it stands right before the name. */
+	public boolean avatarAtStart = false;
+	/** The outer layer of the skin (hat). */
+	public boolean avatarHat = true;
+	public boolean avatarSpace = true;
+	public boolean avatarShadow = true;
+	public boolean avatarOwn = true;
+	/** Also in messages of the server, where the player is found by name. */
+	public boolean avatarServer = true;
 	public boolean warnings = true;
 	public boolean warnArmor = true;
 	public boolean warnTotem = true;

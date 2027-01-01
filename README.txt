@@ -1,10 +1,17 @@
-Pane 1.14.0
+Pane 1.16.0
 ===========
 1. On GitHub, delete the old "src" and "tools" folders and "build.yml.txt" first. Uploading does not remove old files.
 2. Upload the folders "src" and ".github" and the files "build.gradle", "settings.gradle", "gradle.properties" and
    "README.txt" (Add file > Upload files), and commit.
 3. Wait for the green build under Actions and download "pane-jar". Delete the old jar from your mods folder, then
    add the new one.
+
+1.16.0: Chat Avatars, a client mod under HUD that puts the sender's face in front of chat messages. Tooltips of the
+redesigned vanilla sliders show on hover only, not while you change the slider.
+
+1.15.0: Food Info, a client mod under HUD that does what AppleSkin does: saturation and exhaustion on the hunger bar,
+a preview of the food in your hand (hunger, saturation and health), icons in food tooltips and numbers in F3. The
+outline is cut from the hunger icon of your resource pack, and packs with AppleSkin textures are used as they are.
 
 1.14.0: installed content stands out in the browsers (green card, check on the icon, "Installed" label) and shows
 sooner.

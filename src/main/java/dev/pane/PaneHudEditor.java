@@ -300,7 +300,7 @@ public class PaneHudEditor extends Screen {
 		if (drawerAt == 0L) {
 			drawerAt = System.currentTimeMillis();
 			PaneAnim.springAt("hude.drawer", 0f);
-			for (int i = 0; i <= PaneHud.Mod.values().length; i++) {
+			for (int i = 0; i <= PaneHud.Mod.values().length + 2; i++) {
 				PaneAnim.springAt("hude.drawer." + i, 0f);
 			}
 			PaneAnim.springAt("hude.panel", 0f);
@@ -451,7 +451,7 @@ public class PaneHudEditor extends Screen {
 	/** The fold-out list of every HUD mod on the left edge. */
 	private void drawer(DrawContext c, int mouseX, int mouseY) {
 		PaneHud.Mod[] all = PaneHud.Mod.values();
-		int rows = all.length + 1;
+		int rows = all.length + 3;
 		long since = System.currentTimeMillis() - drawerAt;
 		// until its delay has passed, each piece keeps heading for where it was
 		float p = PaneAnim.spring("hude.drawer", (since >= (drawer ? 0 : 110) ? drawer : !drawer) ? 1f : 0f);
@@ -468,7 +468,7 @@ public class PaneHudEditor extends Screen {
 				}));
 			}
 			for (int i = 0; i < rows; i++) {
-				String id = i < all.length ? "hud." + all[i].name() : "warnings";
+				String id = i < all.length ? "hud." + all[i].name() : i == all.length ? "food" : i == all.length + 1 ? "avatars" : "warnings";
 				boolean on = Boolean.TRUE.equals(PaneModPanel.enabled(id));
 				long delay = drawer ? 50 + i * 24L : (rows - 1 - i) * 12L;
 				float q = PaneAnim.spring("hude.drawer." + i, (since >= delay ? drawer : !drawer) ? 1f : 0f);

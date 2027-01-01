@@ -91,6 +91,8 @@ final class PaneModPanel {
 			case "zoom" -> "Zoom";
 			case "fullbright" -> "Fullbright";
 			case "warnings" -> "Warnings";
+			case "food" -> "Food Info";
+			case "avatars" -> "Chat Avatars";
 			default -> id;
 		};
 	}
@@ -112,6 +114,8 @@ final class PaneModPanel {
 			case "zoom" -> cfg.zoom;
 			case "fullbright" -> cfg.fullbright;
 			case "warnings" -> cfg.warnings;
+			case "food" -> cfg.food;
+			case "avatars" -> cfg.chatAvatars;
 			default -> null;
 		};
 	}
@@ -127,6 +131,8 @@ final class PaneModPanel {
 				case "zoom" -> cfg.zoom = !cfg.zoom;
 				case "fullbright" -> cfg.fullbright = !cfg.fullbright;
 				case "warnings" -> cfg.warnings = !cfg.warnings;
+				case "food" -> cfg.food = !cfg.food;
+				case "avatars" -> cfg.chatAvatars = !cfg.chatAvatars;
 				default -> {
 				}
 			}
@@ -221,6 +227,8 @@ final class PaneModPanel {
 			return out;
 		}
 		switch (id) {
+			case "food" -> food(out, cfg);
+			case "avatars" -> avatars(out, cfg);
 			case "layers" -> {
 				section(out, "Look");
 				slider(out, "size", "Thickness", Math.round(cfg.layersDepth * 100) + "%", cfg.layersDepth - 1f,
@@ -297,6 +305,48 @@ final class PaneModPanel {
 			}
 		}
 		return out;
+	}
+
+	private static void avatars(List<Row> out, PaneConfig cfg) {
+		if (PaneAvatars.otherMod()) {
+			row(out, Kind.NOTE, null, "Chat Heads is installed, so Chat Avatars stays out of its way. Remove Chat "
+				+ "Heads to use this.").tone = PaneUi.YELLOW;
+		}
+		row(out, Kind.NOTE, null, "Changes show on new messages.");
+		section(out, "Look");
+		choice(out, "m_avatars", "Place", cfg.avatarAtStart ? 1 : 0, i -> cfg.avatarAtStart = i == 1, "Name", "Start");
+		toggle(out, "m_avatars", "Hat layer", cfg.avatarHat, () -> cfg.avatarHat = !cfg.avatarHat);
+		toggle(out, "m_avatars", "Space after face", cfg.avatarSpace, () -> cfg.avatarSpace = !cfg.avatarSpace);
+		toggle(out, "background", "Shadow", cfg.avatarShadow, () -> cfg.avatarShadow = !cfg.avatarShadow);
+		section(out, "Which messages");
+		toggle(out, "m_avatars", "Your own", cfg.avatarOwn, () -> cfg.avatarOwn = !cfg.avatarOwn);
+		toggle(out, "m_avatars", "Server messages", cfg.avatarServer, () -> cfg.avatarServer = !cfg.avatarServer);
+	}
+
+	private static void food(List<Row> out, PaneConfig cfg) {
+		if (PaneFood.appleSkin()) {
+			row(out, Kind.NOTE, null, "AppleSkin is installed, so Food Info stays out of its way. Remove AppleSkin "
+				+ "to use this.").tone = PaneUi.YELLOW;
+		}
+		row(out, Kind.NOTE, null, "Hold food to see what it gives. On servers the exhaustion is unknown.");
+		section(out, "Hunger bar");
+		toggle(out, "m_food", "Saturation", cfg.foodSaturation, () -> cfg.foodSaturation = !cfg.foodSaturation);
+		toggle(out, "m_food", "Preview held food", cfg.foodPreview, () -> cfg.foodPreview = !cfg.foodPreview);
+		toggle(out, "m_food", "Also off hand", cfg.foodOffhand, () -> cfg.foodOffhand = !cfg.foodOffhand);
+		toggle(out, "m_food", "Exhaustion bar", cfg.foodExhaustion, () -> cfg.foodExhaustion = !cfg.foodExhaustion);
+		section(out, "Health and tooltips");
+		toggle(out, "m_food", "Health preview", cfg.foodHealth, () -> cfg.foodHealth = !cfg.foodHealth);
+		choice(out, "m_food", "Tooltip", cfg.foodTooltip, i -> cfg.foodTooltip = i, "Off", "Shift", "Always");
+		toggle(out, "m_food", "Numbers in F3", cfg.foodNumbers, () -> cfg.foodNumbers = !cfg.foodNumbers);
+		section(out, "Look");
+		Row colors = row(out, Kind.COLORS, "color", "Outline");
+		colors.active = Math.floorMod(cfg.foodColor, PaneHud.COLOR_NAMES.length);
+		colors.pick = i -> cfg.foodColor = i;
+		slider(out, "m_food", "Flashing", Math.round(cfg.foodFlash * 100f) + "%", cfg.foodFlash,
+			v -> cfg.foodFlash = Math.round(v * 20f) / 20f);
+		toggle(out, "m_food", "Shake with the game", cfg.foodShake, () -> cfg.foodShake = !cfg.foodShake);
+		toggle(out, "style", "Pack's own food icons", cfg.foodPackIcons,
+			() -> cfg.foodPackIcons = !cfg.foodPackIcons);
 	}
 
 	private static final String[][] ARMOR_KINDS = {{"leather", "Leather"}, {"copper", "Copper"},
