@@ -66,11 +66,9 @@ final class PanePlayer {
 		boolean direct = !PaneAnim.enabled() || now - easedAt > 400L;
 		float dt = Math.min(0.05f, (now - easedAt) / 1000f);
 		easedAt = now;
-		// a jump is a sprint jump: the figure breaks into a run for it
-		boolean jumping = now - jumpAt < 650L;
-		boolean fast = running || jumping;
-		runStep = direct ? (fast ? 1f : 0f)
-			: PaneAnim.clamp01(runStep + (fast ? dt / (jumping ? 0.12f : 0.45f) : -dt / 0.45f));
+		// a jump leaves this alone: only a figure that is already sprinting does a sprint jump
+		runStep = direct ? (running ? 1f : 0f)
+			: PaneAnim.clamp01(runStep + (running ? dt : -dt) / 0.45f);
 		wingStep = direct ? (elytra ? 1f : 0f) : PaneAnim.clamp01(wingStep + (elytra ? dt : -dt) / 0.6f);
 		run = runStep * runStep * (3f - 2f * runStep);
 		wing = wingStep * wingStep * (3f - 2f * wingStep);

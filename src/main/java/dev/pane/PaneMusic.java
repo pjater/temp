@@ -55,6 +55,9 @@ public final class PaneMusic {
 	private static boolean muted;
 	private static int failures;
 	private static boolean filling;
+	/** Shuffle: the songs still to come in this round, and the ones already played (for "previous"). */
+	private static final List<Track> BAG = new ArrayList<>();
+	private static final java.util.Deque<Track> PLAYED = new java.util.ArrayDeque<>();
 
 	private PaneMusic() {
 	}
@@ -168,10 +171,7 @@ public final class PaneMusic {
 		return TRACKS.isEmpty() ? "No music" : TRACKS.get(index).title();
 	}
 
-	/**
-	 * The cover of the current song as a file path, or "" when there is none. A picture with the song's name next to
-	 * it wins; otherwise one of the game's paintings is put in music/covers (replace that file to change it).
-	 */
+	/** The cover of the current song as a file path, or "" when there is no song. */
 	public static String cover() {
 		if (TRACKS.isEmpty()) {
 			return "";
@@ -179,48 +179,8 @@ public final class PaneMusic {
 		Track track = TRACKS.get(index);
 		String file = track.file() == null ? null : track.file().getFileName().toString();
 		String name = file == null ? track.title() : file.substring(0, file.length() - 4);
-		return COVERS.computeIfAbsent(name, PaneMusic::findCover);
-	}
-
-	private static String findCover(String name) {
-		for (String type : new String[] {".png", ".jpg", ".jpeg"}) {
-			Path own = folder().resolve(name + type);
-			if (Files.exists(own)) {
-				return own.toString();
-			}
-		}
-		Path out = folder().resolve("covers").resolve(name + ".png");
-		if (Files.exists(out)) {
-			return out.toString();
-		}
-		var paintings = MinecraftClient.getInstance().getResourceManager().findResources("textures/painting",
-			id -> id.getNamespace().equals("minecraft") && id.getPath().endsWith(".png")
-				&& !id.getPath().endsWith("/back.png"));
-		if (paintings.isEmpty()) {
-			return "";
-		}
-		List<Identifier> ids = new ArrayList<>(paintings.keySet());
-		ids.sort(java.util.Comparator.comparing(Identifier::toString));
-		// steps of seven, so songs next to each other do not get look-alike paintings
-		Identifier pick = ids.get(Math.floorMod(index * 7, ids.size()));
-		try (InputStream in = paintings.get(pick).getInputStream()) {
-			var source = javax.imageio.ImageIO.read(in);
-			int side = Math.min(source.getWidth(), source.getHeight());
-			var square = source.getSubimage((source.getWidth() - side) / 2, (source.getHeight() - side) / 2, side, side);
-			var large = new java.awt.image.BufferedImage(512, 512, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-			var g = large.createGraphics();
-			// pixel art stays sharp
-			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-				java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-			g.drawImage(square, 0, 0, 512, 512, null);
-			g.dispose();
-			Files.createDirectories(out.getParent());
-			javax.imageio.ImageIO.write(large, "png", out.toFile());
-			return out.toString();
-		} catch (Exception e) {
-			System.err.println("[Pane] Could not make a cover: " + e);
-			return "";
-		}
+		int number = index;
+		return COVERS.computeIfAbsent(name, n -> PaneCovers.find(folder(), n, number));
 	}
 
 	public static String artist() {
@@ -279,6 +239,56 @@ public final class PaneMusic {
 		}
 	}
 
+	public static boolean repeat() {
+		return PaneConfig.get().musicRepeat;
+	}
+
+	public static boolean shuffle() {
+		return PaneConfig.get().musicShuffle;
+	}
+
+	public static void toggleRepeat() {
+		PaneConfig.get().musicRepeat = !PaneConfig.get().musicRepeat;
+		PaneConfig.save();
+	}
+
+	public static void toggleShuffle() {
+		PaneConfig.get().musicShuffle = !PaneConfig.get().musicShuffle;
+		BAG.clear();
+		PLAYED.clear();
+		PaneConfig.save();
+	}
+
+	/** The song after this one: the next in the list, or with shuffle one that has not had its turn yet. */
+	private static int nextIndex() {
+		if (!shuffle() || TRACKS.size() < 2) {
+			return (index + 1) % TRACKS.size();
+		}
+		Track current = TRACKS.get(index);
+		PLAYED.push(current);
+		while (PLAYED.size() > 200) {
+			PLAYED.removeLast();
+		}
+		BAG.retainAll(TRACKS);
+		BAG.remove(current);
+		if (BAG.isEmpty()) {
+			BAG.addAll(TRACKS);
+			BAG.remove(current);
+			java.util.Collections.shuffle(BAG);
+		}
+		return TRACKS.indexOf(BAG.remove(BAG.size() - 1));
+	}
+
+	private static int previousIndex() {
+		while (shuffle() && !PLAYED.isEmpty()) {
+			int at = TRACKS.indexOf(PLAYED.pop());
+			if (at >= 0) {
+				return at;
+			}
+		}
+		return Math.floorMod(index - 1, TRACKS.size());
+	}
+
 	public static void toggleMute() {
 		muted = !muted;
 		volume();
@@ -294,7 +304,7 @@ public final class PaneMusic {
 			return;
 		}
 		wantPlay = true;
-		load(Math.floorMod(index + direction, TRACKS.size()));
+		load(direction < 0 ? previousIndex() : nextIndex());
 	}
 
 	public static void seek(float fraction) {
@@ -337,7 +347,13 @@ public final class PaneMusic {
 		if (clip != null) {
 			volume();
 			if (clip.getFramePosition() >= clip.getFrameLength()) {
-				load((index + 1) % TRACKS.size());
+				if (repeat()) {
+					clip.stop();
+					clip.setFramePosition(0);
+					clip.start();
+				} else {
+					load(nextIndex());
+				}
 			} else if (!clip.isRunning()) {
 				clip.start();
 			}

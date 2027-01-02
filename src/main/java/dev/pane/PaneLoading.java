@@ -1,6 +1,7 @@
 package dev.pane;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Element;
@@ -12,8 +13,11 @@ import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.PressableWidget;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.util.Identifier;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -22,10 +26,8 @@ import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Own loading screen: the village, a glass box with the game's messages and a world that builds itself. */
+/** Own loading screen: the village, a glass box with the game's messages and a little world that builds itself. */
 public final class PaneLoading {
-	private static final int N = 4;
-
 	private PaneLoading() {
 	}
 
@@ -102,8 +104,9 @@ public final class PaneLoading {
 		}
 		float textH = lines.size() * 13f;
 		float rest = 14f + textH + 30f + buttons.size() * 24f + 8f;
-		// the island is left out when the window is too low for it
-		float islandH = cfg.loadingIsland && h - 16f >= rest + 78f ? 78f : 0f;
+		// the island is smaller in a low window, and left out when even that does not fit
+		float room = h - 16f - rest;
+		float islandH = !cfg.loadingIsland || room < 78f ? 0f : Math.min(PaneIsland.H - 10f, room);
 		float cardH = rest + islandH;
 		float bx = Math.round(w / 2f - cardW / 2f);
 		float by = Math.round(Math.max(4f, h / 2f - cardH / 2f));
@@ -113,26 +116,9 @@ public final class PaneLoading {
 
 		float time = (System.currentTimeMillis() % 100_000L) / 1000f;
 		if (islandH > 0f) {
-			// a little island of blocks that drops into place, from the middle outwards
-			for (int sum = 0; sum <= 2 * (N - 1); sum++) {
-				for (int i = Math.max(0, sum - N + 1); i <= Math.min(N - 1, sum); i++) {
-					int j = sum - i;
-					float order = Math.max(Math.abs(i - 1.5f), Math.abs(j - 1.5f)) / 2f + ((i * 7 + j * 3) % 5) * 0.03f;
-					float shown = progress >= 0f ? progress * 1.15f : (time * 0.6f) % 1.6f;
-					float t = PaneAnim.enabled() ? PaneAnim.clamp01((shown - order) * 4f + (order < 0.4f ? 1f : 0f)) : 1f;
-					if (t <= 0f) {
-						continue;
-					}
-					int x = w / 2 + (i - j) * 10;
-					int y = (int) (by + 30 + (i + j) * 5 - (1f - PaneAnim.easeOut(t)) * 20f);
-					boolean tree = i == 1 && j == 2;
-					cube(c, x, y, tree ? 0xFF3F8F4F : 0xFFE8ECF8, 0xFF6B4F3A, 0xFF8A664A);
-					if (tree) {
-						cube(c, x, y - 9, 0xFF4FA862, 0xFF2F6B3C, 0xFF3F8F4F);
-					}
-				}
-			}
-			c.createNewRootLayer();
+			// a little world that builds itself up; without a known progress it does so over and over
+			float built = !PaneAnim.enabled() ? 2f : progress >= 0f ? progress * 1.15f : (time % 6f) * 0.5f;
+			island(c, w / 2f, by + 8f, islandH, built, PaneAnim.enabled() ? time : 0f);
 		}
 
 		float y = by + islandH + 14f;
@@ -195,12 +181,33 @@ public final class PaneLoading {
 		return lines;
 	}
 
-	/** A small isometric block, 20 wide, drawn with plain fills. */
-	private static void cube(DrawContext c, int x, int y, int top, int left, int right) {
-		for (int dx = -10; dx < 10; dx++) {
-			int half = (10 - Math.abs(dx >= 0 ? dx + 1 : dx)) / 2;
-			c.fill(x + dx, y - half, x + dx + 1, y + half + 1, top);
-			c.fill(x + dx, y + half + 1, x + dx + 1, y + half + 10, dx < 0 ? left : right);
+	private static final Identifier ISLAND_ID = Identifier.of("pane", "loading/island");
+	private static final PaneIsland ISLAND = new PaneIsland();
+	private static NativeImageBackedTexture islandTexture;
+
+	/** The island centred on x, as large as fits in the height. */
+	private static void island(DrawContext c, float x, float y, float height, float built, float time) {
+		int w = PaneIsland.W, h = PaneIsland.H;
+		if (islandTexture == null) {
+			islandTexture = new NativeImageBackedTexture(ISLAND_ID::toString, new NativeImage(w, h, true));
+			MinecraftClient.getInstance().getTextureManager().registerTexture(ISLAND_ID, islandTexture);
 		}
+		int[] pixels = ISLAND.render(built, time);
+		NativeImage image = islandTexture.getImage();
+		for (int py = 0; py < h; py++) {
+			for (int px = 0; px < w; px++) {
+				image.setColorArgb(px, py, pixels[py * w + px]);
+			}
+		}
+		islandTexture.upload();
+		// whole screen pixels per pixel of the island where that does not make it much smaller, so it stays crisp
+		float fit = height / h;
+		float whole = (float) Math.floor(fit * PaneUi.px) / PaneUi.px;
+		float scale = whole >= fit * 0.85f ? whole : fit;
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(x - w * scale / 2f, y + (height - h * scale) / 2f);
+		c.getMatrices().scale(scale, scale);
+		c.drawTexture(RenderPipelines.GUI_TEXTURED, ISLAND_ID, 0, 0, 0f, 0f, w, h, w, h, PaneUi.a(0xFFFFFFFF));
+		c.getMatrices().popMatrix();
 	}
 }

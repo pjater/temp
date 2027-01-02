@@ -200,7 +200,7 @@ final class PaneMediaScreen extends Screen {
 
 		String title = pc ? now.title() : PaneMusic.title();
 		String artist = pc ? (now.artist().isEmpty() ? now.app() : now.artist()) : PaneMusic.artist();
-		float side = w / 2f - 52f;
+		float side = w / 2f - (pc ? 52f : 73f);
 		PaneUi.text(c, textRenderer, fit(title, side, 0.85f), x + 10f, y + 7f, PaneUi.TEXT, 0.85f, true, false);
 		PaneUi.text(c, textRenderer, fit(artist, side, 0.7f), x + 10f, y + 18f, PaneUi.TEXT_DIM, 0.7f, false, false);
 
@@ -219,6 +219,13 @@ final class PaneMediaScreen extends Screen {
 				PaneMusic.skip(1);
 			}
 		}, (bx, by, col) -> PaneUi.iconSkip(c, bx, by, false, col));
+		// only for Pane's own music; other players on the PC do not offer these
+		if (!pc) {
+			toggleButton(c, cx - 53f, y + 6f, live, PaneMusic.shuffle(), PaneMusic::toggleShuffle,
+				(bx, by, col) -> PaneUi.iconShuffle(c, bx, by, col));
+			toggleButton(c, cx + 36f, y + 6f, live, PaneMusic.repeat(), PaneMusic::toggleRepeat,
+				(bx, by, col) -> PaneUi.iconRepeat(c, bx, by, col));
+		}
 		float ph = hit(cx - 10f, y + 4.5f, 20f, 20f, live, this::playPause);
 		PaneUi.disc(c, cx, y + 14.5f, 9f + ph, 0xFFF1F3F9);
 		if (pc ? now.playing() : PaneMusic.playing()) {
@@ -262,6 +269,17 @@ final class PaneMediaScreen extends Screen {
 		float hv = hit(x, y, size, size, live, run);
 		PaneUi.disc(c, x + size / 2f, y + size / 2f, size / 2f, PaneUi.fade(0x40FFFFFF, hv));
 		icon.paint(x + size / 2f, y + size / 2f, PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, hv));
+	}
+
+	/** An on/off button: in the accent colour with a dot underneath while it is on. */
+	private void toggleButton(DrawContext c, float x, float y, boolean live, boolean on, Runnable run, Icon icon) {
+		float hv = hit(x, y, 17f, 17f, live, run);
+		PaneUi.disc(c, x + 8.5f, y + 8.5f, 8.5f, PaneUi.fade(0x40FFFFFF, hv));
+		int accent = PaneRender.lerp(PaneUi.accent(), 0xFFFFFFFF, 0.3f);
+		icon.paint(x + 8.5f, y + 8.5f, on ? accent : PaneRender.lerp(PaneUi.TEXT_DIM, PaneUi.TEXT, hv));
+		if (on) {
+			PaneUi.disc(c, x + 8.5f, y + 16.5f, 1.2f, accent);
+		}
 	}
 
 	private void bar(DrawContext c, float x, float mid, float w, float frac, boolean live, Runnable press) {

@@ -485,7 +485,7 @@ final class PaneWardrobeTab {
 		}, PaneUi.TEXT);
 	}
 
-	/** A click without dragging on the large figure: a sprint jump. */
+	/** A click without dragging on the large figure: a jump (a sprint jump while "Sprinting" is on). */
 	void poke() {
 		previewModel.jump();
 	}

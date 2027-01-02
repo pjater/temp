@@ -1,4 +1,4 @@
-Pane 1.19.0
+Pane 1.20.0
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -13,6 +13,10 @@ preview.
 click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
 with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
 settings only while the Totems mod is on.
+
+1.20.0: shuffle and repeat buttons in the music card and the full screen player, a cover for every song (an own
+picture next to the song, with the same name, still wins), a click on the wardrobe figure is a plain jump unless
+"Sprinting" is on, a detailed little world on the loading screen, and the main menu code is split into one file per part.
 
 1.19.0: your own order of singleplayer worlds (drag or arrows), the music folder is filled with Minecraft's music,
 sprint jump in the wardrobe with a cape that swings as you turn the figure, smoother and better lit preview, elytra

@@ -45,6 +45,12 @@ final class PaneIcons {
 			case "muted" -> speaker(g, true);
 			case "note" -> note(g);
 			case "pause" -> pause(g);
+			case "shuffle" -> strokes(g, new double[] {2, 4.5, 4.8, 4.5, 10.2, 11.5, 13.5, 11.5},
+				new double[] {2, 11.5, 4.8, 11.5, 10.2, 4.5, 13.5, 4.5}, new double[] {11.8, 2.6, 13.8, 4.5, 11.8, 6.4},
+				new double[] {11.8, 9.6, 13.8, 11.5, 11.8, 13.4});
+			case "repeat" -> strokes(g, new double[] {3, 8, 3, 6, 4.5, 4.5, 13, 4.5},
+				new double[] {13, 8, 13, 10, 11.5, 11.5, 3, 11.5}, new double[] {11, 2.4, 13.2, 4.5, 11, 6.6},
+				new double[] {5, 9.4, 2.8, 11.5, 5, 13.6});
 			case "globe" -> globe(g);
 			case "download" -> strokes(g, new double[] {8, 2, 8, 10}, new double[] {4.5, 7, 8, 10.5, 11.5, 7},
 				new double[] {3, 13.5, 13, 13.5});

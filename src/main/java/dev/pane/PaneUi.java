@@ -571,6 +571,14 @@ public final class PaneUi {
 		icon(c, "play", cx, cy, 10f, color);
 	}
 
+	public static void iconShuffle(DrawContext c, float cx, float cy, int color) {
+		icon(c, "shuffle", cx, cy, 10f, color);
+	}
+
+	public static void iconRepeat(DrawContext c, float cx, float cy, int color) {
+		icon(c, "repeat", cx, cy, 10f, color);
+	}
+
 	public static void iconPerson(DrawContext c, float cx, float cy, float r, int color) {
 		icon(c, "person", cx, cy, 2.4f * r, color);
 	}

@@ -43,6 +43,9 @@ public class PaneConfig {
 	public boolean particles = true;
 	public boolean customTitle = true;
 	public float musicVolume = 0.6f;
+	/** The menu music player: play the same song again, and pick the next song at random. */
+	public boolean musicRepeat;
+	public boolean musicShuffle;
 	/** True: the music card always controls Pane's own music, not the media playing on the PC. */
 	public boolean menuMusicOnly = false;
 	public int accent = 0;
