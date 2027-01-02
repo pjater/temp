@@ -3,6 +3,8 @@ package dev.pane;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Knows mods that do what Pane already does. They are matched on their mod id or name, never on the file,
@@ -43,6 +45,20 @@ final class PaneDupes {
 		put("Custom main menu", "fancymenu", "custommainmenu");
 		put("Pack manager", "resourcepackorganizer");
 		put("Loading Screen", "rrls", "removereloadingscreen");
+		put("Capes (your own only)", "capes", "minecraftcapes", "advancedcapes", "customcapes", "capesmod",
+			"ofcapes", "optifinecapes", "cosmetica");
+		put("3D Skin Layers", "skinlayers");
+		put("Zoom", "ok_zoomer", "zoomer");
+		put("Fullbright", "gamma", "nightvision", "fullbrightnesstoggle");
+		put("Totem Pop", "totemtweaks", "totemsmall", "smalltotems", "popanimation");
+		put("Armor HUD", "armorstatushud", "durabilityhud", "detailedarmorbar");
+		put("Warnings", "durabilityalert", "durabilitynotifier", "lowdurabilityalert", "toolbreakwarning");
+		put("Chat Timestamps", "timestamps", "chattime");
+		put("Skin wardrobe", "skinchanger", "customskinchanger", "fabrictailorgui");
+		put("Screenshot gallery", "screenshotgallery", "fzzyscreenshots");
+		put("Map Peek", "mappreview", "maptooltip");
+		put("Box Preview", "containerpreview", "previewshulker");
+		put("Coordinates", "coordinates", "xyzhud");
 		// mods that bundle many things
 		put("HUD mods", "minihud", "kronhud", "evergreenhud");
 		put("HUD mods, Zoom, Fullbright", "axolotlclient");
@@ -76,8 +92,55 @@ final class PaneDupes {
 		{"statuseffect", "Effects HUD"}, {"potiontimer", "Effects HUD"}, {"screenshot", "Screenshot gallery"},
 		{"pinghud", "Ping"}, {"fpsdisplay", "FPS"}, {"coordinates", "Coordinates"}};
 
+	/** Whole words of an id or name; as a part of a longer word they say nothing ("landscape", "escape"). */
+	private static final String[][] WHOLE = {{"cape", "Capes (your own only)"}, {"capes", "Capes (your own only)"},
+		{"zoomer", "Zoom"}, {"gamma", "Fullbright"},
+		{"coords", "Coordinates"}, {"wardrobe", "Skin wardrobe"}};
+
+	/** What a mod says it does, for names that give nothing away. Kept narrow: a wrong hit is worse than none. */
+	private static final Object[][] SAYS = {
+		says("Capes (your own only)", "(adds?|custom|use|wear|change|show)s? (your (own )?|custom )?capes?\\b"),
+		says("Zoom", "\\b(adds?|a) (a )?(simple |smooth |configurable )?zoom (key|feature|mod)"),
+		says("Fullbright", "\\bfull ?bright(ness)?\\b"),
+		says("3D Skin Layers", "3d (model )?(of the )?(player )?skin ?layers?"),
+		says("Keystrokes", "\\bkey ?strokes\\b"),
+		says("Armor HUD", "armou?r (and [a-z]+ )?(hud|durability (hud|on (your |the )?screen))"),
+		says("Effects HUD", "(potion|status) effects? (timers?|duration|hud)"),
+		says("Box Preview", "(preview|tooltip)[a-z ]{0,30}shulker|shulker[a-z ]{0,30}(preview|tooltip)"),
+		says("Food Info", "(food|hunger)[a-z /]{0,20}saturation|saturation[a-z ]{0,20}(tooltip|hud)"),
+		says("Chat Avatars", "(player )?(heads?|faces?) (next to|in|before) (the )?chat"),
+		says("Chat Timestamps", "time ?stamps? (to|in) (the |your )?chat|chat time ?stamps?"),
+		says("Custom Crosshair", "(custom|customi[sz]e)[a-z ]{0,20}crosshair"),
+		says("Health Bars", "health ?(bars?|indicators?) (above|over)"),
+		says("Loading Screen", "(remove|replace|customi[sz]e)s? (the )?(resource )?(re)?loading screen"),
+		says("Screenshot gallery", "(view|browse|manage)[a-z ]{0,20}screenshots"),
+		says("Skin wardrobe", "(change|switch)[a-z ]{0,15}skins? (in[- ]?game|from the)")};
+
+	/** Mods whose name points at a feature of Pane but that do something else. */
+	private static final String[] NOT = {"waveycapes", "waveycape", "screenshottoclipboard", "gammacorrection"};
+
+	private static Object[] says(String feature, String pattern) {
+		return new Object[] {feature, Pattern.compile(pattern)};
+	}
+
+	private static boolean hasWord(String text, String word) {
+		for (String part : text.split("(?<=[a-z])(?=[A-Z])|[^A-Za-z0-9]+")) {
+			if (part.equalsIgnoreCase(word)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** What Pane has that this mod does too, or null. */
 	static String feature(PaneMods.Info mod) {
+		// installed mods do not change while the game runs, and the list asks this every frame
+		return FOUND.computeIfAbsent(mod.id(), id -> Optional.ofNullable(find(mod))).orElse(null);
+	}
+
+	private static final Map<String, Optional<String>> FOUND = new HashMap<>();
+
+	private static String find(PaneMods.Info mod) {
 		if (mod.id().equals("pane") || mod.library() && !mod.id().startsWith("essential")) {
 			return null;
 		}
@@ -87,9 +150,25 @@ final class PaneDupes {
 		if (found != null) {
 			return found;
 		}
+		for (String other : NOT) {
+			if (id.equals(other) || name.equals(other)) {
+				return null;
+			}
+		}
+		for (String[] word : WHOLE) {
+			if (hasWord(mod.id(), word[0]) || hasWord(mod.name(), word[0])) {
+				return word[1];
+			}
+		}
 		for (String[] word : WORDS) {
 			if (id.contains(word[0]) || name.contains(word[0])) {
 				return word[1];
+			}
+		}
+		String description = mod.description().toLowerCase(Locale.ROOT);
+		for (Object[] said : SAYS) {
+			if (((Pattern) said[1]).matcher(description).find()) {
+				return (String) said[0];
 			}
 		}
 		return null;

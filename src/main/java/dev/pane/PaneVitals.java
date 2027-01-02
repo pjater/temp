@@ -63,19 +63,26 @@ public final class PaneVitals {
 				c.getScaledWindowWidth(), c.getScaledWindowHeight());
 			// never through walls
 			if (at == null || at[0] < -40 || at[0] > c.getScaledWindowWidth() + 40 || at[1] < -20
-					|| at[1] > c.getScaledWindowHeight() + 20 || !client.player.canSee(e)
-					|| cfg.vitalsShow == 2 && !lookedAt(client, e, progress)) {
+					|| at[1] > c.getScaledWindowHeight() + 20) {
 				continue;
 			}
 			marks.add(new Mark(e, at[0], at[1], at[2]));
 		}
 		marks.sort(Comparator.comparingDouble(Mark::depth));
+		// the line of sight is the costly test: nearest first, and no further than what is shown
+		List<Mark> seen = new ArrayList<>();
+		for (int i = 0; i < marks.size() && seen.size() < LIMIT; i++) {
+			Entity e = marks.get(i).entity();
+			if (client.player.canSee(e) && (cfg.vitalsShow != 2 || lookedAt(client, e, progress))) {
+				seen.add(marks.get(i));
+			}
+		}
 		// the farthest first, so near bars lie on top
-		for (int i = Math.min(LIMIT, marks.size()) - 1; i >= 0; i--) {
+		for (int i = seen.size() - 1; i >= 0; i--) {
 			// screen units that one block covers at this depth
 			float block = (float) (c.getScaledWindowHeight() / (2.0 * Math.tan(Math.toRadians(fov) / 2.0))
-				/ Math.max(0.1, marks.get(i).depth()));
-			draw(c, client.textRenderer, cfg, marks.get(i), block);
+				/ Math.max(0.1, seen.get(i).depth()));
+			draw(c, client.textRenderer, cfg, seen.get(i), block);
 		}
 	}
 

@@ -364,7 +364,9 @@ final class PaneModsTab {
 			checked = true;
 			java.util.concurrent.CompletableFuture.runAsync(() -> {
 				try {
-					updates = PaneStore.updates(PaneStore.Kind.MOD, PaneJars.modsDir()).size();
+					List<PaneStore.Update> found = PaneStore.updates(PaneStore.Kind.MOD, PaneJars.modsDir());
+					PaneModExtras.found(found);
+					updates = found.size();
 				} catch (Exception ignored) {
 				}
 			});
@@ -670,7 +672,11 @@ final class PaneModsTab {
 			PaneUi.text(c, tr, part.toString(), x + 9f, ty, PaneUi.YELLOW, 0.75f, false, false);
 			ty += 13f;
 		}
-		float max = y + h - 46f;
+		List<PaneModExtras.Link> links = PaneModExtras.links(mod.id());
+		PaneModExtras.Update newer = PaneModExtras.update(mod.id());
+		int rows = linkRows(tr, links, w);
+		float linkTop = y + h - 34f - rows * 15f;
+		float max = linkTop - (newer != null ? 31f : 13f);
 		String description = mod.description().isBlank() ? "No description." : mod.description();
 		StringBuilder line = new StringBuilder();
 		for (String word : description.split("\\s+")) {
@@ -689,6 +695,34 @@ final class PaneModsTab {
 			PaneUi.text(c, tr, s.fit(tr, line.toString(), w - 18f, 0.8f), x + 9f, ty, PaneUi.TEXT_DIM, 0.8f, false, false);
 		}
 
+		if (newer != null) {
+			float uy = linkTop - 18f;
+			float hv = s.area("pane.mods.newer", x + 8f, uy, w - 16f, 15f, () -> {
+				if (newer.url() == null) {
+					PaneBrowserScreen.open(s, PaneStore.Kind.MOD, PaneJars.modsDir());
+				} else {
+					Util.getOperatingSystem().open(URI.create(newer.url()));
+				}
+			}, null);
+			PaneUi.rrect(c, x + 8f, uy, w - 16f, 15f, 7f, PaneUi.fade(0xFF3E9B4F, 0.75f + 0.25f * hv));
+			s.centered(c, tr, s.fit(tr, newer.message(), w - 28f, 0.75f), x + w / 2f, uy + 7.5f - 3.9f * 0.75f,
+				0xFFFFFFFF, 0.75f, true);
+		}
+		float lx = x + 9f;
+		float ly = linkTop;
+		for (int i = 0; i < links.size(); i++) {
+			PaneModExtras.Link link = links.get(i);
+			float need = PaneUi.width(tr, link.label(), 0.7f, false) + 10f;
+			if (lx > x + 9f && lx + need > x + w - 9f) {
+				lx = x + 9f;
+				ly += 15f;
+			}
+			float hv = s.area("pane.mods.link." + i, lx, ly, need, 12f,
+				() -> Util.getOperatingSystem().open(URI.create(link.url())), null);
+			PaneUi.rrect(c, lx, ly, need, 12f, 6f, PaneUi.fade(PaneUi.accent(), 0.3f + 0.5f * hv));
+			PaneUi.text(c, tr, link.label(), lx + 5f, ly + 3f, PaneUi.TEXT, 0.7f, false, false);
+			lx += need + 4f;
+		}
 		String site = PaneMods.website(mod.id());
 		float by = y + h - 30f;
 		float bw = w - 16f - (site != null ? 28f : 0f);
@@ -699,6 +733,20 @@ final class PaneModsTab {
 			s.iconButton(c, "pane.mods.web", x + w - 30f, by, 22f, () -> Util.getOperatingSystem().open(URI.create(site)), null,
 				(d, ix, iy, col) -> PaneUi.iconGlobe(d, ix, iy, 6f, col), PaneUi.TEXT);
 		}
+	}
+
+	private static int linkRows(TextRenderer tr, List<PaneModExtras.Link> links, float w) {
+		int rows = links.isEmpty() ? 0 : 1;
+		float across = 0f;
+		for (PaneModExtras.Link link : links) {
+			float need = PaneUi.width(tr, link.label(), 0.7f, false) + 10f;
+			if (across > 0f && across + need > w - 18f) {
+				rows++;
+				across = 0f;
+			}
+			across += need + 4f;
+		}
+		return rows;
 	}
 
 	private float chip(DrawContext c, TextRenderer tr, String label, float x, float y) {

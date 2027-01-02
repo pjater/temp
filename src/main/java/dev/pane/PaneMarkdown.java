@@ -30,13 +30,17 @@ final class PaneMarkdown {
 	private static final Pattern PART = Pattern.compile("!\\[([^\\]]*)]" + TARGET
 		+ "|\\[(" + LABEL + ")]" + TARGET
 		+ "|(https?://[^\\s<>\\[\\]()\"'`]*[^\\s<>\\[\\]()\"'`.,;:!?*_~|])");
-	private static final Pattern ANCHOR = Pattern.compile("(?is)<a\\b[^>]*?\\bhref\\s*=\\s*([\"'])(.*?)\\1[^>]*>(.*?)</a>");
+	private static final Pattern ANCHOR = Pattern.compile("(?is)<a\\b[^>]*?\\bhref\\s*=\\s*(?:([\"'])(.*?)\\1|([^\\s>\"']+))[^>]*>(.*?)</a>");
 	private static final Pattern IMG = Pattern.compile("(?is)<img\\b[^>]*>");
 	private static final Pattern SRC = Pattern.compile("(?is)\\bsrc\\s*=\\s*([\"'])(.*?)\\1");
 	private static final Pattern ALT = Pattern.compile("(?is)\\balt\\s*=\\s*([\"'])(.*?)\\1");
 	private static final Pattern FRAME = Pattern.compile("(?is)<iframe\\b[^>]*>(?:\\s*</iframe>)?");
 	private static final Pattern DEFINITION = Pattern.compile("(?m)^[ \\t]{0,3}\\[([^\\]]+)]:[ \\t]*<?([^\\s>]+)>?.*$");
 	private static final Pattern REFERENCE = Pattern.compile("\\[(" + LABEL + ")]\\[([^\\[\\]]*)]");
+
+	/** A link around nothing but pictures, possibly written over several lines. */
+	private static final Pattern WRAPPED = Pattern.compile(
+		"\\[((?:\\s*+!\\[[^\\]]*+]\\([^)]*+\\))++\\s*+)]\\s*+" + TARGET);
 
 	private PaneMarkdown() {
 	}
@@ -55,8 +59,9 @@ final class PaneMarkdown {
 			return src.isEmpty() ? "" : "\n[Watch video](" + safe(src.startsWith("//") ? "https:" + src : src) + ")\n";
 		});
 		s = replace(ANCHOR, s, m -> {
-			String inner = m.group(3).replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
-			return inner.isEmpty() ? "" : "[" + inner + "](" + safe(m.group(2)) + ")";
+			String inner = m.group(4).replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+			String href = m.group(2) != null ? m.group(2) : m.group(3);
+			return inner.isEmpty() ? "" : "[" + inner + "](" + (href.isBlank() ? "#" : safe(href)) + ")";
 		});
 		s = s.replaceAll("<(https?://[^>\\s]+)>", "$1")
 			.replaceAll("(?i)<h[12][^>]*>", "\n# ")
@@ -72,11 +77,15 @@ final class PaneMarkdown {
 			named.put(m.group(1).toLowerCase(Locale.ROOT), m.group(2));
 			return "";
 		});
-		s = replace(REFERENCE, s, m -> {
+		java.util.function.Function<java.util.regex.MatchResult, String> resolve = m -> {
 			String name = m.group(2).isEmpty() ? m.group(1) : m.group(2);
 			String url = named.get(name.toLowerCase(Locale.ROOT));
 			return url == null ? m.group() : "[" + m.group(1) + "](" + safe(url) + ")";
-		});
+		};
+		// a second time for a picture by reference inside a link by reference
+		s = replace(REFERENCE, replace(REFERENCE, s, resolve), resolve);
+		s = replace(WRAPPED, s, m -> "[" + m.group(1).replaceAll("\\s*\n\\s*", " ").trim() + "]("
+			+ m.group(2) + ")");
 
 		List<Block> out = new ArrayList<>();
 		for (String raw : s.split("\n")) {
@@ -108,9 +117,10 @@ final class PaneMarkdown {
 				picture(m.group(1), m.group(2), null, base, out, buttons);
 			} else if (m.group(4) != null) {
 				String url = address(m.group(4), base);
+				String target = url == null ? "" : url;
 				Matcher inside = IMAGE.matcher(m.group(3));
 				while (inside.find()) {
-					picture(inside.group(1), inside.group(2), url, base, out, buttons);
+					picture(inside.group(1), inside.group(2), target, base, out, buttons);
 				}
 				String label = clean(IMAGE.matcher(m.group(3)).replaceAll("")).trim();
 				if (!label.isEmpty()) {
@@ -144,10 +154,10 @@ final class PaneMarkdown {
 		}
 		String low = url.toLowerCase(Locale.ROOT);
 		boolean badge = low.contains("shields.io") || low.contains("badge") || low.split("\\?")[0].endsWith(".svg");
-		if (!badge && link == null) {
-			out.add(new Block(4, url, null, null));
-		} else if (link != null) {
-			// a picture that is a link (sponsor banners mostly) is never shown, only its address as a button
+		if (!badge) {
+			// a link that cannot be opened is kept as "": the picture still counts as linked, so it is never a banner
+			out.add(new Block(4, url, link, null));
+		} else if (link != null && !link.isEmpty()) {
 			buttons.add(new Span(name(alt, link), link));
 		}
 	}

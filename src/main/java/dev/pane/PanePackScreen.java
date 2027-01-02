@@ -93,7 +93,11 @@ public final class PanePackScreen extends Screen {
 		rescan();
 	}
 
+	/** Which pack files exist; asked once per scan instead of for every row in every frame. */
+	private final java.util.Map<Path, Boolean> onDisk = new java.util.HashMap<>();
+
 	private void rescan() {
+		onDisk.clear();
 		changed = folder.toFile().lastModified();
 		pressed = null;
 		dragging = false;
@@ -136,6 +140,12 @@ public final class PanePackScreen extends Screen {
 			() -> PaneBrowserScreen.open(this, kind, folder));
 		button(c, "folder", "folder", "Folder", x + w - 76f, y + 6f, 68f, 20f, false,
 			() -> net.minecraft.util.Util.getOperatingSystem().open(folder.toFile()));
+		if (trashed != null && System.currentTimeMillis() >= trashedUntil) {
+			purge();
+		}
+		if (trashed != null) {
+			button(c, "undo", "undo", "Undo", x + w - 236f, y + 6f, 68f, 20f, true, this::restore);
+		}
 
 		float column = (w - 30f) / 2f;
 		leftX = x + 10f;
@@ -294,7 +304,7 @@ public final class PanePackScreen extends Screen {
 		Path file = !on && id.startsWith("file/") ? folder.resolve(id.substring(5)) : null;
 		// only what really lies in the folder; packs that come with a mod or the game have no file there
 		boolean removable = file != null && file.normalize().startsWith(folder.normalize())
-			&& java.nio.file.Files.exists(file);
+			&& onDisk.computeIfAbsent(file, java.nio.file.Files::exists);
 		float room = w - 54f - (on || removable ? 52f : 30f);
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, pack.getDisplayName().getString(), room, 0.85f, true),
 			tx, y + 10f, PaneUi.TEXT, 0.85f, true);
@@ -426,6 +436,7 @@ public final class PanePackScreen extends Screen {
 	@Override
 	public void removed() {
 		releaseIcons();
+		purge();
 		super.removed();
 	}
 
@@ -436,7 +447,7 @@ public final class PanePackScreen extends Screen {
 	private String removing;
 	private long removingUntil;
 
-	/** Two clicks: the file is really gone afterwards. */
+	/** Two clicks, then a few seconds to undo. */
 	private void delete(ResourcePackProfile pack, Path file) {
 		if (!pack.getId().equals(removing) || System.currentTimeMillis() >= removingUntil) {
 			removing = pack.getId();
@@ -445,17 +456,55 @@ public final class PanePackScreen extends Screen {
 			return;
 		}
 		removing = null;
-		// the picture keeps nothing open, but a zip can stay locked for a moment on Windows
-		try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(file)) {
-			for (Path part : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
-				java.nio.file.Files.delete(part);
-			}
+		purge(); // only the last one can be undone
+		// moved aside first; really deleted when the undo time is over
+		try {
+			Path bin = folder.resolveSibling(".pane-deleted").resolve(Long.toString(System.nanoTime()));
+			java.nio.file.Files.createDirectories(bin);
+			trashed = java.nio.file.Files.move(file, bin.resolve(file.getFileName()));
+			original = file;
+			trashedUntil = System.currentTimeMillis() + 8000L;
 			organizer().pane$disabled().remove(pack);
 			PaneToast.info("Deleted " + pack.getDisplayName().getString());
 		} catch (java.io.IOException e) {
 			PaneToast.error("Could not delete it", "Another program may be using the file.");
 		}
 		rescan();
+	}
+
+	private Path trashed;
+	private Path original;
+	private long trashedUntil;
+
+	private void restore() {
+		if (trashed == null) {
+			return;
+		}
+		try {
+			java.nio.file.Files.move(trashed, original);
+			java.nio.file.Files.delete(trashed.getParent());
+			trashed = null;
+		} catch (java.io.IOException e) {
+			// the file stays in .pane-deleted, so nothing is lost
+			PaneToast.error("Could not put it back", "Look in the .pane-deleted folder.");
+			trashed = null;
+		}
+		rescan();
+	}
+
+	/** Deletes what can no longer be undone. */
+	private void purge() {
+		if (trashed == null) {
+			return;
+		}
+		try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(trashed.getParent())) {
+			for (Path part : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+				java.nio.file.Files.delete(part);
+			}
+		} catch (java.io.IOException ignored) {
+			// it stays in .pane-deleted
+		}
+		trashed = null;
 	}
 
 	/** False the first time for a pack made for another version. */

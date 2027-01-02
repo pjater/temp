@@ -138,7 +138,14 @@ public final class PaneHud {
 		};
 	}
 
+	/** While one HUD frame is drawn the effects are read once and shared. */
+	private static boolean inFrame;
+	private static List<Effect> frameEffects;
+
 	static List<Effect> effects() {
+		if (inFrame && frameEffects != null) {
+			return frameEffects;
+		}
 		MinecraftClient mc = MinecraftClient.getInstance();
 		List<Effect> out = new ArrayList<>();
 		if (mc.player != null) {
@@ -161,6 +168,9 @@ public final class PaneHud {
 			out.add(new Effect("strength", "Strength", Identifier.ofVanilla("mob_effect/strength"), 0xFFFF9A3C, 8,
 				0.15f));
 		}
+		if (inFrame) {
+			frameEffects = out;
+		}
 		return out;
 	}
 
@@ -182,12 +192,16 @@ public final class PaneHud {
 		PaneUi.alpha = 1f;
 		int sw = c.getScaledWindowWidth();
 		int sh = c.getScaledWindowHeight();
+		inFrame = true;
+		frameEffects = null;
 		for (Mod mod : Mod.values()) {
 			PaneConfig.Hud s = state(mod);
 			if (visible(mod) && (mod != Mod.EFFECTS || !effects().isEmpty())) {
 				draw(c, mod, s.x * (sw - width(mod)), s.y * (sh - height(mod)));
 			}
 		}
+		inFrame = false;
+		frameEffects = null;
 		PaneWarnings.render(c);
 		PaneWarnings.markers(c, visible(Mod.ARMOR));
 		PaneWarnings.flight(c);

@@ -870,7 +870,7 @@ public final class PaneStore {
 			try {
 				// the first picture of the description that is not a link
 				for (PaneMarkdown.Block block : PaneMarkdown.parse(project(hit).body(), hit.curse())) {
-					if (block.kind() != 4) {
+					if (block.kind() != 4 || block.link() != null) {
 						continue;
 					}
 					String url = block.text();

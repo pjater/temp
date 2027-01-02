@@ -1054,6 +1054,14 @@ public final class PaneRender {
 		}
 	}
 
+	/** Progress (0 to 1) of the recipe grid sliding in after opening the book, changing tab or filtering. */
+	public static float recipeTransition() {
+		if (!PaneAnim.enabled()) {
+			return 1f;
+		}
+		return PaneAnim.easeOut(PaneAnim.clamp01((System.nanoTime() - recipeSwitch) / 240_000_000f));
+	}
+
 	/** How far the recipe at this place has popped in; the ones further from the first corner come later. */
 	public static float recipePop(int x, int y) {
 		if (!PaneAnim.enabled()) {

@@ -78,7 +78,15 @@ final class PaneRemover {
 	}
 
 	/** The jar of a mod in the mods folder, or null when it cannot be removed. */
+	/** Where a mod was loaded from does not change while the game runs. */
+	private static final java.util.Map<String, java.util.Optional<Path>> JARS =
+		new java.util.concurrent.ConcurrentHashMap<>();
+
 	static Path jar(String id) {
+		return JARS.computeIfAbsent(id, key -> java.util.Optional.ofNullable(findJar(key))).orElse(null);
+	}
+
+	private static Path findJar(String id) {
 		if (id.equals("pane")) {
 			return null;
 		}

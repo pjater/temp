@@ -274,7 +274,7 @@ public final class PaneProjectScreen extends Screen {
 				PaneImages.Tex tex = at < top + view + 200f ? picture(block.text()) : pictures.get(block.text());
 				if (tex == null) {
 					// a linked picture that cannot be shown stays usable as a button
-					if (block.link() != null) {
+					if (block.link() != null && !block.link().isEmpty()) {
 						chip(c, URI.create(block.link()).getHost() == null ? "Open link"
 							: URI.create(block.link()).getHost(), block.link(), x, at, w, top, view);
 						at += 23f;
@@ -285,7 +285,7 @@ public final class PaneProjectScreen extends Screen {
 				float ph = pw * tex.h / tex.w;
 				if (at + ph > top && at < top + view) {
 					tex.draw(c, x, at, pw, ph);
-					if (block.link() != null) {
+					if (block.link() != null && !block.link().isEmpty()) {
 						link(block.link(), x, at, pw, ph, top, view);
 					}
 				}
