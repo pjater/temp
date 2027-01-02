@@ -507,8 +507,7 @@ final class PaneWardrobeTab {
 		float stageH = h - 104f;
 		s.area("pane.ward.turn", x + 2f, y + 18f, w - 4f, stageH, () -> {
 			s.drag = PaneTitleScreen.Drag.PREVIEW;
-			s.pressX = s.mx;
-			s.pressY = s.my;
+			s.grabFigure();
 			s.dragMoved = false;
 			previewResetAt = 0L;
 			s.ownSound = true;
@@ -530,6 +529,7 @@ final class PaneWardrobeTab {
 				previewModel.elytra = elytra;
 				previewModel.running = running;
 				previewModel.mid = 16f;
+				previewModel.idle = true;
 				previewModel.model(c, id, slim, x + w / 2f, feet, unit, previewYaw, previewPitch);
 			}
 		} catch (Throwable t) {

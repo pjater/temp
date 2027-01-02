@@ -50,6 +50,15 @@ final class PaneImages {
 			c.getMatrices().popMatrix();
 		}
 
+		/** A slice of the picture from u, uw wide, one picture pixel per screen pixel. */
+		void region(DrawContext c, float x, float y, int u, int uw) {
+			c.getMatrices().pushMatrix();
+			c.getMatrices().translate(Math.round(x * PaneUi.px) / PaneUi.px, Math.round(y * PaneUi.px) / PaneUi.px);
+			c.getMatrices().scale(1f / PaneUi.px, 1f / PaneUi.px);
+			c.drawTexture(RenderPipelines.GUI_TEXTURED, id, 0, 0, (float) u, 0f, uw, h, w, h, PaneUi.a(0xFFFFFFFF));
+			c.getMatrices().popMatrix();
+		}
+
 		void close() {
 			MinecraftClient.getInstance().getTextureManager().destroyTexture(id);
 		}

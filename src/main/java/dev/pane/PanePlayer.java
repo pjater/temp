@@ -25,6 +25,8 @@ final class PanePlayer {
 	boolean elytra;
 	/** The large preview can run in place; the cape then flies behind it. */
 	boolean running;
+	/** Standing still, the arms move as in the game. Off for the small skin cards. */
+	boolean idle;
 	/** The height the camera turns around; the middle of the figure lets you look from below. */
 	float mid;
 	private float stride;
@@ -155,15 +157,14 @@ final class PanePlayer {
 				wave = PaneAnim.clamp01(Math.min(w, 1f - w) * 5f);
 			}
 		}
-		float breathe = (float) Math.sin(t * 2.1f);
-		float swing = (float) Math.sin(t * 1.3f) * 0.05f;
 
 		float armW = slim ? 3f : 4f;
-		float rightRz = -0.05f - 0.03f * breathe + wave * (-2.45f + 0.32f * (float) Math.sin(t * 10f)) - cheer * 2.6f;
-		float leftRz = 0.05f + 0.03f * breathe + cheer * 2.6f;
-		float nod = 0.015f * breathe;
+		float roll = anim ? armRoll(t) : 0f;
+		float pitch = anim ? armPitch(t) : 0f;
+		float rightRz = -roll + wave * (-2.45f + 0.32f * (float) Math.sin(t * 10f)) - cheer * 2.6f;
+		float leftRz = roll + cheer * 2.6f;
 
-		List<Part> parts = parts(armW, swing * (1 - wave), rightRz, -swing, leftRz, headPitch + nod, headYaw, wave * 0.08f);
+		List<Part> parts = parts(armW, pitch * (1 - wave), rightRz, -pitch, leftRz, headPitch, headYaw, wave * 0.08f);
 
 		Matrix3x2fStack m = c.getMatrices();
 		m.pushMatrix();
@@ -173,6 +174,15 @@ final class PanePlayer {
 		m.popMatrix();
 
 		flatOrSolid(c, skin, slim, parts, px, py - jump * unit, unit);
+	}
+
+	/** The game's idle arm movement (ArmPosing.swingArm): t in seconds, the game counts in ticks. */
+	private static float armRoll(float t) {
+		return (float) Math.cos(t * 20f * 0.09f) * 0.05f + 0.05f;
+	}
+
+	private static float armPitch(float t) {
+		return (float) Math.sin(t * 20f * 0.067f) * 0.05f;
 	}
 
 	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
@@ -190,7 +200,12 @@ final class PanePlayer {
 		stride = step * 1.4f;
 		lean = 0.14f * run;
 		float bob = j < 0f ? Math.abs((float) Math.cos(phase)) * 0.9f * run : 0f;
-		List<Part> parts = parts(slim ? 3f : 4f, -step, -0.06f, step, 0.06f, -0.1f * run, 0f, 0f);
+		// standing still it idles like in the game; sprinting takes over smoothly
+		float still = idle && PaneAnim.enabled() ? 1f - run : 0f;
+		float t = (now % 3_600_000L) / 1000f;
+		float roll = armRoll(t) * still + 0.06f * (1f - still);
+		float armSwing = armPitch(t) * still;
+		List<Part> parts = parts(slim ? 3f : 4f, armSwing - step, -roll, step - armSwing, roll, -0.1f * run, 0f, 0f);
 		flatOrSolid(c, skin, slim, parts, px, py - (jump + bob) * unit, unit);
 	}
 

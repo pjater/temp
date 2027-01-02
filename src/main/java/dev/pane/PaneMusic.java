@@ -45,6 +45,7 @@ public final class PaneMusic {
 	}
 
 	private static final List<Track> TRACKS = new ArrayList<>();
+	private static final java.util.Map<String, String> COVERS = new java.util.HashMap<>();
 	private static Clip clip;
 	private static int index;
 	private static int generation;
@@ -128,6 +129,7 @@ public final class PaneMusic {
 	private static void scan() {
 		Track current = index < TRACKS.size() ? TRACKS.get(index) : null;
 		TRACKS.clear();
+		COVERS.clear();
 		try {
 			Files.createDirectories(folder());
 			try (Stream<Path> files = Files.list(folder())) {
@@ -164,6 +166,61 @@ public final class PaneMusic {
 
 	public static String title() {
 		return TRACKS.isEmpty() ? "No music" : TRACKS.get(index).title();
+	}
+
+	/**
+	 * The cover of the current song as a file path, or "" when there is none. A picture with the song's name next to
+	 * it wins; otherwise one of the game's paintings is put in music/covers (replace that file to change it).
+	 */
+	public static String cover() {
+		if (TRACKS.isEmpty()) {
+			return "";
+		}
+		Track track = TRACKS.get(index);
+		String file = track.file() == null ? null : track.file().getFileName().toString();
+		String name = file == null ? track.title() : file.substring(0, file.length() - 4);
+		return COVERS.computeIfAbsent(name, PaneMusic::findCover);
+	}
+
+	private static String findCover(String name) {
+		for (String type : new String[] {".png", ".jpg", ".jpeg"}) {
+			Path own = folder().resolve(name + type);
+			if (Files.exists(own)) {
+				return own.toString();
+			}
+		}
+		Path out = folder().resolve("covers").resolve(name + ".png");
+		if (Files.exists(out)) {
+			return out.toString();
+		}
+		var paintings = MinecraftClient.getInstance().getResourceManager().findResources("textures/painting",
+			id -> id.getNamespace().equals("minecraft") && id.getPath().endsWith(".png")
+				&& !id.getPath().endsWith("/back.png"));
+		if (paintings.isEmpty()) {
+			return "";
+		}
+		List<Identifier> ids = new ArrayList<>(paintings.keySet());
+		ids.sort(java.util.Comparator.comparing(Identifier::toString));
+		// steps of seven, so songs next to each other do not get look-alike paintings
+		Identifier pick = ids.get(Math.floorMod(index * 7, ids.size()));
+		try (InputStream in = paintings.get(pick).getInputStream()) {
+			var source = javax.imageio.ImageIO.read(in);
+			int side = Math.min(source.getWidth(), source.getHeight());
+			var square = source.getSubimage((source.getWidth() - side) / 2, (source.getHeight() - side) / 2, side, side);
+			var large = new java.awt.image.BufferedImage(512, 512, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			var g = large.createGraphics();
+			// pixel art stays sharp
+			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+			g.drawImage(square, 0, 0, 512, 512, null);
+			g.dispose();
+			Files.createDirectories(out.getParent());
+			javax.imageio.ImageIO.write(large, "png", out.toFile());
+			return out.toString();
+		} catch (Exception e) {
+			System.err.println("[Pane] Could not make a cover: " + e);
+			return "";
+		}
 	}
 
 	public static String artist() {

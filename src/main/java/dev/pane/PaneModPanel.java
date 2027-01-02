@@ -293,6 +293,8 @@ final class PaneModPanel {
 				section(out, "Show");
 				toggle(out, "m_layers", "Background", cfg.loadingBackground,
 					() -> cfg.loadingBackground = !cfg.loadingBackground);
+				toggle(out, "m_layers", "Logo", cfg.loadingLogo, () -> cfg.loadingLogo = !cfg.loadingLogo);
+				toggle(out, "m_layers", "Name", cfg.loadingName, () -> cfg.loadingName = !cfg.loadingName);
 				toggle(out, "m_layers", "Text", cfg.loadingText, () -> cfg.loadingText = !cfg.loadingText);
 				toggle(out, "m_layers", "Loading bar", cfg.loadingBar, () -> cfg.loadingBar = !cfg.loadingBar);
 				toggle(out, "m_layers", "Percentage", cfg.loadingPercent,

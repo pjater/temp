@@ -31,6 +31,8 @@ public class PaneConfig {
 	/** The Loading Screen mod and its parts. */
 	public boolean loading = true;
 	public boolean loadingBackground = true;
+	public boolean loadingLogo = true;
+	public boolean loadingName = true;
 	public boolean loadingText = true;
 	public boolean loadingBar = true;
 	public boolean loadingPercent = true;

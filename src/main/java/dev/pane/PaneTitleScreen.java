@@ -80,6 +80,8 @@ public class PaneTitleScreen extends Screen {
 	float pressX;
 	float pressY;
 	boolean dragMoved;
+	/** Where the cursor was when a figure was last turned. */
+	private float turnX, turnY;
 	private float segX;
 	private float segW = 1f;
 	private float segDrag;
@@ -323,6 +325,7 @@ public class PaneTitleScreen extends Screen {
 		layout();
 		mx = mouseX / k;
 		my = mouseY / k;
+		turnFigure();
 		PaneUi.px = (float) this.client.getWindow().getScaleFactor() * k;
 		hits.clear();
 		tip = null;
@@ -478,7 +481,8 @@ public class PaneTitleScreen extends Screen {
 		if (!popup && !menuOpen && !modsOpen && !notesOpen) {
 			area("pane.figure", px - 9f * unit, py - 32f * unit, 18f * unit, 34f * unit, () -> {
 				drag = Drag.PLAYER;
-				pressX = mx;
+				pressX = turnX = mx;
+				pressY = turnY = my;
 				dragMoved = false;
 			}, null);
 		}
@@ -547,6 +551,32 @@ public class PaneTitleScreen extends Screen {
 		return super.mouseClicked(click, doubled);
 	}
 
+	/** The mouse went down on a figure: remember where. */
+	void grabFigure() {
+		pressX = turnX = mx;
+		pressY = turnY = my;
+	}
+
+	/**
+	 * Turns the figure that is held by following the cursor every frame. Drag events do not always arrive (then a
+	 * drag counted as a click and the figure only jumped).
+	 */
+	private void turnFigure() {
+		if (drag != Drag.PREVIEW && drag != Drag.PLAYER) {
+			return;
+		}
+		if (Math.abs(mx - pressX) > 2.5f || Math.abs(my - pressY) > 2.5f) {
+			dragMoved = true;
+		}
+		if (drag == Drag.PREVIEW) {
+			wardrobe.turn(mx - turnX, my - turnY);
+		} else {
+			player.yaw += (mx - turnX) * 0.03f;
+		}
+		turnX = mx;
+		turnY = my;
+	}
+
 	@Override
 	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
 		float x = (float) click.x() / k;
@@ -579,13 +609,9 @@ public class PaneTitleScreen extends Screen {
 				PaneSound.slide((x - settingX) / settingW);
 			}
 			case BAR -> barDrag.drag((float) click.y() / k, barGrab);
-			case PREVIEW -> {
-				if (Math.abs((float) click.y() / k - pressY) > 2.5f) {
-					dragMoved = true;
-				}
-				wardrobe.turn((float) deltaX / k, (float) deltaY / k);
+			case PREVIEW, PLAYER -> {
+				// turned in render(), see turnFigure
 			}
-			case PLAYER -> player.yaw += (float) deltaX / k * 0.03f;
 			case EDIT -> skins.yaw += (float) deltaX / k * 0.03f;
 			default -> {
 				return super.mouseDragged(click, deltaX, deltaY);
@@ -1983,7 +2009,7 @@ public class PaneTitleScreen extends Screen {
 		float g = grow("pane.music.folder", tx, ty, 26f, 26f);
 		PaneUi.rrect(c, tx - g, ty - g, 26f + 2 * g, 26f + 2 * g, 6f + g, PaneRender.lerp(accent, 0xFF000000, 0.55f));
 		PaneUi.iconScale = 1f + 0.18f * th0;
-		if (!pc || !PaneCover.draw(c, now.art(), tx - g, ty - g, 26f + 2 * g, 26f, 6f)) {
+		if (!PaneCover.draw(c, pc ? now.art() : PaneMusic.cover(), tx - g, ty - g, 26f + 2 * g, 26f, 6f)) {
 			PaneUi.iconNote(c, tx + 13f, ty + 13f, PaneUi.fade(0xFFFFFFFF, 0.85f));
 		}
 		PaneUi.iconScale = 1f;

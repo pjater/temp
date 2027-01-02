@@ -95,7 +95,7 @@ final class PaneMediaScreen extends Screen {
 		hits.clear();
 
 		PaneMedia.Now now = media();
-		loadCover(now == null ? "" : now.art());
+		loadCover(now == null ? PaneMusic.cover() : now.art());
 		boolean wantVideo = wantsVideo(now);
 		boolean picture = false;
 		if (wantVideo) {
