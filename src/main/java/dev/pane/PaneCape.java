@@ -52,6 +52,8 @@ public final class PaneCape {
 	private static List<Cape> account = List.of();
 	private static boolean fetching;
 	private static boolean fetched;
+	/** After a failed request (often: too many at once) the next try waits until then. */
+	private static long retryAt;
 
 	private static final Map<String, Identifier> TEXTURES = new HashMap<>();
 	/** Textures whose wing area is painted, so they can be used for an elytra too. */
@@ -218,7 +220,7 @@ public final class PaneCape {
 	private static long ownRead;
 
 	static List<Cape> list() {
-		if (!fetched) {
+		if (!fetched && System.currentTimeMillis() >= retryAt) {
 			fetch();
 		}
 		long now = System.currentTimeMillis();
@@ -248,6 +250,7 @@ public final class PaneCape {
 
 	static void refresh() {
 		fetched = false;
+		retryAt = 0L;
 		ownRead = 0L;
 	}
 
@@ -297,6 +300,7 @@ public final class PaneCape {
 		String token = MinecraftClient.getInstance().getSession().getAccessToken();
 		background("Pane cape list", () -> {
 			List<Cape> found = new ArrayList<>();
+			boolean ok = false;
 			try {
 				HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(PROFILE))
 					.header("Authorization", "Bearer " + token).build(), HttpResponse.BodyHandlers.ofString());
@@ -308,12 +312,20 @@ public final class PaneCape {
 						found.add(new Cape(o.get("alias").getAsString(), png, o.get("id").getAsString(),
 							"ACTIVE".equals(o.get("state").getAsString()), null));
 					}
+					ok = true;
 				}
 			} catch (Exception e) {
 				System.err.println("[Pane] Could not get your capes: " + e);
 			}
+			boolean success = ok;
 			MinecraftClient.getInstance().execute(() -> {
-				account = found;
+				// a refused request must never empty the list that is already shown
+				if (success) {
+					account = found;
+				} else {
+					fetched = false;
+					retryAt = System.currentTimeMillis() + 20_000L;
+				}
 				fetching = false;
 			});
 		});
@@ -343,6 +355,11 @@ public final class PaneCape {
 				}
 				int code = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.discarding())
 					.statusCode();
+				if (code == 200) {
+					String chosen = cape == null ? null : cape.id();
+					MinecraftClient.getInstance().execute(() -> account = account.stream()
+						.map(c -> new Cape(c.name(), c.png(), c.id(), c.id().equals(chosen), null)).toList());
+				}
 				message = code == 200 ? "Cape changed; others see it after you rejoin"
 					: "Only visible to you: Mojang refused (" + code + ")";
 			} catch (Exception e) {
@@ -350,7 +367,6 @@ public final class PaneCape {
 			}
 			String text = message;
 			MinecraftClient.getInstance().execute(() -> {
-				fetched = false; // which cape is active has changed
 				done.accept(text);
 			});
 		});

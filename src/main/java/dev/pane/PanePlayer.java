@@ -23,6 +23,11 @@ final class PanePlayer {
 	boolean layers = true;
 	boolean cape = true;
 	boolean elytra;
+	/** The large preview can run in place; the cape then flies behind it. */
+	boolean running;
+	/** The height the camera turns around; the middle of the figure lets you look from below. */
+	float mid;
+	private float stride;
 	private long jumpAt;
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
@@ -47,6 +52,7 @@ final class PanePlayer {
 	void draw(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float lookX, float lookY,
 			float dt) {
 		camera(WORLD_PITCH);
+		stride = 0f;
 		boolean anim = PaneAnim.enabled();
 		long now = System.currentTimeMillis();
 		float t = anim ? (now % 3_600_000L) / 1000f : 0f;
@@ -107,7 +113,10 @@ final class PanePlayer {
 	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
 		camera(pitch);
 		yaw = turn;
-		List<Part> still = parts(slim ? 3f : 4f, 0f, -0.06f, 0f, 0.06f, 0f, 0f, 0f);
+		double phase = (System.currentTimeMillis() % 600_000L) / 95.0;
+		float swing = running ? (float) Math.sin(phase) * 1.05f : 0f;
+		stride = swing;
+		List<Part> still = parts(slim ? 3f : 4f, -swing, -0.06f, swing, 0.06f, 0f, 0f, 0f);
 		boolean back = Math.cos(yaw) < 0;
 		if (!back) {
 			cape(c, px, py, unit);
@@ -132,7 +141,10 @@ final class PanePlayer {
 		if (id == null) {
 			return;
 		}
-		Part p = new Part(-5, 8, -3.3f, 10, 16, 1, 0, 0, 0, 0, 0, 24, 0, 0, 0);
+		// running lifts the cape, with a small flutter on top of the steps
+		float fly = running
+			? 0.95f + 0.13f * (float) Math.sin((System.currentTimeMillis() % 600_000L) / 47.5) : 0f;
+		Part p = new Part(-5, 8, -3.3f, 10, 16, 1, 0, 0, 0, 0, 0, 24, fly, 0, 0);
 		float x0 = -5, x1 = 5, y0 = 8, y1 = 24, z0 = -3.3f, z1 = -2.3f;
 		// the outside of the cape (at 1,1 of the texture) is the side you see from behind
 		face(c, id, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, 1, 1, 10, 16, 32);
@@ -240,9 +252,9 @@ final class PanePlayer {
 
 	private void add(List<PaneRaster.Face> faces, float[] a, float[] b, float[] d, int u, int v, int tw, int th,
 			float shade) {
-		float x = a[0], y = -(a[1] * cosP - a[2] * sinP), z = a[2] * cosP + a[1] * sinP;
-		float ux = b[0] - x, uy = -(b[1] * cosP - b[2] * sinP) - y;
-		float vx = d[0] - x, vy = -(d[1] * cosP - d[2] * sinP) - y;
+		float x = a[0], y = -((a[1] - mid) * cosP - a[2] * sinP + mid), z = a[2] * cosP + a[1] * sinP;
+		float ux = b[0] - x, uy = -((b[1] - mid) * cosP - b[2] * sinP + mid) - y;
+		float vx = d[0] - x, vy = -((d[1] - mid) * cosP - d[2] * sinP + mid) - y;
 		float side = ux / (float) Math.max(0.001, Math.hypot(ux, uy));
 		float light = PaneAnim.clamp01(0.86f + 0.14f * side + shade);
 		faces.add(new PaneRaster.Face(x, y, z, ux, uy, b[2] * cosP + b[1] * sinP - z, vx, vy,
@@ -257,8 +269,8 @@ final class PanePlayer {
 	private List<Part> parts(float armW, float rightRx, float rightRz, float leftRx, float leftRz, float headRx,
 			float headRy, float headRz) {
 		List<Part> parts = new ArrayList<>();
-		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, 0, 0, -0.02f));
-		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, 0, 0, 0.02f));
+		parts.add(new Part(-4, 0, -2, 4, 12, 4, 0, 16, 0, 32, -2, 12, stride, 0, -0.02f));
+		parts.add(new Part(0, 0, -2, 4, 12, 4, 16, 48, 0, 48, 2, 12, -stride, 0, 0.02f));
 		parts.add(new Part(-4, 12, -2, 8, 12, 4, 16, 16, 16, 32, 0, 12, 0, 0, 0));
 		parts.add(new Part(-4 - armW, 12, -2, armW, 12, 4, 40, 16, 40, 32, -5, 22, rightRx, 0, rightRz));
 		parts.add(new Part(4, 12, -2, armW, 12, 4, 32, 48, 48, 48, 5, 22, leftRx, 0, leftRz));
@@ -271,7 +283,8 @@ final class PanePlayer {
 	private double depth(Part p) {
 		float[] v = place(p, p.x0() + p.w() / 2f, p.y0() + p.h() / 2f, p.z0() + p.d() / 2f);
 		// legs always go under the body, the head always over it
-		float bias = p.y0() == 0 ? -100f : (p.y0() == 24 ? 100f : 0f);
+		// seen from below it is the other way round
+		float bias = (p.y0() == 0 ? -100f : (p.y0() == 24 ? 100f : 0f)) * (sinP < -0.2f ? -1f : 1f);
 		return v[2] * cosP + v[1] * sinP + bias;
 	}
 
@@ -336,9 +349,9 @@ final class PanePlayer {
 			float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
 			int u, int v, int tw, int th, int textureHeight) {
 		float[] a = place(p, ax, ay, az), b = place(p, bx, by, bz), d = place(p, cx, cy, cz);
-		float x = px + a[0] * unit, y = py - (a[1] * cosP - a[2] * sinP) * unit;
-		float ux = px + b[0] * unit - x, uy = py - (b[1] * cosP - b[2] * sinP) * unit - y;
-		float vx = px + d[0] * unit - x, vy = py - (d[1] * cosP - d[2] * sinP) * unit - y;
+		float x = px + a[0] * unit, y = py - ((a[1] - mid) * cosP - a[2] * sinP + mid) * unit;
+		float ux = px + b[0] * unit - x, uy = py - ((b[1] - mid) * cosP - b[2] * sinP + mid) * unit - y;
+		float vx = px + d[0] * unit - x, vy = py - ((d[1] - mid) * cosP - d[2] * sinP + mid) * unit - y;
 		if (ux * vy - uy * vx <= 0.01f) {
 			return;
 		}

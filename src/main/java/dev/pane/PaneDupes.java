@@ -19,7 +19,8 @@ final class PaneDupes {
 		put("Low Fire", "lowfire");
 		put("Low Shield", "lowshield", "lowershield", "lowershields");
 		put("Chat Timestamps", "chattimestamps", "chatpatches");
-		put("Custom Crosshair", "customcrosshair", "customcrosshairmod", "crosshairmod");
+		put("Custom Crosshair", "customcrosshair", "customcrosshairmod", "crosshairmod",
+			"crosshairaddons", "crosshairoverhaul", "dynamiccrosshair", "crosshairindicator");
 		put("Health Bars", "healthindicators", "neat", "torohealth");
 		put("Map Peek", "mapinslot", "mapinslots", "mapsinslots");
 		put("Chat Avatars", "chatheads", "chat_heads");
@@ -65,7 +66,14 @@ final class PaneDupes {
 	private static final String[][] WORDS = {{"zoom", "Zoom"}, {"fullbright", "Fullbright"},
 		{"keystroke", "Keystrokes"}, {"armorhud", "Armor HUD"}, {"armourhud", "Armor HUD"},
 		{"skinlayers", "3D Skin Layers"}, {"accountswitch", "Account switching"},
-		{"resourcify", "Installing in game"}, {"easyinstall", "Installing in game"}};
+		{"resourcify", "Installing in game"}, {"easyinstall", "Installing in game"},
+		{"crosshair", "Custom Crosshair"}, {"healthbar", "Health Bars"}, {"healthindicator", "Health Bars"},
+		{"damageindicator", "Health Bars"}, {"appleskin", "Food Info"}, {"shulkerboxtooltip", "Box Preview"},
+		{"shulkertooltip", "Box Preview"}, {"chatheads", "Chat Avatars"}, {"chattimestamp", "Chat Timestamps"},
+		{"lowfire", "Low Fire"}, {"lowshield", "Low Shield"}, {"totemtweak", "Totem Pop"},
+		{"smalltotem", "Totem Pop"}, {"armorstatus", "Armor HUD"}, {"durabilityviewer", "Armor HUD"},
+		{"statuseffect", "Effects HUD"}, {"potiontimer", "Effects HUD"}, {"screenshot", "Screenshot gallery"},
+		{"pinghud", "Ping"}, {"fpsdisplay", "FPS"}, {"coordinates", "Coordinates"}};
 
 	/** What Pane has that this mod does too, or null. */
 	static String feature(PaneMods.Info mod) {

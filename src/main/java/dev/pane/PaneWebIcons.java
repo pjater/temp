@@ -27,7 +27,7 @@ final class PaneWebIcons {
 	private static final Map<String, PaneImages.Tex> BANNERS = new java.util.LinkedHashMap<>(64, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, PaneImages.Tex> eldest) {
-			if (size() <= 60) {
+			if (size() <= 120) {
 				return false;
 			}
 			eldest.getValue().close();
@@ -67,6 +67,77 @@ final class PaneWebIcons {
 			picture(url, 16f / 9f, tex -> BANNERS.put(url, tex));
 		}
 		return found;
+	}
+
+	private static final Map<String, PaneImages.Tex> BACKDROPS = new HashMap<>();
+
+	/** A very soft gradient in the main colours of the icon; null until the icon has loaded. */
+	static PaneImages.Tex backdrop(String url) {
+		return url == null ? null : BACKDROPS.get(url);
+	}
+
+	/** The three colours that fill most of the icon, blended into one another. */
+	private static BufferedImage backdrop(BufferedImage icon) {
+		// per colour bucket: weight, red, green, blue
+		Map<Integer, double[]> buckets = new HashMap<>();
+		for (int y = 0; y < icon.getHeight(); y++) {
+			for (int x = 0; x < icon.getWidth(); x++) {
+				int p = icon.getRGB(x, y);
+				if ((p >>> 24) < 128) {
+					continue;
+				}
+				int r = p >> 16 & 255;
+				int g = p >> 8 & 255;
+				int b = p & 255;
+				// colourful pixels count for more than black, white and grey
+				double weight = 1 + 2.5 * (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b))) / 255.0;
+				double[] sum = buckets.computeIfAbsent((r >> 5) << 6 | (g >> 5) << 3 | b >> 5, k -> new double[4]);
+				sum[0] += weight;
+				sum[1] += r * weight;
+				sum[2] += g * weight;
+				sum[3] += b * weight;
+			}
+		}
+		java.util.List<double[]> all = new java.util.ArrayList<>(buckets.values());
+		all.sort((a, b) -> Double.compare(b[0], a[0]));
+		java.util.List<double[]> picked = new java.util.ArrayList<>();
+		for (double[] sum : all) {
+			double[] colour = {sum[1] / sum[0], sum[2] / sum[0], sum[3] / sum[0]};
+			if (picked.stream().allMatch(o -> Math.abs(o[0] - colour[0]) + Math.abs(o[1] - colour[1])
+					+ Math.abs(o[2] - colour[2]) > 80)) {
+				picked.add(colour);
+			}
+			if (picked.size() == 3) {
+				break;
+			}
+		}
+		if (picked.isEmpty()) {
+			picked.add(new double[] {60, 64, 76});
+		}
+		double[][] spots = {{0.15, 0.2}, {0.9, 0.35}, {0.4, 1.05}};
+		int w = 96;
+		int h = 54;
+		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				double total = 0;
+				double[] mix = new double[3];
+				for (int i = 0; i < 3; i++) {
+					double[] colour = picked.get(i % picked.size());
+					double dx = x / (double) w - spots[i][0];
+					double dy = y / (double) h - spots[i][1];
+					double near = Math.exp(-(dx * dx + dy * dy) * 4.5);
+					total += near;
+					for (int k = 0; k < 3; k++) {
+						mix[k] += colour[k] * near;
+					}
+				}
+				// a bit darker, so the icon stands out on it
+				out.setRGB(x, y, 0xFF000000 | (int) (mix[0] / total * 0.72) << 16
+					| (int) (mix[1] / total * 0.72) << 8 | (int) (mix[2] / total * 0.72));
+			}
+		}
+		return out;
 	}
 
 	private static void picture(String url, float shape, java.util.function.Consumer<PaneImages.Tex> done) {
@@ -127,7 +198,11 @@ final class PaneWebIcons {
 				return;
 			}
 			BufferedImage small = PaneImages.scale(img, 64, 64);
-			MinecraftClient.getInstance().execute(() -> DONE.put(url, PaneImages.texture(small)));
+			BufferedImage back = backdrop(small);
+			MinecraftClient.getInstance().execute(() -> {
+				DONE.put(url, PaneImages.texture(small));
+				BACKDROPS.put(url, PaneImages.texture(back));
+			});
 		} catch (Exception ignored) {
 			// a letter tile is shown instead
 		}

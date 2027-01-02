@@ -8,6 +8,9 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.screen.slot.Slot;
+import dev.pane.mixin.HandledScreenAccessor;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.component.type.TooltipDisplayComponent;
@@ -112,20 +115,118 @@ public final class PaneBox {
 			}
 			List<ItemStack> shown = cfg.boxLayout == 1 ? totals(slots) : slots;
 			if (!shown.isEmpty()) {
-				lines.add(Math.min(1, lines.size()), new PaneFoodTooltip.Line(new Grid(shown, background(stack))));
+				// the game's list stands where the grid is not: below it, or above it
+				int at = !cfg.boxHideList && cfg.boxListPlace == 0 ? lines.size() : Math.min(1, lines.size());
+				lines.add(at, new PaneFoodTooltip.Line(new Grid(shown, background(stack))));
 			}
 		} catch (UnsupportedOperationException ignored) {
 			// some items hand out a list that cannot be changed
 		}
 	}
 
+	/** The colour of the box, or 0 when there is none to use. */
 	private static int background(ItemStack stack) {
 		if (PaneConfig.get().boxTint
 				&& Block.getBlockFromItem(stack.getItem()) instanceof ShulkerBoxBlock shulker
 				&& shulker.getColor() != null) {
-			return 0x90000000 | shulker.getColor().getEntityColor() & 0xFFFFFF;
+			return 0xFF000000 | shulker.getColor().getEntityColor() & 0xFFFFFF;
 		}
-		return 0x90303038;
+		return 0;
+	}
+
+	/** Before a tooltip is drawn: one with a coloured box grid gets a background in that colour. */
+	public static void tint(List<TooltipComponent> components) {
+		PaneRender.tooltipTint = 0;
+		for (TooltipComponent component : components) {
+			if (component instanceof Grid grid) {
+				PaneRender.tooltipTint = grid.colour();
+			}
+		}
+	}
+
+	private static final int CELL = 18;
+
+	private static void cells(DrawContext c, TextRenderer tr, List<ItemStack> stacks, int x, int y) {
+		for (int i = 0; i < stacks.size(); i++) {
+			ItemStack stack = stacks.get(i);
+			int ix = x + i % 9 * CELL + 1;
+			int iy = y + i / 9 * CELL + 1;
+			// the same slot as in the inventory itself
+			PaneRender.slot(c, ix, iy);
+			if (!stack.isEmpty()) {
+				c.drawItem(stack, ix, iy);
+				c.drawStackOverlay(tr, stack, ix, iy);
+			}
+		}
+	}
+
+	/** Held with Ctrl: the preview stays where it is, so you can point at the items in it. */
+	private static List<ItemStack> locked;
+	private static HandledScreen<?> lockedOn;
+	private static int lockX;
+	private static int lockY;
+	private static int lockColour;
+
+	private static boolean ctrl() {
+		var window = MinecraftClient.getInstance().getWindow();
+		return InputUtil.isKeyPressed(window, 341) || InputUtil.isKeyPressed(window, 345);
+	}
+
+	private static int lockWidth() {
+		return Math.min(9, locked.size()) * CELL + 8;
+	}
+
+	private static int lockHeight() {
+		return (locked.size() + 8) / 9 * CELL + 8;
+	}
+
+	/** Draws the locked preview in place of the normal tooltip; false when nothing is locked. */
+	public static boolean drawLocked(HandledScreen<?> screen, DrawContext c, int mx, int my) {
+		if (!on() || !ctrl() || lockedOn != null && lockedOn != screen) {
+			locked = null;
+			lockedOn = null;
+		}
+		if (!on() || !ctrl()) {
+			return false;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (locked == null) {
+			Slot slot = ((HandledScreenAccessor) screen).pane$getFocusedSlot();
+			if (slot == null || !slot.hasStack() || !screen.getScreenHandler().getCursorStack().isEmpty()) {
+				return false;
+			}
+			List<ItemStack> slots = contents(slot.getStack());
+			if (slots == null) {
+				return false;
+			}
+			locked = PaneConfig.get().boxLayout == 1 ? totals(slots) : slots;
+			lockedOn = screen;
+			lockColour = background(slot.getStack());
+			lockX = Math.max(4, Math.min(mx + 8, c.getScaledWindowWidth() - lockWidth() - 4));
+			lockY = Math.max(4, Math.min(my - 12, c.getScaledWindowHeight() - lockHeight() - 4));
+		}
+		c.createNewRootLayer();
+		int w = lockWidth();
+		int h = lockHeight();
+		PaneUi.rrect(c, lockX, lockY, w, h, 5f,
+			lockColour == 0 ? 0xF6151821 : PaneRender.lerp(0xF6151821, lockColour, 0.4f));
+		PaneUi.rrectBorder(c, lockX, lockY, w, h, 5f, 1f, lockColour == 0 ? 0x50FFFFFF : lockColour);
+		cells(c, mc.textRenderer, locked, lockX + 4, lockY + 4);
+		int column = Math.floorDiv(mx - lockX - 4, CELL);
+		int row = Math.floorDiv(my - lockY - 4, CELL);
+		int i = row * 9 + column;
+		if (column >= 0 && column < 9 && row >= 0 && i < locked.size() && !locked.get(i).isEmpty()) {
+			c.fill(lockX + 5 + column * CELL, lockY + 5 + row * CELL, lockX + 21 + column * CELL,
+				lockY + 21 + row * CELL, 0x40FFFFFF);
+			c.drawItemTooltip(mc.textRenderer, locked.get(i), mx, my);
+		}
+		return true;
+	}
+
+	/** Clicks on the locked preview must not reach the slots behind it. */
+	public static boolean covers(double mx, double my) {
+		return locked != null && ctrl() && mx >= lockX && mx < lockX + lockWidth() && my >= lockY
+			&& my < lockY + lockHeight();
 	}
 
 	/** A small item on the box itself, so you can tell boxes apart without hovering. */
@@ -147,9 +248,7 @@ public final class PaneBox {
 		c.getMatrices().popMatrix();
 	}
 
-	private record Grid(List<ItemStack> stacks, int background) implements TooltipComponent {
-		private static final int CELL = 18;
-
+	private record Grid(List<ItemStack> stacks, int colour) implements TooltipComponent {
 		private int columns() {
 			return Math.min(9, stacks.size());
 		}
@@ -170,17 +269,7 @@ public final class PaneBox {
 
 		@Override
 		public void drawItems(TextRenderer tr, int x, int y, int width, int height, DrawContext c) {
-			c.fill(x, y, x + columns() * CELL, y + rows() * CELL, background);
-			for (int i = 0; i < stacks.size(); i++) {
-				ItemStack stack = stacks.get(i);
-				int ix = x + i % 9 * CELL + 1;
-				int iy = y + i / 9 * CELL + 1;
-				c.fill(ix, iy, ix + 16, iy + 16, 0x40000000);
-				if (!stack.isEmpty()) {
-					c.drawItem(stack, ix, iy);
-					c.drawStackOverlay(tr, stack, ix, iy);
-				}
-			}
+			cells(c, tr, stacks, x, y);
 		}
 	}
 }

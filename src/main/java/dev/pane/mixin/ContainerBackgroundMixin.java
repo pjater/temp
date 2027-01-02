@@ -34,4 +34,14 @@ public abstract class ContainerBackgroundMixin {
 		PaneRender.drawContainerPanel(context, (HandledScreen<?>) (Object) this);
 		ci.cancel();
 	}
+
+	/** With the game's own texture the colour goes on top of it. */
+	@Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V", at = @At("RETURN"), require = 0)
+	private void pane$tint(DrawContext context, float delta, int mouseX, int mouseY, CallbackInfo ci) {
+		HandledScreen<?> screen = (HandledScreen<?>) (Object) this;
+		HandledScreenAccessor a = (HandledScreenAccessor) screen;
+		// an injected cancel returns early, so this only runs when the game drew the background
+		PaneRender.boxTint(context, screen, a.pane$getX(), a.pane$getY(), a.pane$getBackgroundWidth(),
+			a.pane$getBackgroundHeight());
+	}
 }

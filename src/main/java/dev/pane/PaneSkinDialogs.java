@@ -106,7 +106,7 @@ final class PaneSkinDialogs {
 		capeMenu = null;
 	}
 
-	private void openRename(PaneCape.Cape cape) {
+	void openRename(PaneCape.Cape cape) {
 		closeMenu();
 		mode = Mode.CAPE;
 		renaming = cape;
@@ -114,7 +114,7 @@ final class PaneSkinDialogs {
 	}
 
 	/** Two clicks, like a skin. */
-	private void deleteCape(PaneCape.Cape cape) {
+	void deleteCape(PaneCape.Cape cape) {
 		if (!cape.file().equals(armed) || System.currentTimeMillis() >= armedUntil) {
 			armed = cape.file();
 			armedUntil = System.currentTimeMillis() + 3000L;
@@ -128,6 +128,10 @@ final class PaneSkinDialogs {
 	private void saveName() {
 		s.say(PaneCape.rename(renaming, capeName) ? "Cape renamed" : "Could not rename the cape");
 		mode = Mode.NONE;
+	}
+
+	boolean armed(PaneCape.Cape cape) {
+		return cape.file() != null && cape.file().equals(armed) && System.currentTimeMillis() < armedUntil;
 	}
 
 	boolean armed(PaneWardrobe.Look look) {

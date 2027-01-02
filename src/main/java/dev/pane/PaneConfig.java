@@ -76,6 +76,9 @@ public class PaneConfig {
 		public boolean bar = true;
 		/** Armor only: the numbers next to the items. */
 		public boolean numbers = true;
+		/** Armor only: leave out empty slots, and stand upright in the Vanilla style. */
+		public boolean hideEmpty = false;
+		public boolean vertical = false;
 
 		public Hud() {
 		}
@@ -175,6 +178,10 @@ public class PaneConfig {
 	/** Blocks above the top of the entity. */
 	public float vitalsLift = 0.8f;
 	public boolean vitalsScale = true;
+	/** With distance: 0 same size, 1 smaller, 2 shrinking exactly like the entity itself. */
+	public int vitalsScaleMode = 1;
+	/** Armor points above an entity: 0 badge, 1 vanilla icons, 2 text. */
+	public int vitalsArmorStyle = 0;
 	public boolean vitalsName = false;
 	public boolean vitalsArmor = false;
 	public boolean vitalsBackground = true;
@@ -246,6 +253,15 @@ public class PaneConfig {
 	public boolean warnSound = true;
 	public boolean warnPill = true;
 	public boolean warnMarker = true;
+	/** A nearly broken item is first shown large in the middle, then flies to its place. */
+	public boolean warnFly = true;
+	public boolean totemPop = true;
+	public float totemSize = 1f;
+	public boolean totemParticles = true;
+	/** Box Preview: where the game's text list goes: 0 above the items, 1 below them. */
+	public int boxListPlace = 1;
+	/** The shulker box screen itself in the colour of the box. */
+	public boolean boxScreenTint = true;
 	/** HUD editor: what dragging snaps to. */
 	public boolean snapScreen = true;
 	public boolean snapMods = true;
@@ -317,6 +333,21 @@ public class PaneConfig {
 			// sliders used to be part of "Buttons": keep them the way they looked
 			instance.themeSliders = instance.themeButtons;
 			instance.configVersion = 4;
+			save();
+		}
+		if (instance.configVersion < 5) {
+			// armor styles went from Bars, Numbers, Row, Vanilla to Vertical, Horizontal, Vanilla
+			Hud armor = instance.hud.get("ARMOR");
+			if (armor != null) {
+				armor.style = armor.style == 2 ? 1 : armor.style == 3 ? 2 : 0;
+				if (armor.style == 1) {
+					armor.bar = false;
+				}
+			}
+			instance.configVersion = 5;
+			if (!instance.vitalsScale) {
+				instance.vitalsScaleMode = 0;
+			}
 			save();
 		}
 		if (instance.quickKey != null) {

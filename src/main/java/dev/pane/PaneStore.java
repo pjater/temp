@@ -848,6 +848,47 @@ public final class PaneStore {
 	record Project(String body, List<Picture> gallery, List<String> tags, String website) {
 	}
 
+	private static final Map<String, String> FIRST_PICTURE = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.concurrent.ExecutorService LOOKUP =
+		java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+			Thread t = new Thread(r, "pane-description");
+			t.setDaemon(true);
+			return t;
+		});
+	private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern.compile(
+		"!\\[[^\\]]*\\]\\(\\s*(https://[^)\\s]+)|<img[^>]+?src=[\"'](https://[^\"']+)");
+
+	/**
+	 * For a project without gallery: the first real picture of its description. "" while it is being looked up
+	 * or when there is none.
+	 */
+	static String descriptionPicture(Hit hit) {
+		String key = hit.curse() + hit.id();
+		String found = FIRST_PICTURE.get(key);
+		if (found != null) {
+			return found;
+		}
+		FIRST_PICTURE.put(key, "");
+		LOOKUP.execute(() -> {
+			try {
+				java.util.regex.Matcher m = IMAGE.matcher(project(hit).body());
+				while (m.find()) {
+					String url = m.group(1) != null ? m.group(1) : m.group(2);
+					String low = url.toLowerCase(java.util.Locale.ROOT);
+					// badges and buttons are not pictures of the project
+					if (java.util.stream.Stream.of("shields.io", "badge", ".svg", "ko-fi", "kofi", "patreon",
+							"discord.com/api", "paypal", "bisecthosting", "button").noneMatch(low::contains)) {
+						FIRST_PICTURE.put(key, url);
+						break;
+					}
+				}
+			} catch (Exception ignored) {
+				// the icon stands in for it
+			}
+		});
+		return "";
+	}
+
 	static Project project(Hit hit) throws IOException, InterruptedException {
 		List<Picture> gallery = new ArrayList<>();
 		List<String> tags = new ArrayList<>();

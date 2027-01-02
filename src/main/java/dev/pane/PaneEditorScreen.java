@@ -364,6 +364,10 @@ final class PaneEditorScreen extends PanePanelScreen {
 			preview = new PaneImages.Tex(pw, ph);
 			small = PaneImages.scale(work, pw, ph);
 			paintPreview(new Rectangle(0, 0, pw, ph));
+			// making it took a moment: the opening animation starts now instead of skipping ahead
+			if (closedAt == 0L && System.currentTimeMillis() - openedAt < 600L) {
+				openedAt = System.currentTimeMillis();
+			}
 		} else if (dirty != null) {
 			updatePreview(dirty);
 			dirty = null;

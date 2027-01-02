@@ -262,8 +262,10 @@ final class PaneViewerScreen extends PanePanelScreen {
 		float w = small[2] + (big[2] - small[2]) * t;
 		float h = small[3] + (big[3] - small[3]) * t;
 		PaneUi.alpha = alpha;
-		if (picture != null) {
-			fitted(Math.max(1, Math.round(tw * PaneUi.px)), Math.max(1, Math.round(th * PaneUi.px))).draw(c, x, y, w, h);
+		PaneImages.Tex ready = picture == null ? null
+			: fitted(Math.max(1, Math.round(tw * PaneUi.px)), Math.max(1, Math.round(th * PaneUi.px)));
+		if (ready != null) {
+			ready.draw(c, x, y, w, h);
 		} else if (!PaneShots.drawLast(c, current, x, y, w, h)) {
 			PaneUi.rrect(c, x, y, w, h, 6f, 0xFF2A3044);
 		}
@@ -271,15 +273,42 @@ final class PaneViewerScreen extends PanePanelScreen {
 		drawn = new float[] {x * k, y * k, w * k, h * k};
 	}
 
-	/** A copy of the picture at exactly the size it is shown at. */
+	private BufferedImage sized;
+	private BufferedImage sizedFrom;
+	private boolean sizing;
+
+	/**
+	 * A copy of the picture at exactly the size it is shown at, made in the background so no frame of an
+	 * animation is lost to it. Until it is there this gives the previous one, or null.
+	 */
 	private PaneImages.Tex fitted(int w, int h) {
-		int fw = Math.min(picture.getWidth(), w);
-		int fh = Math.min(picture.getHeight(), h);
-		if (fitted == null || Math.abs(fitted.w - fw) > 1 || Math.abs(fitted.h - fh) > 1) {
+		BufferedImage source = picture;
+		int fw = Math.max(1, Math.min(source.getWidth(), w));
+		int fh = Math.max(1, Math.min(source.getHeight(), h));
+		if (fitted != null && Math.abs(fitted.w - fw) <= 1 && Math.abs(fitted.h - fh) <= 1) {
+			return fitted;
+		}
+		if (sized != null && sizedFrom == source && Math.abs(sized.getWidth() - fw) <= 1
+				&& Math.abs(sized.getHeight() - fh) <= 1) {
 			if (fitted != null) {
 				fitted.close();
 			}
-			fitted = PaneImages.texture(PaneImages.scale(picture, fw, fh));
+			fitted = PaneImages.texture(sized);
+			sized = null;
+			return fitted;
+		}
+		if (!sizing) {
+			sizing = true;
+			Thread t = new Thread(() -> {
+				BufferedImage made = PaneImages.scale(source, fw, fh);
+				this.client.execute(() -> {
+					sized = made;
+					sizedFrom = source;
+					sizing = false;
+				});
+			}, "Pane viewer size");
+			t.setDaemon(true);
+			t.start();
 		}
 		return fitted;
 	}
@@ -414,7 +443,11 @@ final class PaneViewerScreen extends PanePanelScreen {
 		float in = PaneAnim.enabled() && side != 0 ? PaneAnim.easeOut((System.currentTimeMillis() - shownAt) / 280f) : 1f;
 		c.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
 		PaneUi.alpha = in;
-		use.draw(c, dx + (1f - in) * 40f * side, dy, dw, dh);
+		if (use != null) {
+			use.draw(c, dx + (1f - in) * 40f * side, dy, dw, dh);
+		} else {
+			PaneShots.drawLast(c, current, dx, dy, dw, dh);
+		}
 		PaneUi.alpha = 1f;
 		c.disableScissor();
 	}

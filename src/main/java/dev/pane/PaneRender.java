@@ -530,7 +530,7 @@ public final class PaneRender {
 		}
 
 		// tooltips: the colour follows the accent
-		if (path.startsWith("tooltip/") && !cfg.themeBoxes) {
+		if (path.startsWith("tooltip/") && !cfg.themeBoxes && tooltipTint == 0) {
 			return false;
 		}
 		if (path.equals("tooltip/background")) {
@@ -627,6 +627,20 @@ public final class PaneRender {
 		PaneUi.line(c, cx, cy + d, cx + 3f, cy - d, 1.3f, PaneUi.TEXT);
 	}
 
+	/** Set while a tooltip of a coloured box is drawn. */
+	static int tooltipTint;
+
+	/** One inventory slot as Pane (or, with its GUIs off, the game) draws it; x and y of the item. */
+	static void slot(DrawContext c, int x, int y) {
+		if (PaneConfig.get().themedGuis) {
+			roundedRect(c, x - 1, y - 1, x + 17, y + 17, 3, pal(0xFF222A4A));
+			roundedRect(c, x, y, x + 16, y + 16, 2, pal(0xFF0A0D1B));
+		} else {
+			c.drawGuiTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED,
+				Identifier.ofVanilla("container/slot"), x - 1, y - 1, 18, 18);
+		}
+	}
+
 	private static void drawTooltip(DrawContext c, int sx, int sy, int sw, int sh) {
 		PaneConfig cfg = PaneConfig.get();
 		// the sprite has a 9px transparent margin all round
@@ -635,8 +649,9 @@ public final class PaneRender {
 		int x2 = sx + sw - 9;
 		int y2 = sy + sh - 9;
 		int accent = 0xFF000000 | cfg.accentColor();
-		roundedRect(c, x1, y1, x2, y2, 5, 0x34FFFFFF);
-		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, 0xF6151821);
+		int tint = tooltipTint;
+		roundedRect(c, x1, y1, x2, y2, 5, tint == 0 ? 0x34FFFFFF : tint);
+		roundedRect(c, x1 + 1, y1 + 1, x2 - 1, y2 - 1, 4, tint == 0 ? 0xF6151821 : lerp(0xF6151821, tint, 0.4f));
 	}
 
 	private static boolean drawMisc(DrawContext c, String path, int x, int y, int w, int h) {
@@ -917,16 +932,26 @@ public final class PaneRender {
 		int panel = pal(0xFF11152A);
 		if (name.startsWith("button")) {
 			pill(c, x, y, w, h, 5, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
-			// a closed book: cover, spine, page edge and a gold bookmark
-			int cover = lerp(accent, 0xFFFFFFFF, hi ? 0.35f : 0.15f);
-			int shade = lerp(accent, 0xFF000000, 0.45f);
-			int gold = 0xFFFFD35A;
-			roundedRect(c, x + 4, y + 2, x + 16, y + 16, 2, cover);
-			c.fill(x + 6, y + 3, x + 7, y + 12, shade);
-			c.fill(x + 5, y + 12, x + 15, y + 14, 0xFFF4EEDC);
-			c.fill(x + 10, y + 2, x + 13, y + 8, gold);
-			c.fill(x + 10, y + 8, x + 11, y + 9, gold);
-			c.fill(x + 12, y + 8, x + 13, y + 9, gold);
+			// an open green book: a crafting grid on the left page, the thing it makes on the right
+			int cover = hi ? 0xFF55C466 : 0xFF3E9B4F;
+			c.fill(x + 2, y + 3, x + 18, y + 16, cover);
+			c.fill(x + 3, y + 2, x + 9, y + 3, cover);
+			c.fill(x + 11, y + 2, x + 17, y + 3, cover);
+			c.fill(x + 3, y + 3, x + 17, y + 14, 0xFFF6EFD9);
+			c.fill(x + 9, y + 3, x + 11, y + 15, 0xFFB9AD8C);
+			for (int i = 0; i < 4; i++) {
+				int gx = x + 4 + (i % 2) * 2;
+				int gy = y + 6 + (i / 2) * 2;
+				c.fill(gx, gy, gx + 2, gy + 2, (i == 0 || i == 3) ? 0xFF7A5A34 : 0xFFA8845A);
+			}
+			// a small sword
+			c.fill(x + 15, y + 4, x + 16, y + 6, 0xFF3FB8C9);
+			c.fill(x + 14, y + 5, x + 15, y + 7, 0xFF3FB8C9);
+			c.fill(x + 13, y + 6, x + 14, y + 8, 0xFF3FB8C9);
+			c.fill(x + 12, y + 7, x + 13, y + 9, 0xFF3FB8C9);
+			c.fill(x + 11, y + 7, x + 12, y + 8, 0xFF5B4220);
+			c.fill(x + 13, y + 9, x + 14, y + 10, 0xFF5B4220);
+			c.fill(x + 11, y + 9, x + 12, y + 11, 0xFF7A5A34);
 			return true;
 		}
 		if (name.startsWith("tab")) {
@@ -1301,6 +1326,7 @@ public final class PaneRender {
 		roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 9, scaleAlpha(0xFF171920, intro));
 
 		drawPanelDecor(c, screen, x, y, w, h, tex, intro);
+		boxTint(c, screen, x, y, w, h);
 
 		for (Slot slot : screen.getScreenHandler().slots) {
 			if (slot.x < -2 || slot.y < -2 || slot.x > w || slot.y > h) {
@@ -1315,6 +1341,31 @@ public final class PaneRender {
 		}
 		panelDrawn = true;
 	}
+
+	/** The colour of the shulker box you just opened, washed over its screen. */
+	public static void boxTint(DrawContext c, HandledScreen<?> screen, int x, int y, int w, int h) {
+		PaneConfig cfg = PaneConfig.get();
+		if (!cfg.enabled || !cfg.box || !cfg.boxScreenTint
+				|| !(screen instanceof net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen)) {
+			return;
+		}
+		if (screen != tintScreen) {
+			tintScreen = screen;
+			tintColour = 0;
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc.world != null && mc.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult hit
+					&& mc.world.getBlockState(hit.getBlockPos()).getBlock()
+						instanceof net.minecraft.block.ShulkerBoxBlock shulker && shulker.getColor() != null) {
+				tintColour = shulker.getColor().getEntityColor() & 0xFFFFFF;
+			}
+		}
+		if (tintColour != 0) {
+			roundedRect(c, x + 1, y + 1, x + w - 1, y + h - 1, 9, 0x48000000 | tintColour);
+		}
+	}
+
+	private static Object tintScreen;
+	private static int tintColour;
 
 	private static void recess(DrawContext c, int x1, int y1, int x2, int y2, float a) {
 		roundedRect(c, x1, y1, x2, y2, 4, scaleAlpha(pal(0xFF222A4A), a));

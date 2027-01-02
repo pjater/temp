@@ -26,7 +26,7 @@ public final class PaneHud {
 		PING("Ping", false, 0f, 0.3f, "Badge", "Text", "Vanilla"),
 		CPS("CPS", false, 0f, 0.39f, "Badge", "Text", "Vanilla"),
 		KEYS("Keystrokes", false, 1f, 0.45f, "Glass", "Outline", "Vanilla"),
-		ARMOR("Armor", false, 1f, 1f, "Bars", "Numbers", "Row", "Vanilla"),
+		ARMOR("Armor", false, 1f, 1f, "Vertical", "Horizontal", "Vanilla"),
 		EFFECTS("Effects", false, 1f, 0f, "Cards", "Icons", "Text", "Vanilla"),
 		ARROWS("Arrows", false, 0f, 1f, "Icon", "Text", "Vanilla"),
 		TOTEMS("Totems", false, 0.08f, 1f, "Icon", "Text", "Vanilla");
@@ -130,7 +130,7 @@ public final class PaneHud {
 			case FPS, PING, CPS -> style == 0 ? 18f : 15f;
 			case COORDS -> (style == 0 ? 37f : 15f) + (s.facing ? 11f : 0f) + (s.biome ? 11f : 0f);
 			case KEYS -> 72f;
-			case ARMOR -> style != 2 ? SLOTS.length * 18f + 2f : s.numbers ? 30f : 20f;
+			case ARMOR -> style == 0 ? armorSlots().size() * 18f + 2f : 20f + (s.numbers ? 9f : 0f) + (s.bar ? 5f : 0f);
 			case EFFECTS -> style == 0 ? Math.max(1, effects().size()) * 26f - 2f
 				: style == 1 ? 23f + (s.timer ? 9f : 0f) + (s.bar ? 5f : 0f)
 				: Math.max(1, effects().size()) * 13f + 4f;
@@ -190,6 +190,7 @@ public final class PaneHud {
 		}
 		PaneWarnings.render(c);
 		PaneWarnings.markers(c, visible(Mod.ARMOR));
+		PaneWarnings.flight(c);
 		if (PaneEditorWorld.active() && mc.currentScreen == null) {
 			String hint = !PaneBinds.get("editor").isUnbound()
 				? PaneBinds.keyName("editor") + ": back to the HUD editor" : "Esc, then HUD editor to go back";
@@ -496,6 +497,35 @@ public final class PaneHud {
 			Math.min(1f, stack.getCount() / (float) Math.max(1, stack.getMaxCount())));
 	}
 
+	/** The slots the armor mod shows; empty ones stay unless that is switched off. */
+	static List<EquipmentSlot> armorSlots() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		List<EquipmentSlot> out = new ArrayList<>();
+		boolean hide = state(Mod.ARMOR).hideEmpty;
+		for (EquipmentSlot slot : SLOTS) {
+			if (!hide || mc.player != null && !mc.player.getEquippedStack(slot).isEmpty()) {
+				out.add(slot);
+			}
+		}
+		// never nothing at all: the HUD editor needs something to drag
+		return out.isEmpty() ? List.of(SLOTS) : out;
+	}
+
+	/** The outline vanilla shows in an empty slot of this kind. */
+	static void placeholder(DrawContext c, EquipmentSlot slot, int x, int y) {
+		String name = switch (slot) {
+			case HEAD -> "helmet";
+			case CHEST -> "chestplate";
+			case LEGS -> "leggings";
+			case FEET -> "boots";
+			case OFFHAND -> "shield";
+			default -> "sword";
+		};
+		PaneCompat.rawSprites = true;
+		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.ofVanilla("container/slot/" + name), x, y, 16, 16);
+		PaneCompat.rawSprites = false;
+	}
+
 	private static float cell(TextRenderer tr, Gear gear) {
 		return state(Mod.ARMOR).numbers ? Math.max(22f, PaneUi.width(tr, gear.value(), 0.65f, true) + 4f) : 22f;
 	}
@@ -503,71 +533,75 @@ public final class PaneHud {
 	private static float armorWidth(int style) {
 		PaneConfig.Hud s = state(Mod.ARMOR);
 		TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-		if (style == 2) {
+		if (style == 1) {
 			float sum = 2f;
-			for (EquipmentSlot slot : SLOTS) {
+			for (EquipmentSlot slot : armorSlots()) {
 				sum += cell(tr, gear(slot));
 			}
 			return sum;
 		}
 		if (!s.numbers) {
-			return style == 0 && s.bar ? 56f : 22f;
+			return s.bar ? 56f : 22f;
 		}
 		float widest = 0f;
-		for (EquipmentSlot slot : SLOTS) {
-			widest = Math.max(widest, PaneUi.width(tr, gear(slot).value(), style == 0 ? 0.7f : 0.75f, true));
+		for (EquipmentSlot slot : armorSlots()) {
+			widest = Math.max(widest, PaneUi.width(tr, gear(slot).value(), 0.7f, true));
 		}
-		return Math.max(style == 0 ? 56f : 52f, 27f + widest);
+		return Math.max(s.bar ? 56f : 22f, 27f + widest);
+	}
+
+	private static void armorBar(DrawContext c, Gear gear, float x, float y, float w) {
+		PaneUi.rrect(c, x, y, w, 3f, 1.5f, 0x30FFFFFF);
+		if (gear.part() >= 0f) {
+			PaneUi.rrect(c, x, y, Math.max(3f, w * gear.part()), 3f, 1.5f, gear.color());
+		}
 	}
 
 	private static void armor(DrawContext c, TextRenderer tr, MinecraftClient mc, float w, float h, int style) {
 		PaneConfig.Hud s = state(Mod.ARMOR);
 		box(c, w, h);
 		float left = 1f;
-		for (int i = 0; i < SLOTS.length; i++) {
-			Gear gear = gear(SLOTS[i]);
+		List<EquipmentSlot> slots = armorSlots();
+		for (int i = 0; i < slots.size(); i++) {
+			EquipmentSlot slot = slots.get(i);
+			Gear gear = gear(slot);
 			ItemStack stack = gear.stack();
-			float cell = style == 2 ? cell(tr, gear) : 0f;
-			float ix = style == 2 ? left + (cell - 16f) / 2f : 3f;
-			float iy = style == 2 ? 2f : 2f + i * 18f;
+			boolean row = style == 1;
+			float cell = row ? cell(tr, gear) : 0f;
+			int ix = row ? Math.round(left + (cell - 16f) / 2f) : 3;
+			int iy = row ? 2 : 2 + i * 18;
 			left += cell;
-			boolean low = !stack.isEmpty() && PaneWarnings.marked(stack, i >= 4);
+			boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
+			boolean low = !stack.isEmpty() && PaneWarnings.marked(stack, hand);
 			if (low) {
 				PaneWarnings.halo(c, ix + 8f, iy + 8f);
 			}
 			if (!stack.isEmpty()) {
-				c.getMatrices().pushMatrix();
-				c.getMatrices().translate(ix, iy);
-				c.drawItem(stack, 0, 0);
-				c.getMatrices().popMatrix();
+				c.drawItem(stack, ix, iy);
 			} else {
-				PaneUi.rrect(c, ix + 1f, iy + 1f, 14f, 14f, 3f, 0x24FFFFFF);
+				placeholder(c, slot, ix, iy);
 			}
-			if (style == 0) {
+			if (row) {
+				float ty = 20f;
+				if (s.numbers) {
+					float tw = PaneUi.width(tr, gear.value(), 0.65f, true);
+					text(c, tr, gear.value(), ix + 8f - tw / 2f, ty, gear.color(), 0.65f, true);
+					ty += 9f;
+				}
 				if (s.bar) {
-					float by = s.numbers ? iy + 10f : iy + 6.5f;
-					PaneUi.rrect(c, 23f, by, w - 27f, 3f, 1.5f, 0x30FFFFFF);
-					if (gear.part() >= 0f) {
-						PaneUi.rrect(c, 23f, by, Math.max(3f, (w - 27f) * gear.part()), 3f, 1.5f, gear.color());
-					}
+					armorBar(c, gear, ix, ty, 16f);
+				}
+			} else {
+				if (s.bar) {
+					armorBar(c, gear, 23f, s.numbers ? iy + 10f : iy + 6.5f, w - 27f);
 				}
 				if (s.numbers) {
 					text(c, tr, gear.value(), 23f, s.bar ? iy + 1.5f : iy + 5f, gear.color(), 0.7f, true);
 				}
-			} else if (style == 1) {
-				if (s.numbers) {
-					text(c, tr, gear.value(), 23f, iy + 4f, gear.color(), 0.75f, true);
-				}
-			} else if (s.numbers) {
-				float tw = PaneUi.width(tr, gear.value(), 0.65f, true);
-				text(c, tr, gear.value(), ix + 8f - tw / 2f, 20f, gear.color(), 0.65f, true);
 			}
-			if (low) {
-				if (style == 2) {
-					PaneWarnings.arrow(c, ix + 8f, markBelow ? h + 2f : -2f, 0f, markBelow ? -1f : 1f);
-				} else {
-					PaneWarnings.arrow(c, markRight ? w + 2f : -2f, iy + 8f, markRight ? -1f : 1f, 0f);
-				}
+			PaneWarnings.target(c, slot, ix + 14f, iy + 2f);
+			if (low && !PaneWarnings.inFlight(slot)) {
+				PaneWarnings.badge(c, ix + 14f, iy + 2f, 4f, false);
 			}
 		}
 	}

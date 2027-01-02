@@ -4,5 +4,6 @@
   "soft_tick": {"sounds": ["pane:soft_tick"]},
   "soft_end": {"sounds": ["pane:soft_end"]},
   "drop_tick": {"sounds": ["pane:drop_tick"]},
-  "drop_end": {"sounds": ["pane:drop_end"]}
+  "drop_end": {"sounds": ["pane:drop_end"]},
+  "alert": {"sounds": ["pane:alert"]}
 }

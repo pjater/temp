@@ -1,4 +1,4 @@
-Pane 1.16.0
+Pane 1.17.0
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -8,6 +8,11 @@ Pane 1.16.0
 
 Next: capes in the wardrobe (account capes and your own PNG files), favorite skins and capes on top, and an elytra
 preview.
+
+1.17.0: account capes stay listed, capes hover like skins, running switch and view from below in the wardrobe. Armor HUD
+with Vertical, Horizontal and Vanilla, empty slot outlines and a fly-in warning. Totem Pop mod, vanilla hearts and armor
+looks for Health Bars, Ctrl holds the Box Preview, new alarm sound and recipe book icon, delete unused resource packs,
+softer browser loading.
 
 1.16.0: Chat Avatars, a client mod under HUD that puts the sender's face in front of chat messages. Tooltips of the
 redesigned vanilla sliders show on hover only, not while you change the slider.

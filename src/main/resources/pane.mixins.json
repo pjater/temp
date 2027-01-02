@@ -73,7 +73,11 @@
     "TabButtonMixin",
     "TabNavigationMixin",
     "PingResultMixin",
-    "SplashOverlayMixin"
+    "SplashOverlayMixin",
+    "TotemPopMixin",
+    "TotemParticleMixin",
+    "BoxLockMixin",
+    "TooltipTintMixin"
   ],
   "injectors": {
     "defaultRequire": 0

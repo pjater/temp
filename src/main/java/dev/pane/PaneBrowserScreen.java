@@ -534,6 +534,14 @@ public final class PaneBrowserScreen extends Screen {
 		for (int i = 0; i < items.size(); i++) {
 			float ry = y + (tiles ? i / cols * (ch + 6f) : i * ROW) - scroll.pos;
 			if (ry + (tiles ? ch : ROW) < y || ry > y + h) {
+				// pictures a few rows away are fetched already, so scrolling does not have to wait for them
+				if (tiles && ry + ch > y - 2f * ch && ry < y + h + 3f * ch) {
+					PaneStore.Hit soon = (PaneStore.Hit) items.get(i);
+					PaneWebIcons.get(soon.icon());
+					if (big) {
+						banner(soon);
+					}
+				}
 				continue;
 			}
 			// the cards come in one after another
@@ -643,12 +651,17 @@ public final class PaneBrowserScreen extends Screen {
 		float top = y + 7f;
 		if (big) {
 			float ih = (w - 8f) * 9f / 16f;
-			PaneImages.Tex banner = PaneWebIcons.banner(hit.banner());
+			PaneImages.Tex banner = banner(hit);
 			if (banner != null) {
 				banner.draw(c, x + 4f, y + 4f, w - 8f, ih);
 			} else {
 				// no gallery: the icon stands in for it
-				PaneUi.rrect(c, x + 4f, y + 4f, w - 8f, ih, 6f, PaneUi.fade(PaneUi.accent(), 0.22f));
+				PaneImages.Tex back = PaneWebIcons.backdrop(hit.icon());
+				if (back != null) {
+					back.draw(c, x + 4f, y + 4f, w - 8f, ih);
+				} else {
+					PaneUi.rrect(c, x + 4f, y + 4f, w - 8f, ih, 6f, 0x30FFFFFF);
+				}
 				if (icon != null) {
 					icon.draw(c, x + w / 2f - 20f, y + 4f + ih / 2f - 20f, 40f, 40f);
 				} else {
@@ -686,6 +699,12 @@ public final class PaneBrowserScreen extends Screen {
 				working || ready ? null : () -> take(hit));
 		}
 		PaneUi.popHover(c);
+	}
+
+	/** The gallery picture, or else the first picture of the description. */
+	private static PaneImages.Tex banner(PaneStore.Hit hit) {
+		String url = hit.banner() == null || hit.banner().isEmpty() ? PaneStore.descriptionPicture(hit) : hit.banner();
+		return PaneWebIcons.banner(url);
 	}
 
 	/** Which site the update comes from; a click takes the other one when both have it. */

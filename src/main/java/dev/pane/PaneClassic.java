@@ -117,21 +117,10 @@ final class PaneClassic {
 		return out;
 	}
 
-	private static List<EquipmentSlot> worn() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		List<EquipmentSlot> out = new ArrayList<>();
-		for (EquipmentSlot slot : SLOTS) {
-			if (mc.player != null && !mc.player.getEquippedStack(slot).isEmpty()) {
-				out.add(slot);
-			}
-		}
-		return out.isEmpty() ? List.of(SLOTS) : out;
-	}
-
 	static float width(PaneHud.Mod mod) {
 		return switch (mod) {
 			case KEYS -> 62f;
-			case ARMOR -> worn().size() * 20f + 2f;
+			case ARMOR -> armorWidth(PaneHud.state(mod));
 			case EFFECTS -> Math.max(1, PaneHud.effects().size()) * 26f - 2f;
 			case ARROWS, TOTEMS -> 22f;
 			default -> lines(mod).stream().mapToInt(PaneClassic::length).max().orElse(40) + 12f;
@@ -142,8 +131,8 @@ final class PaneClassic {
 		PaneConfig.Hud s = PaneHud.state(mod);
 		return switch (mod) {
 			case KEYS -> 72f;
-			case ARMOR -> s.numbers ? 32f : 22f;
-			case EFFECTS -> s.timer ? 34f : 24f;
+			case ARMOR -> s.vertical ? PaneHud.armorSlots().size() * 20f + 2f : s.numbers ? 32f : 22f;
+			case EFFECTS -> 24f + (s.bar ? 4f : 0f) + (s.timer ? 10f : 0f);
 			case ARROWS, TOTEMS -> 22f;
 			default -> lines(mod).size() * 10f + 10f;
 		};
@@ -193,33 +182,91 @@ final class PaneClassic {
 		}
 	}
 
+	private static String durability(ItemStack stack) {
+		return stack.isDamageable() ? (stack.getMaxDamage() - stack.getDamage()) + ""
+			: stack.getCount() > 1 ? stack.getCount() + "" : "";
+	}
+
+	private static float armorWidth(PaneConfig.Hud s) {
+		if (!s.vertical) {
+			return PaneHud.armorSlots().size() * 20f + 2f;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		int widest = 0;
+		for (EquipmentSlot slot : PaneHud.armorSlots()) {
+			if (mc.player != null) {
+				widest = Math.max(widest, length(durability(mc.player.getEquippedStack(slot))));
+			}
+		}
+		return s.numbers && widest > 0 ? 25f + widest : 22f;
+	}
+
+	/** A piece of the hotbar, so the slots join exactly like in the game: every wall there, none doubled. */
+	private static void strip(DrawContext c, int slots, boolean vertical) {
+		if (!PaneHud.boxed()) {
+			return;
+		}
+		if (slots == 1) {
+			part(c, 0, 1, 22, 22, 0, 0, 22, 22);
+			return;
+		}
+		c.getMatrices().pushMatrix();
+		if (vertical) {
+			c.getMatrices().translate(22f, 0f);
+			c.getMatrices().rotate((float) (Math.PI / 2));
+		}
+		PaneCompat.rawSprites = true;
+		Identifier bar = Identifier.ofVanilla("hud/hotbar");
+		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, bar, 182, 22, 0, 0, 0, 0, slots * 20 + 1, 22);
+		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, bar, 182, 22, 181, 0, slots * 20 + 1, 0, 1, 22);
+		PaneCompat.rawSprites = false;
+		c.getMatrices().popMatrix();
+	}
+
 	private static void armor(DrawContext c, PaneConfig.Hud s, float h) {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		int x = 0;
-		for (EquipmentSlot slot : worn()) {
+		List<EquipmentSlot> slots = PaneHud.armorSlots();
+		strip(c, slots.size(), s.vertical);
+		for (int i = 0; i < slots.size(); i++) {
+			EquipmentSlot slot = slots.get(i);
 			ItemStack stack = mc.player == null ? ItemStack.EMPTY : mc.player.getEquippedStack(slot);
 			boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
 			boolean low = !stack.isEmpty() && PaneWarnings.marked(stack, hand);
-			slot(c, x);
-			if (low) {
-				PaneWarnings.halo(c, x + 11f, 11f);
-			}
-			if (!stack.isEmpty()) {
-				item(c, stack, x, null);
+			int x = s.vertical ? 3 : 3 + i * 20;
+			int y = s.vertical ? 3 + i * 20 : 3;
+			if (stack.isEmpty()) {
+				PaneHud.placeholder(c, slot, x, y);
+			} else {
+				c.drawItem(stack, x, y);
+				if (stack.getCount() > 1) {
+					String count = stack.getCount() + "";
+					write(c, count, x + 17 - length(count), y + 9, 0xFFFFFFFF);
+				}
+				// the durability bar of the game, also on an item that is still whole
+				if (s.bar && stack.isDamageable()) {
+					float part = 1f - stack.getDamage() / (float) Math.max(1, stack.getMaxDamage());
+					c.fill(x + 2, y + 13, x + 15, y + 15, 0xFF000000);
+					c.fill(x + 2, y + 13, x + 2 + Math.round(13f * part), y + 14,
+						0xFF000000 | net.minecraft.util.math.MathHelper.hsvToRgb(part / 3f, 1f, 1f));
+				}
+				String left = durability(stack);
 				if (s.numbers && stack.isDamageable()) {
-					String left = (stack.getMaxDamage() - stack.getDamage()) + "";
-					float scale = Math.min(1f, 20f / length(left)) * 0.75f;
-					c.getMatrices().pushMatrix();
-					c.getMatrices().translate(x + 11f - length(left) * scale / 2f, 23f);
-					c.getMatrices().scale(scale, scale);
-					write(c, left, 0f, 0f, PaneHud.ink());
-					c.getMatrices().popMatrix();
+					if (s.vertical) {
+						write(c, left, 25f, y + 4f, PaneHud.ink());
+					} else {
+						float scale = Math.min(1f, 20f / length(left)) * 0.75f;
+						c.getMatrices().pushMatrix();
+						c.getMatrices().translate(x + 8f - length(left) * scale / 2f, 23f);
+						c.getMatrices().scale(scale, scale);
+						write(c, left, 0f, 0f, PaneHud.ink());
+						c.getMatrices().popMatrix();
+					}
 				}
 			}
-			if (low) {
-				PaneWarnings.arrow(c, x + 11f, -2f, 0f, 1f);
+			PaneWarnings.target(c, slot, x + 14f, y + 2f);
+			if (low && !PaneWarnings.inFlight(slot)) {
+				PaneWarnings.badge(c, x + 14f, y + 2f, 4.5f, true);
 			}
-			x += 20;
 		}
 	}
 
@@ -232,10 +279,14 @@ final class PaneClassic {
 				sprite(c, Identifier.ofVanilla("hud/effect_background"), x, 0, 24, 24);
 			}
 			PaneHud.sprite(c, e.icon(), x + 3, 3, 18);
+			if (s.bar) {
+				c.fill(x + 3, 25, x + 21, 27, 0xFF000000);
+				c.fill(x + 3, 25, x + 3 + Math.round(18f * e.part()), 26, e.color() | 0xFF000000);
+			}
 			if (s.timer) {
 				int sec = e.seconds();
 				String time = sec < 0 ? "--" : sec / 60 + ":" + (sec % 60 < 10 ? "0" : "") + sec % 60;
-				write(c, time, x + 12f - length(time) / 2f, 26f, sec >= 0 && sec < 10 ? PaneUi.RED : PaneHud.ink());
+				write(c, time, x + 12f - length(time) / 2f, s.bar ? 29f : 26f, sec >= 0 && sec < 10 ? PaneUi.RED : PaneHud.ink());
 			}
 		}
 	}

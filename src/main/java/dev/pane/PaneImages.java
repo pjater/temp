@@ -9,7 +9,6 @@ import net.minecraft.util.Identifier;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
-import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -88,7 +87,21 @@ final class PaneImages {
 	static BufferedImage scale(BufferedImage in, int w, int h) {
 		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = out.createGraphics();
-		g.drawImage(in.getScaledInstance(w, h, Image.SCALE_AREA_AVERAGING), 0, 0, null);
+		// halving first and then one smooth step looks as good as area averaging and is many times faster
+		BufferedImage step = in;
+		while (step.getWidth() >= 2 * w && step.getHeight() >= 2 * h) {
+			BufferedImage half = new BufferedImage(step.getWidth() / 2, step.getHeight() / 2,
+				BufferedImage.TYPE_INT_ARGB);
+			Graphics2D hg = half.createGraphics();
+			hg.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			hg.drawImage(step, 0, 0, half.getWidth(), half.getHeight(), null);
+			hg.dispose();
+			step = half;
+		}
+		g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+			java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		g.drawImage(step, 0, 0, w, h, null);
 		g.dispose();
 		return out;
 	}

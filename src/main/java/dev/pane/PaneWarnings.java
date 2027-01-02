@@ -11,8 +11,9 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.consume.ApplyEffectsConsumeEffect;
 import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,7 +61,8 @@ final class PaneWarnings {
 	private static int settle;
 	private static int totems;
 	private static Object world;
-	/** Three beeps, high-low-high; counts the ticks while the alarm plays, -1 when quiet. */
+	private static final SoundEvent ALERT = SoundEvent.of(Identifier.of("pane", "alert"));
+	/** 0 when the alarm has to sound on the next tick, -1 when quiet. */
 	private static int alarm = -1;
 	private static long exampleUntil;
 	private static final int ALARM_RED = 0xFFC62F2A;
@@ -72,6 +74,7 @@ final class PaneWarnings {
 	static void example() {
 		exampleUntil = System.currentTimeMillis() + SHOW_MS;
 		add("Your boots are almost broken", "m_armor");
+		fly(EquipmentSlot.FEET);
 	}
 
 	private static void add(String text, String icon) {
@@ -92,11 +95,8 @@ final class PaneWarnings {
 		if (alarm < 0) {
 			return;
 		}
-		if (alarm % 4 == 0) {
-			float pitch = alarm == 4 ? 1.05f : 1.6f;
-			mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), pitch, 0.7f));
-		}
-		alarm = alarm >= 8 ? -1 : alarm + 1;
+		mc.getSoundManager().play(PositionedSoundInstance.ui(ALERT, 1f, 0.6f));
+		alarm = -1;
 	}
 
 	private static boolean nearlyBroken(ItemStack stack) {
@@ -239,6 +239,7 @@ final class PaneWarnings {
 				if (now - HAND_WARNED.getOrDefault(item, 0L) > 30_000L) {
 					HAND_WARNED.put(item, now);
 					add(stack.getName().getString() + " is almost broken", "m_armor");
+					fly(slot);
 				}
 			}
 		}
@@ -251,15 +252,85 @@ final class PaneWarnings {
 			PaneUi.fade(MARK_RED, 0.25f + 0.4f * beat));
 	}
 
-	/** A red chevron that keeps jabbing at the item. (tx, ty) is its tip at rest, (dx, dy) the way it points. */
-	static void arrow(DrawContext c, float tx, float ty, float dx, float dy) {
-		float back = PaneAnim.enabled() ? 3f * (float) Math.abs(Math.sin(System.currentTimeMillis() / 170.0)) : 0f;
-		float x = tx - dx * back;
-		float y = ty - dy * back;
-		float bx = x - dx * 4f;
-		float by = y - dy * 4f;
-		PaneUi.line(c, bx - dy * 4f, by + dx * 4f, x, y, 2f, MARK_RED);
-		PaneUi.line(c, bx + dy * 4f, by - dx * 4f, x, y, 2f, MARK_RED);
+	/** Where each slot's badge sits on screen: x, y and the scale it is drawn at, and when that was seen. */
+	private static final Map<EquipmentSlot, float[]> AT = new HashMap<>();
+	private static final Map<EquipmentSlot, Long> SEEN = new HashMap<>();
+	private static final long FLIGHT_MS = 1500L;
+	private static EquipmentSlot flying;
+	private static long flyAt;
+
+	static void target(DrawContext c, EquipmentSlot slot, float x, float y) {
+		var m = c.getMatrices();
+		var at = m.transformPosition(x, y, new org.joml.Vector2f());
+		AT.put(slot, new float[] {at.x, at.y, (float) Math.hypot(m.m00(), m.m01())});
+		SEEN.put(slot, System.currentTimeMillis());
+	}
+
+	private static void fly(EquipmentSlot slot) {
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.warnFly && cfg.warnMarker) {
+			flying = slot;
+			flyAt = System.currentTimeMillis();
+		}
+	}
+
+	static boolean inFlight(EquipmentSlot slot) {
+		return flying == slot && System.currentTimeMillis() - flyAt < FLIGHT_MS;
+	}
+
+	/** A red dot with a white exclamation mark; pixel art for the Vanilla style. */
+	static void badge(DrawContext c, float cx, float cy, float r, boolean pixel) {
+		c.getMatrices().pushMatrix();
+		c.getMatrices().translate(cx, cy);
+		if (pixel) {
+			c.getMatrices().scale(r / 4.5f, r / 4.5f);
+			c.getMatrices().translate(-4.5f, -4.5f);
+			int[] inset = {3, 1, 1, 0, 0, 0, 1, 1, 3};
+			for (int y = 0; y < 9; y++) {
+				c.fill(inset[y], y, 9 - inset[y], y + 1, 0xFF3F0000);
+			}
+			for (int y = 1; y < 8; y++) {
+				int in = inset[y] + 1;
+				c.fill(in, y, 9 - in, y + 1, y < 3 ? 0xFFFF5555 : 0xFFD01818);
+			}
+			c.fill(4, 2, 5, 5, 0xFFFFFFFF);
+			c.fill(4, 6, 5, 7, 0xFFFFFFFF);
+		} else {
+			PaneUi.disc(c, 0f, 0f, r, 0xFFFFFFFF);
+			PaneUi.disc(c, 0f, 0f, r * 0.84f, MARK_RED);
+			PaneUi.rrect(c, -r * 0.13f, -r * 0.55f, r * 0.26f, r * 0.68f, r * 0.13f, 0xFFFFFFFF);
+			PaneUi.disc(c, 0f, r * 0.43f, r * 0.15f, 0xFFFFFFFF);
+		}
+		c.getMatrices().popMatrix();
+	}
+
+	/** The badge pops up large in the middle and then shoots to the item it is about. */
+	static void flight(DrawContext c) {
+		if (flying == null) {
+			return;
+		}
+		long t = System.currentTimeMillis() - flyAt;
+		if (t >= FLIGHT_MS) {
+			flying = null;
+			return;
+		}
+		int sw = c.getScaledWindowWidth();
+		int sh = c.getScaledWindowHeight();
+		boolean seen = System.currentTimeMillis() - SEEN.getOrDefault(flying, 0L) < 250L;
+		float[] to = seen ? AT.get(flying) : new float[] {sw / 2f + 113f, sh - 17f, 1f};
+		boolean pixel = PaneHud.vanilla(PaneHud.Mod.ARMOR);
+		// about a third of what a totem takes up
+		float big = Math.min(sw, sh) * 0.09f;
+		float pop = PaneAnim.easeOutBack(PaneAnim.clamp01(t / 260f));
+		float k = PaneAnim.clamp01((t - 850f) / (FLIGHT_MS - 850f));
+		k = k * k * (3f - 2f * k);
+		float cx = sw / 2f;
+		float cy = sh * 0.4f;
+		float shake = t > 260 && t < 850 ? (float) Math.sin(t / 35.0) * 2f * (1f - (t - 260) / 590f) : 0f;
+		float x = cx + (to[0] - cx) * k + shake;
+		float y = cy + (to[1] - cy) * k - (float) Math.sin(k * Math.PI) * 24f;
+		float end = 4f * to[2];
+		badge(c, x, y, big * pop + (end - big * pop) * k, pixel);
 	}
 
 	/** Without the Armor HUD mod the nearly broken pieces are shown next to the hotbar. */
@@ -291,7 +362,7 @@ final class PaneWarnings {
 			c.getMatrices().translate(x, y - 8f);
 			c.drawItem(stack, 0, 0);
 			c.getMatrices().popMatrix();
-			arrow(c, x + 8f, y - 11f, 0f, 1f);
+			badge(c, x + 14f, y - 6f, 4.5f, PaneHud.vanilla(PaneHud.Mod.ARMOR));
 			x += 22f;
 		}
 	}
@@ -328,6 +399,7 @@ final class PaneWarnings {
 				BROKEN.remove(slot);
 			} else if (cfg.warnArmor && chosen(stack) && BROKEN.add(slot)) {
 				add(stack.getName().getString() + " is almost broken", "m_armor");
+				fly(slot);
 			}
 		}
 		hands(mc, cfg);

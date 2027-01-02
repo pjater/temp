@@ -2,6 +2,7 @@ package dev.pane;
 
 import dev.pane.mixin.GameRendererFovAccessor;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Camera;
@@ -15,6 +16,7 @@ import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.vehicle.VehicleEntity;
 import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -70,7 +72,10 @@ public final class PaneVitals {
 		marks.sort(Comparator.comparingDouble(Mark::depth));
 		// the farthest first, so near bars lie on top
 		for (int i = Math.min(LIMIT, marks.size()) - 1; i >= 0; i--) {
-			draw(c, client.textRenderer, cfg, marks.get(i));
+			// screen units that one block covers at this depth
+			float block = (float) (c.getScaledWindowHeight() / (2.0 * Math.tan(Math.toRadians(fov) / 2.0))
+				/ Math.max(0.1, marks.get(i).depth()));
+			draw(c, client.textRenderer, cfg, marks.get(i), block);
 		}
 	}
 
@@ -112,7 +117,7 @@ public final class PaneVitals {
 		return e.getBoundingBox().expand(0.25).raycast(eye, end).isPresent();
 	}
 
-	private static void draw(DrawContext c, TextRenderer tr, PaneConfig cfg, Mark mark) {
+	private static void draw(DrawContext c, TextRenderer tr, PaneConfig cfg, Mark mark, float block) {
 		Entity e = mark.entity();
 		float health = 0f;
 		float max = 0f;
@@ -128,7 +133,9 @@ public final class PaneVitals {
 			max = 40f;
 			health = Math.max(0f, max - vehicle.getDamageWobbleStrength());
 		}
-		float scale = cfg.vitalsScale ? (float) Math.max(0.5, Math.min(1.2, 8.0 / mark.depth())) : 1f;
+		float scale = cfg.vitalsScaleMode == 1 ? (float) Math.max(0.2, Math.min(1.15, 6.0 / mark.depth()))
+			// a bar of 40 is as wide as one block, near or far
+			: cfg.vitalsScaleMode == 2 ? Math.max(0.06f, Math.min(3f, block / 40f)) : 1f;
 		int w = cfg.vitalsWidth;
 		int h = cfg.vitalsHeight;
 
@@ -158,6 +165,8 @@ public final class PaneVitals {
 					c.drawCenteredTextWithShadow(tr, value, 0, 0, 0xFFFFFFFF);
 					c.getMatrices().popMatrix();
 				}
+			} else if (cfg.vitalsStyle == 3) {
+				top = hearts(c, tr, health, max, extra, cfg.vitalsBackground);
 			} else {
 				String value = cfg.vitalsStyle == 1 ? points(health + extra) + "/" + points(max)
 					: points((health + extra) / 2f) + " \u2764";
@@ -168,8 +177,8 @@ public final class PaneVitals {
 			top = 0;
 		}
 		if (cfg.vitalsArmor && armor > 0) {
-			top -= 10;
-			centered(c, tr, "Armor " + armor, top, 0xFFB8C4D6, cfg.vitalsBackground);
+			top -= 11;
+			armor(c, tr, cfg, armor, top);
 		}
 		// something without health has only its name to show
 		if (cfg.vitalsName || max <= 0f) {
@@ -177,6 +186,71 @@ public final class PaneVitals {
 			centered(c, tr, e.getDisplayName().getString(), top, 0xFFFFFFFF, cfg.vitalsBackground);
 		}
 		c.getMatrices().popMatrix();
+	}
+
+	private static void icon(DrawContext c, String name, int x, int y) {
+		PaneCompat.rawSprites = true;
+		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.ofVanilla("hud/" + name), x, y, 9, 9);
+		PaneCompat.rawSprites = false;
+	}
+
+	/** Hearts as on your own HUD, ten to a row, growing upwards; returns the top of the highest row. */
+	private static int hearts(DrawContext c, TextRenderer tr, float health, float max, float extra, boolean back) {
+		int red = (int) Math.ceil(max / 2f);
+		int gold = (int) Math.ceil(extra / 2f);
+		int total = red + gold;
+		if (total > 40) {
+			// a boss would fill the screen: one heart and the number
+			int half = (tr.getWidth(points(health + extra)) + 11) / 2;
+			icon(c, "heart/full", -half, -9);
+			c.drawTextWithShadow(tr, points(health + extra), -half + 11, -8, 0xFFFFFFFF);
+			return -9;
+		}
+		int rows = (total + 9) / 10;
+		int gap = rows > 2 ? Math.max(3, 12 - rows) : 10;
+		int left = -(Math.min(10, total) * 8 + 1) / 2;
+		int hp = (int) Math.ceil(health);
+		int ab = (int) Math.ceil(extra);
+		// the upper rows first, so the lower ones lie in front like in the game
+		for (int i = total - 1; i >= 0; i--) {
+			int x = left + i % 10 * 8;
+			int y = -9 - i / 10 * gap;
+			icon(c, "heart/container", x, y);
+			int have = i < red ? hp - i * 2 : ab - (i - red) * 2;
+			String kind = i < red ? "heart/" : "heart/absorbing_";
+			if (have >= 2) {
+				icon(c, kind + "full", x, y);
+			} else if (have == 1) {
+				icon(c, kind + "half", x, y);
+			}
+		}
+		return -9 - (rows - 1) * gap;
+	}
+
+	private static void armor(DrawContext c, TextRenderer tr, PaneConfig cfg, int armor, int y) {
+		if (cfg.vitalsArmorStyle == 1) {
+			int icons = Math.max(1, Math.min(15, (armor + 1) / 2));
+			int left = -(icons * 8 + 1) / 2;
+			for (int i = 0; i < icons; i++) {
+				icon(c, armor - i * 2 >= 2 ? "armor_full" : "armor_half", left + i * 8, y);
+			}
+		} else if (cfg.vitalsArmorStyle == 2) {
+			centered(c, tr, "Armor " + armor, y, 0xFFB8C4D6, cfg.vitalsBackground);
+		} else {
+			String value = Integer.toString(armor);
+			int width = tr.getWidth(value) + 18;
+			int x = -width / 2;
+			PaneUi.rrect(c, x, y - 1.5f, width, 11.5f, 5.5f, 0xE0151821);
+			PaneUi.rrectBorder(c, x, y - 1.5f, width, 11.5f, 5.5f, 0.7f, 0xB08FB8FF);
+			// a shield: a square top that runs into a point
+			int sx = x + 5;
+			c.fill(sx, y + 1, sx + 7, y + 5, 0xFF8FB8FF);
+			c.fill(sx + 1, y + 5, sx + 6, y + 6, 0xFF8FB8FF);
+			c.fill(sx + 2, y + 6, sx + 5, y + 7, 0xFF8FB8FF);
+			c.fill(sx + 3, y + 7, sx + 4, y + 8, 0xFF8FB8FF);
+			c.fill(sx + 3, y + 2, sx + 4, y + 6, 0xFFE8F1FF);
+			c.drawTextWithShadow(tr, value, x + 14, y + 1, 0xFFE8F1FF);
+		}
 	}
 
 	private static void centered(DrawContext c, TextRenderer tr, String text, int y, int color, boolean back) {

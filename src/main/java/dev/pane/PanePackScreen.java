@@ -291,7 +291,11 @@ public final class PanePackScreen extends Screen {
 		}
 		boolean fits = pack.getCompatibility().isCompatible();
 		float tx = x + 54f;
-		float room = w - 54f - (on ? 48f : 30f);
+		Path file = !on && id.startsWith("file/") ? folder.resolve(id.substring(5)) : null;
+		// only what really lies in the folder; packs that come with a mod or the game have no file there
+		boolean removable = file != null && file.normalize().startsWith(folder.normalize())
+			&& java.nio.file.Files.exists(file);
+		float room = w - 54f - (on || removable ? 52f : 30f);
 		PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, pack.getDisplayName().getString(), room, 0.85f, true),
 			tx, y + 10f, PaneUi.TEXT, 0.85f, true);
 		String under = !fits ? "Made for another version"
@@ -319,6 +323,11 @@ public final class PanePackScreen extends Screen {
 			boolean sure = id.equals(asked);
 			button(c, "add." + id, sure ? "warn" : "plus", "", bx, y + 10f, 20f, 20f, sure || hot,
 				live ? () -> enable(pack) : null);
+			if (removable) {
+				boolean armed = id.equals(removing) && System.currentTimeMillis() < removingUntil;
+				button(c, "del." + id, armed ? "warn" : "bin", "", bx - 22f, y + 10f, 20f, 20f, armed,
+					live ? () -> delete(pack, file) : null);
+			}
 			return;
 		}
 		// up above down at the edge, so the name keeps its room
@@ -376,6 +385,31 @@ public final class PanePackScreen extends Screen {
 
 	private static boolean movable(List<ResourcePackProfile> packs, int from, int to) {
 		return to >= 0 && to < packs.size() && !packs.get(from).isPinned() && !packs.get(to).isPinned();
+	}
+
+	private String removing;
+	private long removingUntil;
+
+	/** Two clicks: the file is really gone afterwards. */
+	private void delete(ResourcePackProfile pack, Path file) {
+		if (!pack.getId().equals(removing) || System.currentTimeMillis() >= removingUntil) {
+			removing = pack.getId();
+			removingUntil = System.currentTimeMillis() + 3000L;
+			PaneToast.info("Click once more to delete " + pack.getDisplayName().getString());
+			return;
+		}
+		removing = null;
+		// the picture keeps nothing open, but a zip can stay locked for a moment on Windows
+		try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(file)) {
+			for (Path part : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+				java.nio.file.Files.delete(part);
+			}
+			organizer().pane$disabled().remove(pack);
+			PaneToast.info("Deleted " + pack.getDisplayName().getString());
+		} catch (java.io.IOException e) {
+			PaneToast.error("Could not delete it", "Another program may be using the file.");
+		}
+		rescan();
 	}
 
 	/** False the first time for a pack made for another version. */

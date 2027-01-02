@@ -36,6 +36,7 @@ final class PaneWardrobeTab {
 	private long previewResetAt;
 	private long refreshedAt;
 	private boolean elytra;
+	private boolean running;
 
 	PaneWardrobeTab(PaneTitleScreen screen) {
 		this.s = screen;
@@ -47,7 +48,7 @@ final class PaneWardrobeTab {
 
 	void turn(float dx, float dy) {
 		previewYaw += dx * 0.03f;
-		previewPitch = Math.max(-0.1f, Math.min(0.65f, previewPitch + dy * 0.01f));
+		previewPitch = Math.max(-1.35f, Math.min(1.35f, previewPitch + dy * 0.01f));
 	}
 
 	/** Stays the same when a skin or cape is renamed. */
@@ -72,7 +73,14 @@ final class PaneWardrobeTab {
 			PaneConfig.save();
 			loadLooks();
 		}, null);
-		PaneUi.rrect(c, x + 3f, y + 3f, 13f, 13f, 4f, PaneRender.lerp(0xE0151821, PaneUi.accent(), hv));
+		// appears and grows like the edit and delete buttons
+		float in = PaneAnim.appear(id.hashCode(), 16f);
+		float alpha = PaneUi.alpha;
+		PaneUi.alpha = alpha * in;
+		y -= (1f - in) * 5f;
+		float g = 1.2f * hv;
+		PaneUi.rrect(c, x + 3f - g, y + 3f - g, 13f + 2f * g, 13f + 2f * g, 4f + g,
+			PaneRender.lerp(0xE0151821, PaneUi.accent(), hv));
 		float cx = x + 9.5f;
 		float cy = y + 9.8f;
 		float[] px = new float[10];
@@ -89,6 +97,7 @@ final class PaneWardrobeTab {
 		if (on) {
 			PaneUi.disc(c, cx, cy, 2.2f, PaneUi.YELLOW);
 		}
+		PaneUi.alpha = alpha;
 	}
 
 	void loadLooks() {
@@ -213,8 +222,12 @@ final class PaneWardrobeTab {
 			if (id != null) {
 				// the outside of the cape: 10x16 at 1,1 of a 64x32 layout
 				c.getMatrices().pushMatrix();
-				c.getMatrices().translate(x + cellW / 2f - 20f, y + 7f);
-				c.getMatrices().scale(4f, 4f);
+				// grows, lifts and sways under the cursor, like a skin card
+				float sway = (float) Math.sin(System.currentTimeMillis() / 260.0) * 0.06f * hv;
+				c.getMatrices().translate(x + cellW / 2f, y + 7f - 2f * hv);
+				c.getMatrices().rotate(PaneAnim.enabled() ? sway : 0f);
+				c.getMatrices().scale(4f + 0.3f * hv, 4f + 0.3f * hv);
+				c.getMatrices().translate(-5f, 0f);
 				c.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, id, 0, 0, 1f, 1f, 10, 16, 64, 32,
 					PaneUi.a(0xFFFFFFFF));
 				c.getMatrices().popMatrix();
@@ -223,6 +236,15 @@ final class PaneWardrobeTab {
 				y + cellH - 11f, PaneUi.TEXT, 0.75f, false);
 			if (cape != null) {
 				star(c, "pane.cape.star." + i, x, y, cellW, cellH, PaneConfig.get().favoriteCapes, cape.png());
+			}
+			if (cape != null && cape.file() != null && (s.over(x, y, cellW, cellH)
+					&& s.over(r[0] + 3f, top, listW - 11f, view) || s.skins.armed(cape))) {
+				s.cardButton(c, "pane.cape.edit." + i, x + cellW - 31f, y + 3f, false, () -> s.skins.openRename(cape));
+				s.cardButton(c, "pane.cape.del." + i, x + cellW - 16f, y + 3f, true, () -> s.skins.deleteCape(cape));
+				if (s.skins.armed(cape)) {
+					PaneUi.rrect(c, x + 3f, y + 19f, cellW - 6f, 12f, 5f, 0xE69E332E);
+					s.centered(c, tr, "Click again", x + cellW / 2f, y + 22f, 0xFFFFFFFF, 0.65f, true);
+				}
 			}
 		}
 		s.endList(c);
@@ -473,7 +495,7 @@ final class PaneWardrobeTab {
 			previewYaw = 0.45f + s.ease(off, 0f, 12f);
 			previewPitch = s.ease(previewPitch, 0.2f, 12f);
 		}
-		float stageH = h - 84f;
+		float stageH = h - 104f;
 		s.area("pane.ward.turn", x + 2f, y + 18f, w - 4f, stageH, () -> {
 			s.drag = PaneTitleScreen.Drag.PREVIEW;
 			previewResetAt = 0L;
@@ -493,6 +515,8 @@ final class PaneWardrobeTab {
 			}
 			if (id != null) {
 				previewModel.elytra = elytra;
+				previewModel.running = running;
+				previewModel.mid = 16f;
 				previewModel.model(c, id, slim, x + w / 2f, feet, unit, previewYaw, previewPitch);
 			}
 		} catch (Throwable t) {
@@ -511,6 +535,8 @@ final class PaneWardrobeTab {
 			PaneUi.line(d, cx, cy - 6f, cx, cy - 3.6f, 1.1f, col);
 			PaneUi.line(d, cx, cy + 3.6f, cx, cy + 6f, 1.1f, col);
 		}, PaneUi.TEXT);
+		s.settingSwitch(c, tr, "pane.ward.run", "Running", x + 1f, y + h - 82f, w + 3f, running,
+			() -> running = !running);
 		s.settingSwitch(c, tr, "pane.ward.elytra", "Elytra", x + 1f, y + h - 62f, w + 3f, elytra, () -> {
 			elytra = !elytra;
 			if (elytra) {

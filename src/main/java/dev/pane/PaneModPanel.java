@@ -104,12 +104,20 @@ final class PaneModPanel {
 			case "chattime" -> "Chat Timestamps";
 			case "crosshair" -> "Custom Crosshair";
 			case "avatars" -> "Chat Avatars";
+			case "totem" -> "Totem Pop";
+			case "gui" -> "Custom GUIs";
 			default -> id;
 		};
 	}
 
 	static String icon(String id) {
 		PaneHud.Mod m = hud(id);
+		if ("totem".equals(id)) {
+			return "m_totems";
+		}
+		if ("gui".equals(id)) {
+			return "m_box";
+		}
 		return "m_" + (m != null ? m.name().toLowerCase() : id);
 	}
 
@@ -136,6 +144,8 @@ final class PaneModPanel {
 			case "chattime" -> cfg.chatTime;
 			case "crosshair" -> cfg.crosshair;
 			case "avatars" -> cfg.chatAvatars;
+			case "totem" -> cfg.totemPop;
+			case "gui" -> cfg.themedGuis;
 			default -> null;
 		};
 	}
@@ -162,6 +172,8 @@ final class PaneModPanel {
 				case "chattime" -> cfg.chatTime = !cfg.chatTime;
 				case "crosshair" -> cfg.crosshair = !cfg.crosshair;
 				case "avatars" -> cfg.chatAvatars = !cfg.chatAvatars;
+				case "totem" -> cfg.totemPop = !cfg.totemPop;
+				case "gui" -> cfg.themedGuis = !cfg.themedGuis;
 				default -> {
 				}
 			}
@@ -229,17 +241,18 @@ final class PaneModPanel {
 			int style = PaneHud.style(mod);
 			if (mod == PaneHud.Mod.ARMOR) {
 				section(out, "Content");
-				// only the first style has bars
-				if (style == 0) {
-					toggle(out, "m_armor", "Progress bars", hud.bar, () -> hud.bar = !hud.bar);
-				}
+				toggle(out, "m_armor", "Progress bars", hud.bar, () -> hud.bar = !hud.bar);
 				toggle(out, "m_armor", "Numbers", hud.numbers, () -> hud.numbers = !hud.numbers);
+				toggle(out, "m_armor", "Hide empty slots", hud.hideEmpty, () -> hud.hideEmpty = !hud.hideEmpty);
+				if (PaneHud.vanilla(mod)) {
+					toggle(out, "m_armor", "Upright", hud.vertical, () -> hud.vertical = !hud.vertical);
+				}
 			}
 			if (mod == PaneHud.Mod.EFFECTS) {
 				section(out, "Content");
 				toggle(out, "m_effects", "Timer", hud.timer, () -> hud.timer = !hud.timer);
 				// the Text style has no bar
-				if (style < 2) {
+				if (style != 2) {
 					toggle(out, "m_effects", "Time bar", hud.bar, () -> hud.bar = !hud.bar);
 				}
 			}
@@ -265,6 +278,16 @@ final class PaneModPanel {
 			case "chattime" -> chatTime(out, cfg);
 			case "crosshair" -> crosshair(out, cfg);
 			case "avatars" -> avatars(out, cfg);
+			case "totem" -> {
+				section(out, "When a totem pops");
+				slider(out, "size", "Size", Math.round(cfg.totemSize * 100f) + "%", (cfg.totemSize - 0.2f) / 0.8f,
+					v -> cfg.totemSize = 0.2f + Math.round(v * 16f) / 20f);
+				toggle(out, "m_totems", "Particles", cfg.totemParticles,
+					() -> cfg.totemParticles = !cfg.totemParticles);
+				row(out, Kind.NOTE, null, "The switch at the top hides the item animation completely.");
+			}
+			case "gui" -> row(out, Kind.NOTE, null,
+				"Pane's own look for inventories, chests and other game screens.");
 			case "layers" -> {
 				section(out, "Look");
 				slider(out, "size", "Thickness", Math.round(cfg.layersDepth * 100) + "%", cfg.layersDepth - 1f,
@@ -333,6 +356,7 @@ final class PaneModPanel {
 				section(out, "How");
 				toggle(out, "m_warnings", "Red message", cfg.warnPill, () -> cfg.warnPill = !cfg.warnPill);
 				toggle(out, "m_armor", "Marker at armor", cfg.warnMarker, () -> cfg.warnMarker = !cfg.warnMarker);
+				toggle(out, "m_armor", "Fly-in animation", cfg.warnFly, () -> cfg.warnFly = !cfg.warnFly);
 				toggle(out, "sound", "Alarm sound", cfg.warnSound, () -> cfg.warnSound = !cfg.warnSound);
 				Row test = row(out, Kind.BUTTON, "m_warnings", "Show an example");
 				test.run = PaneWarnings::example;
@@ -432,7 +456,8 @@ final class PaneModPanel {
 		slider(out, "distance", "Distance", cfg.vitalsRange + " blocks", (cfg.vitalsRange - 8) / 56f,
 			v -> cfg.vitalsRange = 8 + Math.round(v * 14f) * 4);
 		section(out, "Look");
-		choice(out, "style", "Style", cfg.vitalsStyle, i -> cfg.vitalsStyle = i, "Bar", "Number", "Hearts");
+		choice(out, "style", "Style", cfg.vitalsStyle, i -> cfg.vitalsStyle = i, "Bar", "Number", "Hearts",
+			"Vanilla");
 		choice(out, "m_vitals", "Text on bar", cfg.vitalsValue, i -> cfg.vitalsValue = i, "Off", "Health", "%");
 		slider(out, "size", "Bar width", cfg.vitalsWidth + " px", (cfg.vitalsWidth - 20) / 60f,
 			v -> cfg.vitalsWidth = 20 + Math.round(v * 12f) * 5);
@@ -440,11 +465,16 @@ final class PaneModPanel {
 			v -> cfg.vitalsHeight = 2 + Math.round(v * 6f));
 		slider(out, "distance", "Height above", Math.round(cfg.vitalsLift * 10f) / 10f + " blocks",
 			cfg.vitalsLift / 1.5f, v -> cfg.vitalsLift = Math.round(v * 15f) / 10f);
-		toggle(out, "size", "Smaller when far", cfg.vitalsScale, () -> cfg.vitalsScale = !cfg.vitalsScale);
+		choice(out, "distance", "When far", cfg.vitalsScaleMode, i -> cfg.vitalsScaleMode = i, "Same", "Smaller",
+			"True size");
 		toggle(out, "background", "Background", cfg.vitalsBackground,
 			() -> cfg.vitalsBackground = !cfg.vitalsBackground);
 		toggle(out, "m_vitals", "Name", cfg.vitalsName, () -> cfg.vitalsName = !cfg.vitalsName);
 		toggle(out, "m_armor", "Armor points", cfg.vitalsArmor, () -> cfg.vitalsArmor = !cfg.vitalsArmor);
+		if (cfg.vitalsArmor) {
+			choice(out, "style", "Armor look", cfg.vitalsArmorStyle, i -> cfg.vitalsArmorStyle = i, "Badge",
+				"Vanilla", "Text");
+		}
 		toggle(out, "color", "Colour follows health", cfg.vitalsByHealth,
 			() -> cfg.vitalsByHealth = !cfg.vitalsByHealth);
 		if (!cfg.vitalsByHealth) {
@@ -512,14 +542,21 @@ final class PaneModPanel {
 	}
 
 	private static void box(List<Row> out, PaneConfig cfg) {
-		row(out, Kind.NOTE, null, "Point at a shulker box to see its items.");
+		row(out, Kind.NOTE, null, "Point at a shulker box to see its items. Hold Ctrl to keep it open and point inside.");
 		section(out, "Preview");
 		choice(out, "mode", "Show", cfg.boxWhen, i -> cfg.boxWhen = i, "Shift", "Always");
 		choice(out, "style", "Layout", cfg.boxLayout, i -> cfg.boxLayout = i, "Slots", "Totals");
 		toggle(out, "background", "Box colour", cfg.boxTint, () -> cfg.boxTint = !cfg.boxTint);
-		toggle(out, "m_box", "Hide the text list", cfg.boxHideList, () -> cfg.boxHideList = !cfg.boxHideList);
+		choice(out, "m_box", "Text list", cfg.boxHideList ? 2 : cfg.boxListPlace, i -> {
+			cfg.boxHideList = i == 2;
+			if (i < 2) {
+				cfg.boxListPlace = i;
+			}
+		}, "Above", "Below", "Off");
 		toggle(out, "m_box", "Ender chest too", cfg.boxEnder, () -> cfg.boxEnder = !cfg.boxEnder);
 		section(out, "In your inventory");
+		toggle(out, "background", "Colour when opened", cfg.boxScreenTint,
+			() -> cfg.boxScreenTint = !cfg.boxScreenTint);
 		choice(out, "m_box", "Item on box", cfg.boxIcon, i -> cfg.boxIcon = i, "Off", "Most", "First");
 	}
 
