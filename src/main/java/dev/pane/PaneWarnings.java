@@ -374,15 +374,40 @@ public final class PaneWarnings {
 	}
 
 	private static final Map<Identifier, Mark> MARKS = new LinkedHashMap<>();
-	/** Where each effect's icon stands in the Effects HUD: x, y and scale, and when that was seen. */
+	/** The four corners of each effect in the Effects HUD (x, y pairs) and the scale, and when that was seen. */
 	private static final Map<Identifier, float[]> EFFECT_AT = new HashMap<>();
 	private static final Map<Identifier, Long> EFFECT_SEEN = new HashMap<>();
 
-	static void effectTarget(DrawContext c, Identifier icon, float x, float y) {
+	static void effectTarget(DrawContext c, Identifier icon, float left, float top, float right, float bottom) {
 		var m = c.getMatrices();
-		var at = m.transformPosition(x, y, new org.joml.Vector2f());
-		EFFECT_AT.put(icon, new float[] {at.x, at.y, (float) Math.hypot(m.m00(), m.m01())});
+		float[] at = corners(left, top, right, bottom);
+		var point = new org.joml.Vector2f();
+		for (int i = 0; i < 8; i += 2) {
+			m.transformPosition(at[i], at[i + 1], point);
+			at[i] = point.x;
+			at[i + 1] = point.y;
+		}
+		at[8] = (float) Math.hypot(m.m00(), m.m01());
+		EFFECT_AT.put(icon, at);
 		EFFECT_SEEN.put(icon, System.currentTimeMillis());
+	}
+
+	/** Top right, top left, bottom right, bottom left, just inside the edges; the last place is for the scale. */
+	private static float[] corners(float left, float top, float right, float bottom) {
+		return new float[] {right - 1f, top + 1f, left + 1f, top + 1f, right - 1f, bottom - 1f, left + 1f, bottom - 1f, 1f};
+	}
+
+	/** The first corner where the badge and its ring are fully on screen, as {x, y, scale}. */
+	private static float[] onScreen(float[] at, int sw, int sh) {
+		float reach = 4f * at[8] * 1.4f;
+		for (int i = 0; i < 8; i += 2) {
+			if (at[i] - reach >= 0f && at[i] + reach <= sw && at[i + 1] - reach >= 0f && at[i + 1] + reach <= sh) {
+				return new float[] {at[i], at[i + 1], at[8]};
+			}
+		}
+		// no corner has room: as close to the first one as the screen allows
+		return new float[] {Math.max(reach, Math.min(sw - reach, at[0])), Math.max(reach, Math.min(sh - reach, at[1])),
+			at[8]};
 	}
 
 	private static Mark flyEffect(Identifier icon, String name, int color, int ticks) {
@@ -446,7 +471,9 @@ public final class PaneWarnings {
 			int y = helps ? 1 : 27;
 			if (InGameHud.getEffectTexture(e.getEffectType()).equals(icon)) {
 				float[] shift = PaneVanilla.offset(PaneVanilla.Part.EFFECTS);
-				return new float[] {x + 22f + Math.round(shift[0] * sw), y + 2f + Math.round(shift[1] * sh), 1f};
+				float left = x + Math.round(shift[0] * sw);
+				float top = y + Math.round(shift[1] * sh);
+				return corners(left + 1f, top + 1f, left + 23f, top + 23f);
 			}
 		}
 		return null;
@@ -473,9 +500,7 @@ public final class PaneWarnings {
 				continue;
 			}
 			float[] to = now - EFFECT_SEEN.getOrDefault(icon, 0L) < 250L ? EFFECT_AT.get(icon) : vanillaCorner(icon, sw, sh);
-			if (to == null) {
-				to = new float[] {sw / 2f, sh * 0.12f, 1f};
-			}
+			to = to == null ? new float[] {sw / 2f, sh * 0.12f, 1f} : onScreen(to, sw, sh);
 			float end = 4f * to[2];
 			float x = to[0];
 			float y = to[1];

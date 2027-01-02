@@ -30,6 +30,9 @@ public abstract class ScreenMixin {
 	@Inject(method = "renderWithTooltip", at = @At("TAIL"), require = 0)
 	private void pane$reveal(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		dev.pane.PaneOpenFx.reveal(context, this.width, this.height);
+		if ((Object) this instanceof net.minecraft.client.gui.screen.world.SelectWorldScreen) {
+			dev.pane.PaneWorldOrder.frame(mouseY);
+		}
 	}
 
 	/** Outside a world every menu stands in front of the same miniature world as the main menu. */

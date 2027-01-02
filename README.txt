@@ -1,4 +1,4 @@
-Pane 1.18.2
+Pane 1.19.0
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -13,6 +13,11 @@ preview.
 click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
 with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
 settings only while the Totems mod is on.
+
+1.19.0: your own order of singleplayer worlds (drag or arrows), the music folder is filled with Minecraft's music,
+sprint jump in the wardrobe with a cape that swings as you turn the figure, smoother and better lit preview, elytra
+visible from the front, account capes before your own, effect warning badge stays on screen, new restart icon (the pause
+menu button is gone) and world icons stay after "Get worlds".
 
 1.18.2: a Versions tab on project pages, cards are no longer cut off at the top of the browser, rounded banners and
 gallery pictures, Essential's server tabs sit above the list, and the globe icon stays inside its circle.

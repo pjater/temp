@@ -922,8 +922,8 @@ public final class PaneBrowserScreen extends Screen {
 	public void close() {
 		PaneSearch.blur();
 		PaneDrop.close();
-		// the world list only reads the saves folder when it is made
-		if (added && kind == PaneStore.Kind.WORLD && parent instanceof SelectWorldScreen) {
+		// always a new world list: the old one has thrown its icons away, and does not see new worlds
+		if (parent instanceof SelectWorldScreen) {
 			client.setScreen(new SelectWorldScreen(new PaneTitleScreen()));
 		} else {
 			PackScreen packs = parent instanceof PanePackScreen own ? own.vanilla

@@ -34,8 +34,8 @@ import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
- * The menu music player: your own mp3 / ogg / wav files from config/pane/music, followed by
- * Minecraft's menu music. All methods are called on the client thread; only decoding runs in the background.
+ * The menu music player: the mp3 / ogg / wav files in config/pane/music. The first time, Minecraft's background
+ * music is copied there; with an empty folder the game's menu music plays. All methods are called on the client thread; only decoding runs in the background.
  */
 public final class PaneMusic {
 	private record Track(String title, String artist, Path file, Identifier asset) {
@@ -53,6 +53,7 @@ public final class PaneMusic {
 	private static boolean loading;
 	private static boolean muted;
 	private static int failures;
+	private static boolean filling;
 
 	private PaneMusic() {
 	}
@@ -63,12 +64,65 @@ public final class PaneMusic {
 
 	/** Starts the first song the first time the menu opens; later calls only pick up new files. */
 	public static void init() {
+		fill();
 		scan();
 		if (!started && !TRACKS.isEmpty()) {
 			started = true;
 			wantPlay = true;
 			load(0);
 		}
+	}
+
+	/**
+	 * Copies the game's background music into the music folder, once. Songs you delete afterwards stay away: the
+	 * marker file says it has been done.
+	 */
+	private static void fill() {
+		Path marker = folder().resolve(".minecraft-music");
+		if (filling || Files.exists(marker)) {
+			return;
+		}
+		filling = true;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		var found = mc.getResourceManager().findResources("sounds/music",
+			id -> id.getNamespace().equals("minecraft") && id.getPath().endsWith(".ogg")
+				&& (id.getPath().startsWith("sounds/music/menu/") || id.getPath().startsWith("sounds/music/game/")));
+		Thread t = new Thread(() -> {
+			boolean complete = !found.isEmpty();
+			try {
+				Files.createDirectories(folder());
+				for (var entry : found.entrySet()) {
+					String path = entry.getKey().getPath();
+					String inner = path.substring("sounds/".length(), path.length() - ".ogg".length());
+					// the game's own "Artist - Title", as its music toast shows it
+					String key = inner.replace('/', '.');
+					String name = net.minecraft.client.resource.language.I18n.hasTranslation(key)
+						? net.minecraft.client.resource.language.I18n.translate(key)
+						: "Minecraft - " + inner.substring(inner.lastIndexOf('/') + 1).replace('_', ' ');
+					name = name.replaceAll("[^\\p{L}\\p{N} ._'()-]", "").trim();
+					Path target = folder().resolve(name + ".ogg");
+					if (Files.exists(target)) {
+						continue;
+					}
+					Path part = folder().resolve(name + ".part");
+					try (InputStream in = entry.getValue().getInputStream()) {
+						Files.copy(in, part, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+						Files.move(part, target);
+					} catch (IOException e) {
+						complete = false;
+						Files.deleteIfExists(part);
+					}
+				}
+				if (complete) {
+					Files.createFile(marker);
+				}
+			} catch (IOException e) {
+				System.err.println("[Pane] Could not copy the game's music: " + e);
+			}
+			mc.execute(PaneMusic::scan);
+		}, "Pane music copy");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	private static void scan() {
@@ -91,13 +145,21 @@ public final class PaneMusic {
 		} catch (IOException ignored) {
 		}
 		String[] names = {"Mutation", "Moog City 2", "Beginning 2", "Floating Trees"};
-		for (int i = 0; i < names.length; i++) {
+		boolean none = TRACKS.isEmpty();
+		for (int i = 0; none && i < names.length; i++) {
 			Identifier id = Identifier.of("minecraft", "sounds/music/menu/menu" + (i + 1) + ".ogg");
 			if (MinecraftClient.getInstance().getResourceManager().getResource(id).isPresent()) {
 				TRACKS.add(new Track(names[i], "C418", null, id));
 			}
 		}
-		index = Math.max(0, TRACKS.indexOf(current));
+		int at = TRACKS.indexOf(current);
+		// the same song can move from the game's files to the folder while it plays
+		for (int i = 0; at < 0 && current != null && i < TRACKS.size(); i++) {
+			if (TRACKS.get(i).title().equals(current.title())) {
+				at = i;
+			}
+		}
+		index = Math.max(0, at);
 	}
 
 	public static String title() {

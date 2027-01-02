@@ -150,6 +150,8 @@ final class PaneWardrobeTab {
 
 	void render(DrawContext c, TextRenderer tr) {
 		refreshWardrobe();
+		// asked for already, so your capes are there when you open that tab
+		PaneCape.list();
 		float[] r = s.panel(c, tr, "Wardrobe");
 		float previewW = Math.max(130f, Math.min(230f, r[2] * 0.42f));
 		float listW = r[2] - previewW - 8f;
@@ -483,9 +485,9 @@ final class PaneWardrobeTab {
 		}, PaneUi.TEXT);
 	}
 
-	/** A click without dragging on the large figure: jump, and spin around while sprinting. */
+	/** A click without dragging on the large figure: a sprint jump. */
 	void poke() {
-		previewModel.jump(running);
+		previewModel.jump();
 	}
 
 	/** Your current skin, large. Drag to turn it; the switch keeps it turning. */
@@ -511,8 +513,9 @@ final class PaneWardrobeTab {
 			previewResetAt = 0L;
 			s.ownSound = true;
 		}, null);
-		float unit = Math.max(1.5f, Math.min((stageH - 12f) / 36f, (w - 12f) / 19f));
-		float feet = y + 18f + stageH / 2f + 16f * unit;
+		// room above the head for the jump
+		float unit = Math.max(1.5f, Math.min((stageH - 10f) / 43f, (w - 12f) / 19f));
+		float feet = y + 18f + stageH / 2f + 18f * unit;
 		PaneUi.ellipse(c, x + w / 2f, feet + unit, 9f * unit, 2.6f * unit, 0x55000000);
 		try {
 			Identifier picked = PaneWardrobe.worn(s.username);

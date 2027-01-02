@@ -39,8 +39,7 @@ final class PaneIcons {
 			case "gear" -> gear(g);
 			case "fullscreen" -> fullscreen(g);
 			case "power" -> power(g);
-			case "restart" -> strokes(g, new double[] {12.3, 5.5, 13, 8, 12.3, 10.5, 10.5, 12.3, 8, 13, 5.5, 12.3, 3.7, 10.5,
-				3, 8, 3.7, 5.5, 5.5, 3.7, 8, 3}, new double[] {6.2, 1.2, 8.4, 3, 6.2, 4.8});
+			case "restart" -> restart(g);
 			case "camera" -> camera(g);
 			case "speaker" -> speaker(g, false);
 			case "muted" -> speaker(g, true);
@@ -265,6 +264,21 @@ final class PaneIcons {
 		p.lineTo(5.8, 6.2);
 		p.closePath();
 		g.fill(p);
+	}
+
+	/** A round arrow, clockwise, with a solid head. */
+	private static void restart(Graphics2D g) {
+		stroke(g, 1.7f);
+		// open at the top right, where the head sits
+		g.draw(new Arc2D.Double(2.8, 3.0, 10.4, 10.4, 90, 300, Arc2D.OPEN));
+		Path2D.Double head = new Path2D.Double();
+		head.moveTo(7.4, 0.6);
+		head.lineTo(11.2, 3.0);
+		head.lineTo(7.4, 5.4);
+		head.closePath();
+		g.fill(head);
+		stroke(g, 0.8f);
+		g.draw(head);
 	}
 
 	private static void pause(Graphics2D g) {

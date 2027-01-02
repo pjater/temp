@@ -37,7 +37,13 @@ final class PanePlayer {
 	/** Forward lean of everything above the hips while sprinting. */
 	private float lean;
 	private long jumpAt;
-	private boolean spinning;
+	/** How the cape swings because the figure is moved: away from the back, and sideways. */
+	private float lift, liftSpeed, sway, swaySpeed;
+	private float lastTurn, lastPitch;
+	private long movedAt;
+	/** Blocks above the ground for every tick of a jump in the game. */
+	private static final float[] HOP = {0f, 0.42f, 0.753f, 1.001f, 1.166f, 1.249f, 1.252f, 1.176f, 1.025f, 0.797f,
+		0.496f, 0.121f, 0f};
 	private long waveAt = System.currentTimeMillis() + 1_200L;
 	private float headYaw;
 	private float headPitch;
@@ -58,24 +64,61 @@ final class PanePlayer {
 		boolean direct = !PaneAnim.enabled() || now - easedAt > 400L;
 		float dt = Math.min(0.05f, (now - easedAt) / 1000f);
 		easedAt = now;
-		runStep = direct ? (running ? 1f : 0f) : PaneAnim.clamp01(runStep + (running ? dt : -dt) / 0.45f);
+		// a jump is a sprint jump: the figure breaks into a run for it
+		boolean jumping = now - jumpAt < 650L;
+		boolean fast = running || jumping;
+		runStep = direct ? (fast ? 1f : 0f)
+			: PaneAnim.clamp01(runStep + (fast ? dt / (jumping ? 0.12f : 0.45f) : -dt / 0.45f));
 		wingStep = direct ? (elytra ? 1f : 0f) : PaneAnim.clamp01(wingStep + (elytra ? dt : -dt) / 0.6f);
 		run = runStep * runStep * (3f - 2f * runStep);
 		wing = wingStep * wingStep * (3f - 2f * wingStep);
 	}
 
 	void jump() {
-		jump(false);
-	}
-
-	/** A hop; with spin also one full turn in the air. */
-	void jump(boolean spin) {
 		if (System.currentTimeMillis() - jumpAt < 600L) {
 			return;
 		}
 		jumpAt = System.currentTimeMillis();
-		spinning = spin;
 		waveAt = jumpAt + 500L;
+	}
+
+	/** Height in blocks at this point (0..1) of a jump. */
+	private static float hop(float j) {
+		float t = PaneAnim.clamp01(j) * (HOP.length - 1);
+		int i = Math.min(HOP.length - 2, (int) t);
+		return HOP[i] + (HOP[i + 1] - HOP[i]) * (t - i);
+	}
+
+	/** Like in the game the cape lags behind: it flies out when you turn the figure, and lifts while it falls. */
+	private void swing(float turn, float pitch, float j) {
+		long now = System.currentTimeMillis();
+		if (!PaneAnim.enabled() || now - movedAt > 250L) {
+			movedAt = now;
+			lastTurn = turn;
+			lastPitch = pitch;
+			lift = liftSpeed = sway = swaySpeed = 0f;
+			return;
+		}
+		float dt = Math.min(0.05f, (now - movedAt) / 1000f);
+		if (dt <= 0f) {
+			return;
+		}
+		movedAt = now;
+		float full = (float) Math.PI * 2f;
+		float turned = ((turn - lastTurn) % full + full * 1.5f) % full - full / 2f;
+		float turnSpeed = turned / dt;
+		float tiltSpeed = (pitch - lastPitch) / dt;
+		lastTurn = turn;
+		lastPitch = pitch;
+		float fall = j < 0f ? 0f : (hop(j) - hop(j + 1f / 12f));
+		float liftTo = Math.min(1.1f, Math.abs(turnSpeed) * 0.12f + Math.abs(tiltSpeed) * 0.35f)
+			+ Math.max(-0.08f, Math.min(0.7f, fall * 2f));
+		float swayTo = Math.max(-0.5f, Math.min(0.5f, turnSpeed * 0.07f));
+		// a soft spring, so it swings back a little after you stop
+		liftSpeed += ((liftTo - lift) * 70f - liftSpeed * 9f) * dt;
+		lift += liftSpeed * dt;
+		swaySpeed += ((swayTo - sway) * 70f - swaySpeed * 9f) * dt;
+		sway += swaySpeed * dt;
 	}
 
 	/**
@@ -137,22 +180,18 @@ final class PanePlayer {
 		ease();
 		long now = System.currentTimeMillis();
 		float j = PaneAnim.enabled() && now - jumpAt < 600L ? (now - jumpAt) / 600f : -1f;
-		float jump = j < 0f ? 0f : 4f * j * (1f - j) * 6f;
+		// 11 skin pixels at the top: the game's jump, a little lower so the head stays in the frame
+		float jump = j < 0f ? 0f : hop(j) / 1.252f * 11f;
 		yaw = turn;
-		// one full turn, slow at take-off and landing
-		float shown = j >= 0f && spinning ? turn + j * j * (3f - 2f * j) * (float) (Math.PI * 2) : turn;
-		yaw = shown;
+		swing(turn, pitch, j);
 		// the numbers of the game's sprint: one step in about 0.47 s, legs swing further than arms
 		double phase = (now % 600_000L) / 75.0;
 		float step = (float) Math.sin(phase) * run;
 		stride = step * 1.4f;
 		lean = 0.14f * run;
-		float bob = Math.abs((float) Math.cos(phase)) * 0.9f * run;
-		float cheer = j < 0f ? 0f : (float) Math.sin(j * Math.PI) * 1.2f;
-		List<Part> parts = parts(slim ? 3f : 4f, -step, -0.06f - cheer, step, 0.06f + cheer, -0.1f * run,
-			0f, 0f);
+		float bob = j < 0f ? Math.abs((float) Math.cos(phase)) * 0.9f * run : 0f;
+		List<Part> parts = parts(slim ? 3f : 4f, -step, -0.06f, step, 0.06f, -0.1f * run, 0f, 0f);
 		flatOrSolid(c, skin, slim, parts, px, py - (jump + bob) * unit, unit);
-		yaw = turn;
 	}
 
 	private void flatOrSolid(DrawContext c, Identifier skin, boolean slim, List<Part> parts, float px, float py,
@@ -180,10 +219,8 @@ final class PanePlayer {
 		// at rest 6 degrees off the back; sprinting about 48 degrees, moving a little with every step
 		float sprint = 0.84f + 0.055f * (float) Math.sin((now % 600_000L) / 75.0);
 		float fly = 0.105f + (sprint - 0.105f) * run;
-		if (PaneAnim.enabled() && now - jumpAt < 600L) {
-			fly += 0.5f * (float) Math.sin((now - jumpAt) / 600f * Math.PI);
-		}
-		return new Part(-5, 8, -3.4f, 10, 16, 1, 0, 0, 0, 0, 0, 24, fly, 0, 0, -2.4f);
+		fly = Math.max(0.06f, Math.min(1.5f, fly + lift));
+		return new Part(-5, 8, -3.4f, 10, 16, 1, 0, 0, 0, 0, 0, 24, fly, 0, sway, -2.4f);
 	}
 
 	private void cape(DrawContext c, float px, float py, float unit) {
@@ -245,7 +282,7 @@ final class PanePlayer {
 		int w = (mirror ? -10 : 10) * k;
 		add(faces, place(p, x1, y1, z), place(p, x0, y1, z), place(p, x1, y0, z), (mirror ? 46 : 36) * k, 2 * k, w, 20 * k,
 			0f, tex, false);
-		add(faces, place(p, x0, y1, z), place(p, x1, y1, z), place(p, x0, y0, z), (mirror ? 34 : 24) * k, 2 * k, w, 20 * k,
+		add(faces, place(p, x0, y1, z), place(p, x1, y1, z), place(p, x0, y0, z), (mirror ? 36 : 46) * k, 2 * k, -w, 20 * k,
 			-0.06f, tex, false);
 	}
 
@@ -263,13 +300,15 @@ final class PanePlayer {
 	/** What the texture holds now, so only changed pixels are written. */
 	private int[] written;
 	private float[] depth;
+	private int[] large;
 	private int canvasW, canvasH;
 	private long drawn;
 
 	/** Draws the whole figure with a depth buffer; false when the flat drawing has to be used. */
 	private boolean solid(DrawContext c, Identifier skin, boolean slim, List<Part> parts, float px, float py,
 			float unit) {
-		if (!layers || !PaneConfig.get().skinLayers) {
+		// the large figures always use this renderer; without 3D layers the outer layer is simply flat
+		if (!layers) {
 			return false;
 		}
 		int[] pixels = PaneSkinLayers.pixels(skin);
@@ -299,17 +338,18 @@ final class PanePlayer {
 				add(faces, a, b, d, q.u(), q.v(), 1, 1, q.ny() > 0f ? 0.08f : (q.ny() < 0f ? -0.18f : 0f), tex, false);
 			}
 		}
-		// one texture pixel per screen pixel; only very large figures are painted at half size
-		float full = Math.min(34f, unit * PaneUi.px);
-		float scale = full > 24f ? full / 2f : full;
+		// one canvas pixel per screen pixel
+		float scale = Math.min(34f, unit * PaneUi.px);
 		int w = (int) Math.ceil(40f * scale);
-		int h = (int) Math.ceil(52f * scale);
+		int h = (int) Math.ceil(64f * scale);
+		// painted larger and averaged down for smooth edges, unless the figure is huge
+		int smooth = w * h <= 900_000 ? 2 : 1;
 		if (canvas == null || w != canvasW || h != canvasH) {
 			canvasW = w;
 			canvasH = h;
 			out = new int[w * h];
 			written = new int[w * h];
-			depth = new float[w * h];
+			depth = null;
 			if (canvasId == null) {
 				canvasId = Identifier.of("pane", "figure/" + (textures++));
 			}
@@ -321,7 +361,15 @@ final class PanePlayer {
 		// every frame that differs, so the movement is as smooth as the game itself
 		if (key != drawn) {
 			drawn = key;
-			PaneRaster.render(out, depth, w, h, faces, 20f * scale, 44f * scale, scale);
+			if (depth == null || depth.length != w * h * smooth * smooth) {
+				depth = new float[w * h * smooth * smooth];
+				large = smooth == 1 ? null : new int[w * h * smooth * smooth];
+			}
+			PaneRaster.render(smooth == 1 ? out : large, depth, w * smooth, h * smooth, faces, 20f * scale * smooth,
+				56f * scale * smooth, scale * smooth);
+			if (smooth > 1) {
+				PaneRaster.shrink(large, out, w, h, smooth);
+			}
 			NativeImage image = canvas.getImage();
 			for (int y = 0; y < h; y++) {
 				for (int x = 0; x < w; x++) {
@@ -338,7 +386,7 @@ final class PanePlayer {
 		m.pushMatrix();
 		// on whole screen pixels, otherwise the edges shimmer
 		m.translate(Math.round((px - 20f * unit) * PaneUi.px) / PaneUi.px,
-			Math.round((py - 44f * unit) * PaneUi.px) / PaneUi.px);
+			Math.round((py - 56f * unit) * PaneUi.px) / PaneUi.px);
 		m.scale(unit / scale, unit / scale);
 		c.drawTexture(RenderPipelines.GUI_TEXTURED, canvasId, 0, 0, 0f, 0f, w, h, w, h, PaneUi.a(0xFFFFFFFF));
 		m.popMatrix();
@@ -365,8 +413,13 @@ final class PanePlayer {
 		float x = a[0], y = -((a[1] - mid) * cosP - a[2] * sinP + mid), z = a[2] * cosP + a[1] * sinP;
 		float ux = b[0] - x, uy = -((b[1] - mid) * cosP - b[2] * sinP + mid) - y;
 		float vx = d[0] - x, vy = -((d[1] - mid) * cosP - d[2] * sinP + mid) - y;
-		float side = ux / (float) Math.max(0.001, Math.hypot(ux, uy));
-		float light = PaneAnim.clamp01(0.86f + 0.14f * side + shade);
+		// light from above, in front and a little to the right, so every side of the figure can be told apart
+		float ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2];
+		float fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
+		float nx = fy * ez - fz * ey, ny = fz * ex - fx * ez, nz = fx * ey - fy * ex;
+		float length = (float) Math.max(0.0001, Math.sqrt(nx * nx + ny * ny + nz * nz));
+		float facing = (nx * 0.34f + ny * 0.72f + nz * 0.6f) / length;
+		float light = PaneAnim.clamp01(0.7f + 0.48f * Math.max(0f, facing) + shade * 0.25f);
 		faces.add(new PaneRaster.Face(x, y, z, ux, uy, b[2] * cosP + b[1] * sinP - z, vx, vy,
 			d[2] * cosP + d[1] * sinP - z, u, v, tw, th, light, tex, opaque));
 	}
@@ -447,7 +500,7 @@ final class PanePlayer {
 		float x0 = p.x0(), x1 = p.x0() + p.w(), y0 = p.y0(), y1 = p.y0() + p.h(), z = p.z0();
 		// a flat wing; only the side that faces the camera is drawn
 		face(c, id, p, px, py, unit, x1, y1, z, x0, y1, z, x1, y0, z, mirror ? 46 : 36, 2, mirror ? -10 : 10, 20, 32);
-		face(c, id, p, px, py, unit, x0, y1, z, x1, y1, z, x0, y0, z, mirror ? 34 : 24, 2, mirror ? -10 : 10, 20, 32);
+		face(c, id, p, px, py, unit, x0, y1, z, x1, y1, z, x0, y0, z, mirror ? 36 : 46, 2, mirror ? 10 : -10, 20, 32);
 	}
 
 	private void box(DrawContext c, Identifier skin, Part p, int u, int v, float grow, float px, float py, float unit) {

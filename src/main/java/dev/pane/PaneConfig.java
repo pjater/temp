@@ -305,6 +305,8 @@ public class PaneConfig {
 	public java.util.Set<String> dupesSeen = new java.util.HashSet<>();
 
 	public java.util.List<String> favoriteWorlds = new java.util.ArrayList<>();
+	/** Folder names in the order you put your worlds; ones that are not in it are new and come first. */
+	public java.util.List<String> worldOrder = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteServers = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteSkins = new java.util.ArrayList<>();
 	public java.util.List<String> favoriteCapes = new java.util.ArrayList<>();
@@ -412,6 +414,7 @@ public class PaneConfig {
 		fresh.configVersion = old.configVersion;
 		fresh.keysMoved = old.keysMoved;
 		fresh.favoriteWorlds = old.favoriteWorlds;
+		fresh.worldOrder = old.worldOrder;
 		fresh.favoriteServers = old.favoriteServers;
 		fresh.favoriteSkins = old.favoriteSkins;
 		fresh.favoriteCapes = old.favoriteCapes;

@@ -31,6 +31,28 @@ final class PaneRaster {
 			(band + 1) * h / bands, faces, originX, originY, scale));
 	}
 
+	/** Averages blocks of n by n pixels into one; see-through pixels only make the edge softer. */
+	static void shrink(int[] from, int[] to, int w, int h, int n) {
+		IntStream.range(0, h).parallel().forEach(y -> {
+			for (int x = 0; x < w; x++) {
+				int count = 0, r = 0, g = 0, b = 0;
+				for (int dy = 0; dy < n; dy++) {
+					for (int dx = 0; dx < n; dx++) {
+						int p = from[(y * n + dy) * w * n + x * n + dx];
+						if (p != 0) {
+							count++;
+							r += p >> 16 & 255;
+							g += p >> 8 & 255;
+							b += p & 255;
+						}
+					}
+				}
+				to[y * w + x] = count == 0 ? 0
+					: (255 * count / (n * n)) << 24 | (r / count) << 16 | (g / count) << 8 | b / count;
+			}
+		});
+	}
+
 	private static void band(int[] out, float[] depth, int w, int top, int bottom, List<Face> faces,
 			float originX, float originY, float scale) {
 		for (Face f : faces) {

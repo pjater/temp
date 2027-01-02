@@ -52,6 +52,9 @@ public final class PaneCape {
 	private static List<Cape> account = List.of();
 	private static boolean fetching;
 	private static boolean fetched;
+	/** The account's capes have been asked for once, with or without success. */
+	private static boolean answered;
+	private static long askedAt;
 	/** After a failed request (often: too many at once) the next try waits until then. */
 	private static long retryAt;
 
@@ -244,7 +247,10 @@ public final class PaneCape {
 			own = files;
 		}
 		List<Cape> all = new ArrayList<>(account);
-		all.addAll(own);
+		// your own files wait for the account's capes, but not for ever
+		if (answered || System.currentTimeMillis() - askedAt > 10_000L) {
+			all.addAll(own);
+		}
 		return all;
 	}
 
@@ -297,13 +303,17 @@ public final class PaneCape {
 		}
 		fetching = true;
 		fetched = true;
+		if (askedAt == 0L) {
+			askedAt = System.currentTimeMillis();
+		}
 		String token = MinecraftClient.getInstance().getSession().getAccessToken();
 		background("Pane cape list", () -> {
 			List<Cape> found = new ArrayList<>();
 			boolean ok = false;
 			try {
 				HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(PROFILE))
-					.header("Authorization", "Bearer " + token).build(), HttpResponse.BodyHandlers.ofString());
+					.header("Authorization", "Bearer " + token).timeout(java.time.Duration.ofSeconds(9)).build(),
+					HttpResponse.BodyHandlers.ofString());
 				if (r.statusCode() == 200) {
 					JsonElement capes = JsonParser.parseString(r.body()).getAsJsonObject().get("capes");
 					for (JsonElement e : capes.getAsJsonArray()) {
@@ -327,6 +337,7 @@ public final class PaneCape {
 					retryAt = System.currentTimeMillis() + 20_000L;
 				}
 				fetching = false;
+				answered = true;
 			});
 		});
 	}
