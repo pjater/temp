@@ -17,8 +17,10 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,10 +72,6 @@ public final class PaneWarnings {
 	private static final SoundEvent[] SOUNDS = {sound("alert"), sound("alert_chime"), sound("alert_beep"),
 		sound("alert_deep")};
 	static final String[] STYLES = {"Solid", "Glass", "Pulse", "Banner"};
-	private static Identifier effectIcon;
-	private static String effectName = "";
-	private static int effectColor;
-	private static long effectAt;
 	/** 0 when the alarm has to sound on the next tick, -1 when quiet. */
 	private static int alarm = -1;
 	private static long exampleUntil;
@@ -108,7 +106,10 @@ public final class PaneWarnings {
 		exampleUntil = System.currentTimeMillis() + SHOW_MS;
 		add("Your boots are almost broken", "m_armor");
 		fly(EquipmentSlot.FEET);
-		flyEffect(Identifier.ofVanilla("mob_effect/fire_resistance"), "Fire Resistance", 0xFFFF9900);
+		Mark mark = flyEffect(Identifier.ofVanilla("mob_effect/speed"), "Speed", 0xFF33EBFF, 100);
+		if (mark != null) {
+			mark.until = System.currentTimeMillis() + SHOW_MS;
+		}
 	}
 
 	private static void add(String text, String icon) {
@@ -359,69 +360,157 @@ public final class PaneWarnings {
 		badge(c, x, y, big * pop + (end - big * pop) * k, pixel);
 	}
 
-	private static void flyEffect(Identifier icon, String name, int color) {
-		if (PaneConfig.get().warnEffectFly && PaneAnim.enabled()) {
-			effectIcon = icon;
-			effectName = name;
-			effectColor = color;
-			effectAt = System.currentTimeMillis();
+	/** The red badge on an effect that is running out; it stays until the effect itself is gone. */
+	private static final class Mark {
+		String name;
+		int color;
+		/** When its flight starts. */
+		long at;
+		/** Ticks the effect still lasts, and how many there were when the warning came. */
+		int ticks;
+		int total;
+		/** Only for the example: when it ends. 0 for a real effect. */
+		long until;
+	}
+
+	private static final Map<Identifier, Mark> MARKS = new LinkedHashMap<>();
+	/** Where each effect's icon stands in the Effects HUD: x, y and scale, and when that was seen. */
+	private static final Map<Identifier, float[]> EFFECT_AT = new HashMap<>();
+	private static final Map<Identifier, Long> EFFECT_SEEN = new HashMap<>();
+
+	static void effectTarget(DrawContext c, Identifier icon, float x, float y) {
+		var m = c.getMatrices();
+		var at = m.transformPosition(x, y, new org.joml.Vector2f());
+		EFFECT_AT.put(icon, new float[] {at.x, at.y, (float) Math.hypot(m.m00(), m.m01())});
+		EFFECT_SEEN.put(icon, System.currentTimeMillis());
+	}
+
+	private static Mark flyEffect(Identifier icon, String name, int color, int ticks) {
+		if (!PaneConfig.get().warnEffectFly) {
+			return null;
 		}
+		long now = System.currentTimeMillis();
+		long start = now;
+		// one after the other, so two badges never sit on top of each other in the middle
+		for (Mark other : MARKS.values()) {
+			start = Math.max(start, other.at + 850L);
+		}
+		Mark mark = new Mark();
+		mark.name = name;
+		mark.color = color;
+		mark.at = PaneAnim.enabled() ? start : now - FLIGHT_MS;
+		mark.ticks = ticks;
+		mark.total = Math.max(1, ticks);
+		MARKS.put(icon, mark);
+		return mark;
+	}
+
+	/** Takes a badge away once its effect has ended or was renewed, and keeps its ring up to date. */
+	private static void follow(MinecraftClient mc, PaneConfig cfg) {
+		MARKS.entrySet().removeIf(entry -> {
+			Mark mark = entry.getValue();
+			if (mark.until != 0L) {
+				return false;
+			}
+			for (StatusEffectInstance e : mc.player.getStatusEffects()) {
+				if (InGameHud.getEffectTexture(e.getEffectType()).equals(entry.getKey())) {
+					mark.ticks = e.getDuration();
+					return e.isInfinite() || e.getDuration() > (cfg.warnEffectSeconds + 5) * 20;
+				}
+			}
+			return true;
+		});
+	}
+
+	private static void forget() {
+		MARKS.values().removeIf(mark -> mark.until == 0L);
+	}
+
+	/** The corner of the game's own effect icon at the top right, or null when it shows none. */
+	private static float[] vanillaCorner(Identifier icon, int sw, int sh) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.player == null) {
+			return null;
+		}
+		// the same order and places as the game uses
+		List<StatusEffectInstance> effects = new ArrayList<>(mc.player.getStatusEffects());
+		effects.sort(Collections.reverseOrder());
+		int good = 0;
+		int bad = 0;
+		for (StatusEffectInstance e : effects) {
+			if (!e.shouldShowIcon()) {
+				continue;
+			}
+			boolean helps = e.getEffectType().value().isBeneficial();
+			int x = sw - 25 * (helps ? ++good : ++bad);
+			int y = helps ? 1 : 27;
+			if (InGameHud.getEffectTexture(e.getEffectType()).equals(icon)) {
+				float[] shift = PaneVanilla.offset(PaneVanilla.Part.EFFECTS);
+				return new float[] {x + 22f + Math.round(shift[0] * sw), y + 2f + Math.round(shift[1] * sh), 1f};
+			}
+		}
+		return null;
 	}
 
 	/**
-	 * An effect that is running out: its icon pops up with a ring that drains, then flies to the Effects HUD
-	 * (or up into the warning when that mod is off).
+	 * Like the armor badge: it pops up large in the middle and shoots to the corner of the effect. There it
+	 * stays, with a ring that runs empty exactly when the effect ends.
 	 */
 	static void effectFlight(DrawContext c) {
-		if (effectIcon == null) {
+		if (MARKS.isEmpty()) {
 			return;
 		}
-		long t = System.currentTimeMillis() - effectAt;
-		if (t >= 1900L) {
-			effectIcon = null;
-			return;
-		}
+		long now = System.currentTimeMillis();
+		MARKS.values().removeIf(mark -> mark.until != 0L && now >= mark.until);
 		int sw = c.getScaledWindowWidth();
 		int sh = c.getScaledWindowHeight();
-		float toX = sw / 2f;
-		float toY = sh * 0.16f + 9f;
-		PaneConfig.Hud hud = PaneHud.state(PaneHud.Mod.EFFECTS);
-		if (hud.on) {
-			toX = hud.x * (sw - PaneHud.width(PaneHud.Mod.EFFECTS)) + 12f * PaneHud.scale(PaneHud.Mod.EFFECTS);
-			toY = hud.y * (sh - PaneHud.height(PaneHud.Mod.EFFECTS)) + 12f * PaneHud.scale(PaneHud.Mod.EFFECTS);
-		}
-		float pop = PaneAnim.easeOutBack(PaneAnim.clamp01(t / 320f));
-		float k = PaneAnim.clamp01((t - 1250f) / 650f);
-		k = k * k * (3f - 2f * k);
-		float x = sw / 2f + (toX - sw / 2f) * k;
-		float y = sh * 0.3f + (toY - sh * 0.3f) * k - (float) Math.sin(k * Math.PI) * 30f;
-		float r = Math.max(0.01f, 20f * pop * (1f - 0.65f * k));
-		float alpha = PaneUi.alpha;
-		PaneUi.alpha = 1f - PaneAnim.clamp01((k - 0.8f) / 0.2f);
-		// two soft waves
-		for (int i = 0; i < 2; i++) {
-			float wave = PaneAnim.clamp01((t - i * 220f) / 700f);
-			if (wave > 0f && wave < 1f) {
-				PaneUi.circleRing(c, x, y, r + 16f * wave, 1.5f, PaneUi.fade(effectColor, 1f - wave));
+		boolean pixel = PaneHud.vanilla(PaneHud.Mod.EFFECTS);
+		for (var entry : MARKS.entrySet()) {
+			Identifier icon = entry.getKey();
+			Mark mark = entry.getValue();
+			long t = now - mark.at;
+			if (t < 0L) {
+				continue;
+			}
+			float[] to = now - EFFECT_SEEN.getOrDefault(icon, 0L) < 250L ? EFFECT_AT.get(icon) : vanillaCorner(icon, sw, sh);
+			if (to == null) {
+				to = new float[] {sw / 2f, sh * 0.12f, 1f};
+			}
+			float end = 4f * to[2];
+			float x = to[0];
+			float y = to[1];
+			float r = end;
+			float k = 1f;
+			float pop = 1f;
+			if (t < FLIGHT_MS) {
+				float big = Math.min(sw, sh) * 0.09f;
+				pop = PaneAnim.easeOutBack(PaneAnim.clamp01(t / 260f));
+				k = PaneAnim.clamp01((t - 850f) / (FLIGHT_MS - 850f));
+				k = k * k * (3f - 2f * k);
+				float shake = t > 260 && t < 850 ? (float) Math.sin(t / 35.0) * 2f * (1f - (t - 260) / 590f) : 0f;
+				x = sw / 2f + (to[0] - sw / 2f) * k + shake;
+				y = sh * 0.4f + (to[1] - sh * 0.4f) * k - (float) Math.sin(k * Math.PI) * 24f;
+				r = big * pop + (end - big * pop) * k;
+			}
+			if (r <= 0.05f) {
+				continue;
+			}
+			float left = mark.until != 0L ? PaneAnim.clamp01((mark.until - now) / (float) SHOW_MS)
+				: PaneAnim.clamp01(mark.ticks / (float) mark.total);
+			badge(c, x, y, r, pixel);
+			int dots = 32;
+			for (int i = 0; i < dots; i++) {
+				double a = -Math.PI / 2.0 + i * Math.PI * 2.0 / dots;
+				PaneUi.disc(c, x + (float) Math.cos(a) * r * 1.28f, y + (float) Math.sin(a) * r * 1.28f, r * 0.11f,
+					i < dots * left ? mark.color : 0x60000000);
+			}
+			if (t < FLIGHT_MS && k < 0.2f) {
+				var tr = MinecraftClient.getInstance().textRenderer;
+				float w = PaneUi.width(tr, mark.name, 0.8f, true);
+				PaneUi.text(c, tr, mark.name, x - w / 2f, y + r * 1.28f + 6f,
+					PaneUi.fade(0xFFFFFFFF, PaneAnim.clamp01(pop * (1f - k * 5f))), 0.8f, true, true);
 			}
 		}
-		PaneUi.disc(c, x, y, r + 2f, 0xE0151821);
-		int dots = 36;
-		float left = 1f - PaneAnim.clamp01((t - 250f) / 1000f);
-		for (int i = 0; i < dots; i++) {
-			double a = -Math.PI / 2.0 + i * Math.PI * 2.0 / dots;
-			PaneUi.disc(c, x + (float) Math.cos(a) * r, y + (float) Math.sin(a) * r, r * 0.075f,
-				i < dots * left ? effectColor : 0x30FFFFFF);
-		}
-		int size = Math.max(1, Math.round(r * 1.1f));
-		PaneHud.sprite(c, effectIcon, x - size / 2f, y - size / 2f, size);
-		if (k < 0.2f) {
-			var tr = MinecraftClient.getInstance().textRenderer;
-			float w = PaneUi.width(tr, effectName, 0.8f, true);
-			PaneUi.text(c, tr, effectName, x - w / 2f, y + r + 7f, PaneUi.fade(0xFFFFFFFF, pop * (1f - k * 5f)), 0.8f,
-				true, true);
-		}
-		PaneUi.alpha = alpha;
 	}
 
 	/** Without the Armor HUD mod the nearly broken pieces are shown next to the hotbar. */
@@ -477,13 +566,16 @@ public final class PaneWarnings {
 			EFFECTS.clear();
 			totems = 0;
 			totemTicks = 0;
+			forget();
 			return;
 		}
 		// tracked even while warnings are off, so switching them on knows what is running
 		sources(mc);
 		if (!cfg.enabled || !cfg.warnings) {
+			forget();
 			return;
 		}
+		follow(mc, cfg);
 		for (EquipmentSlot slot : ARMOR) {
 			ItemStack stack = mc.player.getEquippedStack(slot);
 			boolean low = nearlyBroken(stack);
@@ -523,7 +615,7 @@ public final class PaneWarnings {
 					add(e.getEffectType().value().getName().getString() + from + " ends in " + cfg.warnEffectSeconds
 						+ " seconds", "m_effects");
 					flyEffect(InGameHud.getEffectTexture(e.getEffectType()), e.getEffectType().value().getName()
-						.getString(), 0xFF000000 | e.getEffectType().value().getColor());
+						.getString(), 0xFF000000 | e.getEffectType().value().getColor(), e.getDuration());
 				}
 			}
 		}

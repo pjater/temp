@@ -399,6 +399,7 @@ public final class PaneHud {
 				}
 				PaneUi.rrect(c, 2f, y + 2f, 20f, 20f, 5f, tile);
 				sprite(c, e.icon(), 4f, y + 4f, 16);
+				PaneWarnings.effectTarget(c, e.icon(), 21f, y + 3f);
 				// without a bar the text sits in the middle of the card
 				float ty = s.bar ? y + 5f : y + 9f;
 				String name = e.name();
@@ -421,6 +422,7 @@ public final class PaneHud {
 				}
 				PaneUi.rrect(c, x + 3f, 1.5f, 20f, 20f, 5f, tile);
 				sprite(c, e.icon(), x + 5f, 3.5f, 16);
+				PaneWarnings.effectTarget(c, e.icon(), x + 22f, 3f);
 				if (s.timer) {
 					text(c, tr, time, x + 13f - tw / 2f, 24f, timeColor, 0.75f, true);
 				}
@@ -436,6 +438,7 @@ public final class PaneHud {
 					name = name.substring(0, name.length() - 1);
 				}
 				text(c, tr, name, 5f, y, ink, 0.75f, false);
+				PaneWarnings.effectTarget(c, e.icon(), w, y + 2f);
 				if (s.timer) {
 					text(c, tr, time, w - 5f - tw, y, timeColor, 0.75f, true);
 				}

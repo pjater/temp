@@ -28,6 +28,12 @@ final class PanePlayer {
 	/** The height the camera turns around; the middle of the figure lets you look from below. */
 	float mid;
 	private float stride;
+	/** How far the sprint and the change to elytra have come, 0..1, so neither ever snaps. */
+	private float runStep;
+	private float wingStep;
+	private float run;
+	private float wing;
+	private long easedAt;
 	/** Forward lean of everything above the hips while sprinting. */
 	private float lean;
 	private long jumpAt;
@@ -44,6 +50,18 @@ final class PanePlayer {
 				float pivotX, float pivotY, float rx, float ry, float rz) {
 			this(x0, y0, z0, w, h, d, u, v, ou, ov, pivotX, pivotY, rx, ry, rz, 0f);
 		}
+	}
+
+	private void ease() {
+		long now = System.currentTimeMillis();
+		// not drawn for a while (or animations off): be there at once
+		boolean direct = !PaneAnim.enabled() || now - easedAt > 400L;
+		float dt = Math.min(0.05f, (now - easedAt) / 1000f);
+		easedAt = now;
+		runStep = direct ? (running ? 1f : 0f) : PaneAnim.clamp01(runStep + (running ? dt : -dt) / 0.45f);
+		wingStep = direct ? (elytra ? 1f : 0f) : PaneAnim.clamp01(wingStep + (elytra ? dt : -dt) / 0.6f);
+		run = runStep * runStep * (3f - 2f * runStep);
+		wing = wingStep * wingStep * (3f - 2f * wingStep);
 	}
 
 	void jump() {
@@ -116,6 +134,7 @@ final class PanePlayer {
 
 	void model(DrawContext c, Identifier skin, boolean slim, float px, float py, float unit, float turn, float pitch) {
 		camera(pitch);
+		ease();
 		long now = System.currentTimeMillis();
 		float j = PaneAnim.enabled() && now - jumpAt < 600L ? (now - jumpAt) / 600f : -1f;
 		float jump = j < 0f ? 0f : 4f * j * (1f - j) * 6f;
@@ -125,12 +144,12 @@ final class PanePlayer {
 		yaw = shown;
 		// the numbers of the game's sprint: one step in about 0.47 s, legs swing further than arms
 		double phase = (now % 600_000L) / 75.0;
-		float step = running ? (float) Math.sin(phase) : 0f;
+		float step = (float) Math.sin(phase) * run;
 		stride = step * 1.4f;
-		lean = running ? 0.14f : 0f;
-		float bob = running ? Math.abs((float) Math.cos(phase)) * 0.9f : 0f;
+		lean = 0.14f * run;
+		float bob = Math.abs((float) Math.cos(phase)) * 0.9f * run;
 		float cheer = j < 0f ? 0f : (float) Math.sin(j * Math.PI) * 1.2f;
-		List<Part> parts = parts(slim ? 3f : 4f, -step, -0.06f - cheer, step, 0.06f + cheer, running ? -0.1f : 0f,
+		List<Part> parts = parts(slim ? 3f : 4f, -step, -0.06f - cheer, step, 0.06f + cheer, -0.1f * run,
 			0f, 0f);
 		flatOrSolid(c, skin, slim, parts, px, py - (jump + bob) * unit, unit);
 		yaw = turn;
@@ -159,7 +178,8 @@ final class PanePlayer {
 	private Part capePart() {
 		long now = System.currentTimeMillis();
 		// at rest 6 degrees off the back; sprinting about 48 degrees, moving a little with every step
-		float fly = running ? 0.84f + 0.055f * (float) Math.sin((now % 600_000L) / 75.0) : 0.105f;
+		float sprint = 0.84f + 0.055f * (float) Math.sin((now % 600_000L) / 75.0);
+		float fly = 0.105f + (sprint - 0.105f) * run;
 		if (PaneAnim.enabled() && now - jumpAt < 600L) {
 			fly += 0.5f * (float) Math.sin((now - jumpAt) / 600f * Math.PI);
 		}
@@ -168,15 +188,17 @@ final class PanePlayer {
 
 	private void cape(DrawContext c, float px, float py, float unit) {
 		Identifier id = cape ? PaneCape.menuTexture() : null;
-		if (elytra) {
+		if (wing > 0.5f) {
 			wings(c, id, px, py, unit);
 			return;
 		}
 		if (id == null) {
 			return;
 		}
+		// changing to elytra: the cape first rolls up into the shoulders, then the wings unfold
+		float size = 1f - 2f * wing;
 		Part p = capePart();
-		float x0 = -5, x1 = 5, y0 = 8, y1 = 24, z0 = -3.4f, z1 = -2.4f;
+		float x0 = -5 * size, x1 = 5 * size, y0 = 24 - 16 * size, y1 = 24, z0 = -3.4f, z1 = -2.4f;
 		// the outside of the cape (at 1,1 of the texture) is the side you see from behind
 		face(c, id, p, px, py, unit, x1, y1, z0, x0, y1, z0, x1, y0, z0, 1, 1, 10, 16, 32);
 		face(c, id, p, px, py, unit, x0, y1, z1, x1, y1, z1, x0, y0, z1, 12, 1, 10, 16, 32);
@@ -189,23 +211,24 @@ final class PanePlayer {
 	/** The cape or elytra as faces of the depth renderer, so the body and the cape hide each other properly. */
 	private void back(List<PaneRaster.Face> faces) {
 		Identifier own = cape ? PaneCape.menuTexture() : null;
-		if (elytra) {
+		if (wing > 0.5f) {
 			Identifier id = own != null && PaneCape.wings(own) ? own
 				: Identifier.ofVanilla("textures/entity/equipment/wings/elytra.png");
 			PaneRaster.Tex tex = PaneSkinLayers.image(id);
 			if (tex == null) {
 				return;
 			}
-			wingFaces(faces, tex, new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, 5, 24, 0, 0, 0.26f), false);
-			wingFaces(faces, tex, new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, -5, 24, 0, 0, -0.26f), true);
+			wingFaces(faces, tex, wingPart(1), false);
+			wingFaces(faces, tex, wingPart(-1), true);
 			return;
 		}
 		PaneRaster.Tex tex = own == null ? null : PaneSkinLayers.image(own);
 		if (tex == null) {
 			return;
 		}
+		float size = 1f - 2f * wing;
 		Part p = capePart();
-		float x0 = -5, x1 = 5, y0 = 8, y1 = 24, z0 = -3.4f, z1 = -2.4f;
+		float x0 = -5 * size, x1 = 5 * size, y0 = 24 - 16 * size, y1 = 24, z0 = -3.4f, z1 = -2.4f;
 		// HD capes are the same layout, only larger
 		int k = Math.max(1, tex.w() / 64);
 		add(faces, place(p, x1, y1, z0), place(p, x0, y1, z0), place(p, x1, y0, z0), k, k, 10 * k, 16 * k, 0f, tex, false);
@@ -226,6 +249,13 @@ final class PanePlayer {
 			-0.06f, tex, false);
 	}
 
+	/** One folded wing, growing out of the shoulders while it appears. */
+	private Part wingPart(int side) {
+		float size = PaneAnim.clamp01(2f * wing - 1f);
+		return new Part(-5 * size, 24 - 20 * size, -3.6f, 10 * size, 20 * size, 1, 0, 0, 0, 0, 5 * side, 24, 0, 0,
+			0.26f * size * side);
+	}
+
 	private static int textures;
 	private Identifier canvasId;
 	private NativeImageBackedTexture canvas;
@@ -235,12 +265,11 @@ final class PanePlayer {
 	private float[] depth;
 	private int canvasW, canvasH;
 	private long drawn;
-	private long drawnAt;
 
 	/** Draws the whole figure with a depth buffer; false when the flat drawing has to be used. */
 	private boolean solid(DrawContext c, Identifier skin, boolean slim, List<Part> parts, float px, float py,
 			float unit) {
-		if (!layers) {
+		if (!layers || !PaneConfig.get().skinLayers) {
 			return false;
 		}
 		int[] pixels = PaneSkinLayers.pixels(skin);
@@ -270,9 +299,9 @@ final class PanePlayer {
 				add(faces, a, b, d, q.u(), q.v(), 1, 1, q.ny() > 0f ? 0.08f : (q.ny() < 0f ? -0.18f : 0f), tex, false);
 			}
 		}
-		// painted on the CPU: at most 14 pixels per skin pixel, then enlarged a whole number of times
+		// one texture pixel per screen pixel; only very large figures are painted at half size
 		float full = Math.min(34f, unit * PaneUi.px);
-		float scale = full / Math.max(1, (int) Math.ceil(full / 14f));
+		float scale = full > 24f ? full / 2f : full;
 		int w = (int) Math.ceil(40f * scale);
 		int h = (int) Math.ceil(52f * scale);
 		if (canvas == null || w != canvasW || h != canvasH) {
@@ -289,11 +318,9 @@ final class PanePlayer {
 			drawn = 0L;
 		}
 		long key = 31L * faces.hashCode() + pixels.hashCode();
-		// at most about 45 times a second; in between the last picture is reused
-		long time = System.nanoTime();
-		if (key != drawn && (drawn == 0L || time - drawnAt >= 22_000_000L)) {
+		// every frame that differs, so the movement is as smooth as the game itself
+		if (key != drawn) {
 			drawn = key;
-			drawnAt = time;
 			PaneRaster.render(out, depth, w, h, faces, 20f * scale, 44f * scale, scale);
 			NativeImage image = canvas.getImage();
 			for (int y = 0; y < h; y++) {
@@ -408,8 +435,8 @@ final class PanePlayer {
 		// like in game: a cape without painted wings leaves the normal elytra
 		Identifier id = own != null && PaneCape.wings(own) ? own
 			: Identifier.ofVanilla("textures/entity/equipment/wings/elytra.png");
-		Part left = new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, 5, 24, 0, 0, 0.26f);
-		Part right = new Part(-5, 4, -3.6f, 10, 20, 1, 0, 0, 0, 0, -5, 24, 0, 0, -0.26f);
+		Part left = wingPart(1);
+		Part right = wingPart(-1);
 		// the wing further from the camera first
 		boolean leftFirst = Math.sin(yaw) * Math.cos(yaw) > 0;
 		wing(c, id, leftFirst ? left : right, !leftFirst, px, py, unit);

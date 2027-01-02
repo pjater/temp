@@ -823,8 +823,8 @@ final class PaneModPanel {
 					int index = o;
 					float cx = left + o * step + step / 2f;
 					Hit dot = new Hit(cx - step / 2f, y, step, ROW - 2f, null);
-					float h = PaneAnim.glide("panel.color." + o, dot.has(mx, my) ? 1f : 0f);
-					float ring = PaneAnim.glide("panel.color.ring." + id + "." + o, o == r.active ? 1f : 0f);
+					float h = PaneAnim.glide("panel.color." + r.label + "." + o, dot.has(mx, my) ? 1f : 0f);
+					float ring = PaneAnim.glide("panel.color.ring." + id + "." + r.label + "." + o, o == r.active ? 1f : 0f);
 					if (ring > 0.01f) {
 						PaneUi.circleRing(c, cx, y + 11f, 4.4f + 1.4f * ring, 1f, PaneUi.fade(0xFFFFFFFF, ring));
 					}

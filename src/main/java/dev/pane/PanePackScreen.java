@@ -71,6 +71,8 @@ public final class PanePackScreen extends Screen {
 	private float my;
 	private float middle;
 	private long lastFrame;
+	/** How far the intro is, in milliseconds of frames that were really shown. */
+	private float intro;
 	private long lookedAt;
 	private long changed;
 	/** An incompatible pack needs a second click. */
@@ -110,6 +112,8 @@ public final class PanePackScreen extends Screen {
 		super.render(c, mouseX, mouseY, delta);
 		long now = System.nanoTime();
 		float dt = lastFrame == 0L ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
+		// a slow first frame (reading the pack pictures) must not swallow the intro
+		intro = lastFrame == 0L || now - lastFrame > 500_000_000L ? 0f : intro + Math.min(30f, dt * 1000f);
 		lastFrame = now;
 		if (System.currentTimeMillis() - lookedAt > 1000L) {
 			lookedAt = System.currentTimeMillis();
@@ -123,10 +127,13 @@ public final class PanePackScreen extends Screen {
 		mx = mouseX / k;
 		my = mouseY / k;
 		PaneUi.px = (float) client.getWindow().getScaleFactor() * k;
-		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
+		float open = appear(0f, 300f);
+		PaneUi.alpha = open;
 		areas.clear();
 		c.getMatrices().pushMatrix();
 		c.getMatrices().scale(k, k);
+		// the panel rises into place
+		c.getMatrices().translate(0f, 22f * (1f - open));
 
 		float w = Math.min(500f, vw - 20f);
 		float h = vh - 20f;
@@ -179,6 +186,11 @@ public final class PanePackScreen extends Screen {
 		PaneToast.draw(c, textRenderer, vw, vh, mx, my);
 		c.getMatrices().popMatrix();
 		PaneUi.alpha = 1f;
+	}
+
+	/** 0..1 for a part that starts after the delay. */
+	private float appear(float delay, float time) {
+		return PaneAnim.enabled() ? PaneAnim.easeOut((intro - delay) / time) : 1f;
 	}
 
 	private List<ResourcePackProfile> list(boolean on) {
@@ -270,7 +282,14 @@ public final class PanePackScreen extends Screen {
 				// rows that are not fully visible get no buttons, so nothing hidden can be clicked
 				boolean live = !dragging && settled && at >= columnTop - 1f
 					&& at + ROW <= columnTop + columnView + 1f;
-				row(c, pack, on, p.x, at, columnWidth, live);
+				// the packs slide in one after the other, each column from its own side
+				float in = appear(90f + 45f * Math.min(index - 1, 9), 300f);
+				float alpha = PaneUi.alpha;
+				PaneUi.alpha = alpha * in;
+				if (PaneUi.alpha > 0.04f) {
+					row(c, pack, on, p.x + (on ? 36f : -36f) * (1f - in), at, columnWidth, live);
+				}
+				PaneUi.alpha = alpha;
 				if (!dragging && !pack.isPinned()) {
 					rows.add(new Row(pack, on, p.x, at, columnWidth));
 				}

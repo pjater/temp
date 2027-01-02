@@ -34,6 +34,8 @@ final class PaneWardrobeTab {
 	private float previewYaw = 0.45f;
 	private float previewPitch = 0.2f;
 	private long previewResetAt;
+	/** Where the figure turns to after the reset button or the elytra switch. */
+	private float turnTo = 0.45f;
 	private long refreshedAt;
 	private boolean elytra;
 	private boolean running;
@@ -494,11 +496,11 @@ final class PaneWardrobeTab {
 		if (cfg.previewSpin && s.drag != PaneTitleScreen.Drag.PREVIEW) {
 			previewYaw = (previewYaw + s.dt * 0.9f) % ((float) Math.PI * 2f);
 		}
-		if (System.currentTimeMillis() - previewResetAt < 600L && s.drag != PaneTitleScreen.Drag.PREVIEW) {
+		if (System.currentTimeMillis() - previewResetAt < 900L && s.drag != PaneTitleScreen.Drag.PREVIEW) {
 			float full = (float) Math.PI * 2f;
-			float off = ((previewYaw - 0.45f) % full + full * 1.5f) % full - full / 2f;
-			previewYaw = 0.45f + s.ease(off, 0f, 12f);
-			previewPitch = s.ease(previewPitch, 0.2f, 12f);
+			float off = ((previewYaw - turnTo) % full + full * 1.5f) % full - full / 2f;
+			previewYaw = turnTo + s.ease(off, 0f, 9f);
+			previewPitch = s.ease(previewPitch, 0.2f, 9f);
 		}
 		float stageH = h - 104f;
 		s.area("pane.ward.turn", x + 2f, y + 18f, w - 4f, stageH, () -> {
@@ -532,6 +534,7 @@ final class PaneWardrobeTab {
 		}
 		PaneUi.rrect(c, x + w - 23f, y + 5f, 18f, 18f, 6f, PaneUi.FIELD);
 		s.iconButton(c, "pane.ward.reset", x + w - 23f, y + 5f, 18f, () -> {
+			turnTo = 0.45f;
 			previewResetAt = System.currentTimeMillis();
 			cfg.previewSpin = false;
 			PaneConfig.save();
@@ -549,8 +552,8 @@ final class PaneWardrobeTab {
 			elytra = !elytra;
 			if (elytra) {
 				// turn around, so the wings are in sight
-				previewYaw = (float) Math.PI + 0.45f;
-				previewResetAt = 0L;
+				turnTo = (float) Math.PI + 0.45f;
+				previewResetAt = System.currentTimeMillis();
 			}
 		});
 		s.settingSwitch(c, tr, "pane.ward.layers", "3D layers", x + 1f, y + h - 42f, w + 3f, cfg.skinLayers,
