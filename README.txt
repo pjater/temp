@@ -1,4 +1,4 @@
-Pane 1.18.1
+Pane 1.18.2
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -13,6 +13,9 @@ preview.
 click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
 with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
 settings only while the Totems mod is on.
+
+1.18.2: a Versions tab on project pages, cards are no longer cut off at the top of the browser, rounded banners and
+gallery pictures, Essential's server tabs sit above the list, and the globe icon stays inside its circle.
 
 1.18.1: a restart button (main menu, next to quit, and in the pause menu), and WalksyLib no longer stops the game
 when Mod Menu is not installed.

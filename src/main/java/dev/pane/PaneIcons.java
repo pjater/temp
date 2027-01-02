@@ -277,8 +277,9 @@ final class PaneIcons {
 		g.draw(oval(8, 8, 6.4));
 		g.draw(new Ellipse2D.Double(5.0, 1.6, 6.0, 12.8));
 		line(g, 1.6, 8, 14.4, 8);
-		g.draw(new Arc2D.Double(2.4, 1.0, 11.2, 4.6, 200, 140, Arc2D.OPEN));
-		g.draw(new Arc2D.Double(2.4, 10.4, 11.2, 4.6, 20, 140, Arc2D.OPEN));
+		// the ends lie on the circle itself, so nothing sticks out of it
+		g.draw(new java.awt.geom.QuadCurve2D.Double(2.93, 4.1, 8, 6.9, 13.07, 4.1));
+		g.draw(new java.awt.geom.QuadCurve2D.Double(2.93, 11.9, 8, 9.1, 13.07, 11.9));
 	}
 
 	private static void skip(Graphics2D g, boolean back) {

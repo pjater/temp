@@ -154,6 +154,8 @@ final class PaneWebIcons {
 				int h = Math.min(img.getHeight(), Math.max(1, Math.round(img.getWidth() / shape)));
 				BufferedImage cut = PaneImages.scale(
 					img.getSubimage((img.getWidth() - w) / 2, (img.getHeight() - h) / 2, w, h), 384, 216);
+				// drawn about 145 units wide, so this is the 6 units of the card behind it
+				PaneImages.round(cut, 16f);
 				MinecraftClient.getInstance().execute(() -> done.accept(PaneImages.texture(cut)));
 			} catch (Exception ignored) {
 				// the placeholder stays
@@ -162,7 +164,7 @@ final class PaneWebIcons {
 	}
 
 	/** A bigger picture in its own shape, for project pages. The caller closes the texture. */
-	static void picture(String url, java.util.function.Consumer<PaneImages.Tex> done) {
+	static void picture(String url, boolean rounded, java.util.function.Consumer<PaneImages.Tex> done) {
 		if (url == null || !url.startsWith("https://")) {
 			return;
 		}
@@ -178,6 +180,9 @@ final class PaneWebIcons {
 				int w = Math.min(800, img.getWidth());
 				int h = Math.max(1, Math.round(img.getHeight() * (w / (float) img.getWidth())));
 				BufferedImage sized = PaneImages.scale(img, w, Math.min(h, 1600));
+				if (rounded) {
+					PaneImages.round(sized, w / 30f);
+				}
 				MinecraftClient.getInstance().execute(() -> done.accept(PaneImages.texture(sized)));
 			} catch (Exception ignored) {
 				// the page simply goes without this picture
@@ -198,7 +203,9 @@ final class PaneWebIcons {
 				return;
 			}
 			BufferedImage small = PaneImages.scale(img, 64, 64);
-			BufferedImage back = backdrop(small);
+			// as big as a banner, so its corners are just as smooth
+			BufferedImage back = PaneImages.scale(backdrop(small), 384, 216);
+			PaneImages.round(back, 16f);
 			MinecraftClient.getInstance().execute(() -> {
 				DONE.put(url, PaneImages.texture(small));
 				BACKDROPS.put(url, PaneImages.texture(back));

@@ -68,6 +68,27 @@ final class PaneImages {
 		return t;
 	}
 
+	/** Makes the corners round, with a smooth edge. */
+	static void round(BufferedImage img, float radius) {
+		int w = img.getWidth();
+		int h = img.getHeight();
+		int r = (int) Math.ceil(Math.min(radius, Math.min(w, h) / 2f));
+		for (int y = 0; y < r; y++) {
+			for (int x = 0; x < r; x++) {
+				double far = Math.hypot(r - x - 0.5, r - y - 0.5);
+				double keep = Math.max(0, Math.min(1, r - far + 0.5));
+				if (keep >= 1) {
+					continue;
+				}
+				for (int[] p : new int[][] {{x, y}, {w - 1 - x, y}, {x, h - 1 - y}, {w - 1 - x, h - 1 - y}}) {
+					int argb = img.getRGB(p[0], p[1]);
+					int alpha = (int) Math.round((argb >>> 24) * keep);
+					img.setRGB(p[0], p[1], alpha << 24 | argb & 0xFFFFFF);
+				}
+			}
+		}
+	}
+
 	static BufferedImage read(File file) throws IOException {
 		BufferedImage in = ImageIO.read(file);
 		if (in == null) {

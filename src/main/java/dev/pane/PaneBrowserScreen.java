@@ -79,6 +79,8 @@ public final class PaneBrowserScreen extends Screen {
 	private float my;
 	private float grab = -1f;
 	private float[] clip;
+	/** Mods whose new version waits for a restart: no second switch before that. */
+	private static final Set<String> switched = new HashSet<>();
 
 	/** False until it is certain what you have; the list waits for that, but never long. */
 	private boolean knows;
@@ -284,19 +286,40 @@ public final class PaneBrowserScreen extends Screen {
 	/** Old file name to new file name of the packs that were updated here. */
 	private final Map<String, String> swapped = new HashMap<>();
 
+	Path folder() {
+		return folder;
+	}
+
+	boolean waitsForRestart(PaneStore.Hit hit) {
+		return kind == PaneStore.Kind.MOD && (switched.contains(hit.id()) || updates.stream()
+			.anyMatch(u -> u.project().equals(hit.id()) && (busy.contains(u) || done.contains(u))));
+	}
+
+	/** One version of a project at a time. */
+	boolean busyWith(PaneStore.Hit hit) {
+		return busy.contains(hit) || busy.stream().anyMatch(o -> o instanceof PaneStore.Pick p && p.hit().equals(hit));
+	}
+
 	void take(Object item) {
 		if (busy.contains(item) || done.contains(item) || installed(item)) {
 			return;
 		}
-		String title = item instanceof PaneStore.Hit hit ? hit.title() : name((PaneStore.Update) item);
+		String title = item instanceof PaneStore.Hit hit ? hit.title()
+			: item instanceof PaneStore.Pick pick ? pick.hit().title() : name((PaneStore.Update) item);
 		busy.add(item);
 		DOWNLOADS.execute(() -> {
 			String message = null;
 			String error = null;
 			String made = null;
+			PaneStore.Placed placed = null;
 			try {
-				message = item instanceof PaneStore.Hit hit ? PaneStore.install(kind, hit, folder)
-					: PaneStore.update(kind, (PaneStore.Update) item);
+				if (item instanceof PaneStore.Pick pick) {
+					placed = PaneStore.install(kind, pick, folder);
+					message = placed.message();
+				} else {
+					message = item instanceof PaneStore.Hit hit ? PaneStore.install(kind, hit, folder)
+						: PaneStore.update(kind, (PaneStore.Update) item);
+				}
 				if (kind == PaneStore.Kind.WORLD) {
 					made = PaneStore.takeWorld();
 				}
@@ -306,12 +329,25 @@ public final class PaneBrowserScreen extends Screen {
 			String result = message;
 			String failed = error;
 			String world = made;
+			PaneStore.Placed version = placed;
 			MinecraftClient.getInstance().execute(() -> {
 				busy.remove(item);
 				if (failed != null) {
 					PaneToast.error((item instanceof PaneStore.Update ? "Could not update " : "Could not install ") + title,
 						failed);
 				} else {
+					if (item instanceof PaneStore.Pick pick) {
+						// only the version picked last is the one you have
+						done.removeIf(o -> o instanceof PaneStore.Pick p && p.hit().equals(pick.hit()));
+						if (version.old() != null) {
+							swapped.replaceAll((from, to) -> to.equals(version.old()) ? version.file() : to);
+							swapped.put(version.old(), version.file());
+							if (kind == PaneStore.Kind.MOD) {
+								switched.add(pick.hit().id());
+							}
+						}
+						scannedFolder = -1L;
+					}
 					done.add(item);
 					added = true;
 					PaneToast.success(title, result);
@@ -528,8 +564,10 @@ public final class PaneBrowserScreen extends Screen {
 		// a picture in 16:9 with two rows under it, or a low card
 		float ch = big ? (cw - 8f) * 9f / 16f + 50f : 62f;
 		scroll.update(tiles ? (items.size() + cols - 1) / cols * (ch + 6f) : items.size() * ROW, h, dt);
-		clip = new float[] {x - 3f, y, w + 6f, h};
-		c.enableScissor((int) Math.floor(x - 3f), (int) Math.floor(y), (int) Math.ceil(x + w + 3f), (int) Math.ceil(y + h));
+		// a little room above and below: a hovered card swells, and would be cut off otherwise
+		clip = new float[] {x - 3f, y - 4f, w + 6f, h + 8f};
+		c.enableScissor((int) Math.floor(x - 3f), (int) Math.floor(y - 4f), (int) Math.ceil(x + w + 3f),
+			(int) Math.ceil(y + h + 4f));
 		float alpha = PaneUi.alpha;
 		for (int i = 0; i < items.size(); i++) {
 			float ry = y + (tiles ? i / cols * (ch + 6f) : i * ROW) - scroll.pos;

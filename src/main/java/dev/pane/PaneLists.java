@@ -5,20 +5,34 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.EntryListWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.widget.TextWidget;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * The new layout of the singleplayer and multiplayer menus: the list in a panel on the left, the actions
  * in a sidebar on the right. Runs every frame before the widgets are drawn, so it survives resizing.
  */
 final class PaneLists {
+	/** Essential's tabs on the server screen, by their fixed English labels. */
+	private static final List<String> TABS = List.of("Favorites", "Friends", "Discover");
+	private static final Set<ClickableWidget> TAB_BUTTONS = Collections.newSetFromMap(new WeakHashMap<>());
+
 	private PaneLists() {
+	}
+
+	/** True for the tab that is open: Essential switches its button off, but it should not look unavailable. */
+	static boolean openTab(ClickableWidget w) {
+		return !w.active && TAB_BUTTONS.contains(w);
 	}
 
 	static void layout(DrawContext c, Screen screen) {
@@ -31,6 +45,8 @@ final class PaneLists {
 		int top = 32;
 
 		List<ClickableWidget> buttons = new ArrayList<>();
+		List<ClickableWidget> tabs = new ArrayList<>();
+		boolean essential = servers && PaneEssential.present();
 		EntryListWidget<?> list = null;
 		TextFieldWidget search = null;
 		int iconX = w - 12;
@@ -42,7 +58,9 @@ final class PaneLists {
 			} else if (e instanceof TextWidget t) {
 				t.setPosition(32, 11);
 			} else if (e instanceof ClickableWidget b && !PaneBrowse.is(b)) {
-				if (b.getWidth() <= 24) {
+				if (essential && b instanceof ButtonWidget && TABS.contains(b.getMessage().getString())) {
+					tabs.add(b);
+				} else if (b.getWidth() <= 24) {
 					iconX -= b.getWidth() + 2;
 					b.setPosition(iconX, 5);
 				} else {
@@ -61,10 +79,24 @@ final class PaneLists {
 		PaneLogo.draw(c, 11, 7, 16);
 
 		int listTop = top + 5;
+		int under = top + 6;
+		if (!tabs.isEmpty()) {
+			// a row of tabs above the list they switch
+			tabs.sort(Comparator.comparingInt(b -> TABS.indexOf(b.getMessage().getString())));
+			int each = (listW - 12 - (tabs.size() - 1) * 4) / tabs.size();
+			for (int i = 0; i < tabs.size(); i++) {
+				ClickableWidget b = tabs.get(i);
+				TAB_BUTTONS.add(b);
+				b.setWidth(each);
+				b.setPosition(14 + i * (each + 4), under);
+			}
+			under += tabs.get(0).getHeight() + 4;
+			listTop = under;
+		}
 		if (search != null) {
-			search.setPosition(14, top + 6);
+			search.setPosition(14, under);
 			search.setWidth(listW - 12);
-			listTop = top + 6 + search.getHeight() + 4;
+			listTop = under + search.getHeight() + 4;
 		}
 		if (list != null) {
 			int lh = h - 12 - listTop;

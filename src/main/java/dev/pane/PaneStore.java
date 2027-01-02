@@ -420,7 +420,10 @@ public final class PaneStore {
 		if (files.isEmpty()) {
 			throw new IOException("This world has no download");
 		}
-		JsonObject file = files.get(0).getAsJsonObject();
+		return installWorld(hit, saves, files.get(0).getAsJsonObject(), exact);
+	}
+
+	private static String installWorld(Hit hit, Path saves, JsonObject file, boolean exact) throws Exception {
 		if (!file.has("downloadUrl") || file.get("downloadUrl").isJsonNull()) {
 			throw new IOException(WEBSITE_ONLY);
 		}
@@ -840,6 +843,124 @@ public final class PaneStore {
 			PanePackSwap.delete(u.old());
 		}
 		return kind == Kind.SHADER ? "Updated. Pick it again in the shader list" : "Updated, the old version is gone";
+	}
+
+	/** One version of a project for this game. file is null when it can only be downloaded on the website. */
+	record Version(String name, String channel, String date, long downloads, Download file, JsonObject raw) {
+	}
+
+	/** A version picked on the project page. */
+	record Pick(Hit hit, Version version) {
+	}
+
+	/** What installing a picked version did; old is the file name it replaces, or null. */
+	record Placed(String message, String old, String file) {
+	}
+
+	static List<Version> versions(Kind kind, Hit hit) throws IOException, InterruptedException {
+		List<Version> out = new ArrayList<>();
+		if (hit.curse()) {
+			String base = CURSE + "/mods/" + Long.parseLong(hit.id()) + "/files?pageSize=50"
+				+ (kind == Kind.MOD ? "&modLoaderType=4" : "");
+			JsonArray files = json(request(base + "&gameVersion=" + PaneJars.gameVersion()).build()).getAsJsonObject()
+				.getAsJsonArray("data");
+			// worlds are rarely marked for the newest version
+			if (files.isEmpty() && kind == Kind.WORLD) {
+				files = json(request(base).build()).getAsJsonObject().getAsJsonArray("data");
+			}
+			for (JsonElement e : files) {
+				JsonObject o = e.getAsJsonObject();
+				long type = number(o, "releaseType");
+				out.add(new Version(text(o, "displayName"), type == 3 ? "Alpha" : type == 2 ? "Beta" : "Release",
+					day(text(o, "fileDate")), number(o, "downloadCount"), download(o), o));
+			}
+		} else {
+			String url = MODRINTH + "/project/" + enc(hit.id()) + "/version?loaders="
+				+ enc("[\"" + loader(kind) + "\"]") + "&game_versions=" + enc("[\"" + PaneJars.gameVersion() + "\"]");
+			for (JsonElement e : json(request(url).build()).getAsJsonArray()) {
+				JsonObject o = e.getAsJsonObject();
+				String type = text(o, "version_type");
+				out.add(new Version(text(o, "version_number"), type.isEmpty() ? "Release"
+					: Character.toUpperCase(type.charAt(0)) + type.substring(1), day(text(o, "date_published")),
+					number(o, "downloads"), primary(o), o));
+			}
+		}
+		// newest first
+		out.sort(java.util.Comparator.comparing(Version::date).reversed());
+		return out;
+	}
+
+	private static String day(String time) {
+		return time.length() > 10 ? time.substring(0, 10) : time;
+	}
+
+	/** The file in your folder that belongs to this project, or null. Asks the sites, so not on the render thread. */
+	static Path installedFile(Kind kind, Path folder, Hit hit) {
+		if (kind == Kind.WORLD) {
+			return null;
+		}
+		have(kind, folder, haveByName(kind, folder));
+		Map<String, String> known = hit.curse() ? PaneInstalled.memory().curse : PaneInstalled.memory().modrinth;
+		for (Path file : entries(folder)) {
+			if (Files.isRegularFile(file) && file.getFileName().toString().endsWith(kind.ext)
+					&& hit.id().equals(known.get(PaneInstalled.key(file)))) {
+				return file;
+			}
+		}
+		return null;
+	}
+
+	/** Installs exactly this version; another version you have is replaced, like with an update. */
+	static Placed install(Kind kind, Pick pick, Path folder) throws Exception {
+		Hit hit = pick.hit();
+		Version version = pick.version();
+		Download d = version.file();
+		if (d == null) {
+			throw new IOException(WEBSITE_ONLY);
+		}
+		if (kind == Kind.WORLD) {
+			return new Placed(installWorld(hit, folder, version.raw(), !version.raw().has("gameVersions")
+				|| version.raw().getAsJsonArray("gameVersions").contains(new com.google.gson.JsonPrimitive(PaneJars.gameVersion()))), null, d.file());
+		}
+		List<String> notes = new ArrayList<>();
+		if (kind == Kind.MOD) {
+			if (hit.curse()) {
+				Set<Long> seen = new HashSet<>(Set.of(Long.parseLong(hit.id())));
+				for (JsonElement e : version.raw().getAsJsonArray("dependencies")) {
+					JsonObject dep = e.getAsJsonObject();
+					if (dep.get("relationType").getAsInt() == 3) {
+						installCurseMod(dep.get("modId").getAsLong(), seen, notes);
+					}
+				}
+			} else {
+				Set<String> seen = new HashSet<>(Set.of(hit.id()));
+				for (JsonElement e : version.raw().getAsJsonArray("dependencies")) {
+					JsonObject dep = e.getAsJsonObject();
+					if (dep.get("dependency_type").getAsString().equals("required") && !dep.get("project_id").isJsonNull()) {
+						installMod(dep.get("project_id").getAsString(), seen, notes);
+					}
+				}
+			}
+		}
+		Path old = installedFile(kind, folder, hit);
+		if (old != null) {
+			String message = update(kind, new Update(old, d, hit.id(), hit.curse(), null));
+			return new Placed(message, old.getFileName().toString(), d.file());
+		}
+		if (kind == Kind.MOD) {
+			int before = notes.size();
+			placeMod(d, notes);
+			if (notes.size() == before) {
+				throw new IOException("You already have this mod in another file");
+			}
+			return new Placed(String.join(", ", notes) + ". Restart to load", null, d.file());
+		}
+		Path target = folder.resolve(safe(d.file(), kind));
+		if (Files.exists(target)) {
+			return new Placed("You already have " + d.file(), null, d.file());
+		}
+		fetch(d, target);
+		return new Placed("Added " + hit.title() + " " + version.name(), null, d.file());
 	}
 
 	record Picture(String url, String title) {

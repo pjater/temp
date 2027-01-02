@@ -33,7 +33,13 @@ public final class PaneProjectScreen extends Screen {
 	private String problem;
 	private boolean asked;
 	private boolean closed;
-	private boolean gallery;
+	/** 0 description, 1 gallery, 2 versions. */
+	private int tab;
+	private List<PaneStore.Version> versions;
+	private String versionProblem;
+	/** The checksum of the file of this project that you have, or "". */
+	private String mine = "";
+	private boolean askedVersions;
 	/** The address under the mouse, shown at the bottom so you see where a click goes. */
 	private String hovered;
 	private float grab = -1f;
@@ -72,17 +78,22 @@ public final class PaneProjectScreen extends Screen {
 	}
 
 	private PaneImages.Tex picture(String url) {
-		if (!pictures.containsKey(url) && pictures.size() < 40) {
-			pictures.put(url, null);
-			PaneWebIcons.picture(url, tex -> {
+		return picture(url, false);
+	}
+
+	private PaneImages.Tex picture(String url, boolean rounded) {
+		String key = rounded ? "round " + url : url;
+		if (!pictures.containsKey(key) && pictures.size() < 40) {
+			pictures.put(key, null);
+			PaneWebIcons.picture(url, rounded, tex -> {
 				if (closed) {
 					tex.close();
 				} else {
-					pictures.put(url, tex);
+					pictures.put(key, tex);
 				}
 			});
 		}
-		return pictures.get(url);
+		return pictures.get(key);
 	}
 
 	/** Wraps the text to lines; each line is a list of pieces that are either plain or one link. */
@@ -226,10 +237,11 @@ public final class PaneProjectScreen extends Screen {
 			button(c, "web", "globe", "", x + w - 112f, y + 12f, 20f, false,
 				() -> net.minecraft.util.Util.getOperatingSystem().open(URI.create(project.website().replace(" ", "%20"))));
 		}
-		button(c, "text", null, "Description", x + 10f, y + 46f, 74f, !gallery, () -> show(false));
+		button(c, "text", null, "Description", x + 10f, y + 46f, 74f, tab == 0, () -> show(0));
 		int count = project == null ? 0 : project.gallery().size();
-		button(c, "pics", null, "Gallery " + count, x + 90f, y + 46f, 74f, gallery,
-			count == 0 ? null : () -> show(true));
+		button(c, "pics", null, "Gallery " + count, x + 90f, y + 46f, 74f, tab == 1,
+			count == 0 ? null : () -> show(1));
+		button(c, "versions", null, "Versions", x + 170f, y + 46f, 74f, tab == 2, () -> show(2));
 
 		float cx = x + 12f;
 		float top = y + 74f;
@@ -237,10 +249,12 @@ public final class PaneProjectScreen extends Screen {
 		float ch = h - 82f;
 		c.enableScissor((int) cx - 2, (int) top, (int) (cx + cw + 2), (int) (top + ch));
 		float total = 0f;
-		if (project == null) {
+		if (tab == 2) {
+			total = versions(c, cx, top - scroll.pos, cw, top, ch);
+		} else if (project == null) {
 			PaneKit.mid(c, textRenderer, problem != null ? problem : "Loading...", cx, top + 10f, PaneUi.TEXT_DIM,
 				0.85f, false);
-		} else if (gallery) {
+		} else if (tab == 1) {
 			total = pictures(c, cx, top - scroll.pos, cw, top, ch);
 		} else {
 			total = description(c, cx, top - scroll.pos, cw, top, ch);
@@ -260,9 +274,73 @@ public final class PaneProjectScreen extends Screen {
 		PaneUi.alpha = 1f;
 	}
 
-	private void show(boolean pics) {
-		gallery = pics;
+	private void show(int to) {
+		tab = to;
 		scroll.reset();
+		if (to == 2 && (!askedVersions || versionProblem != null)) {
+			loadVersions();
+		}
+	}
+
+	private void loadVersions() {
+		askedVersions = true;
+		versionProblem = null;
+		CompletableFuture.runAsync(() -> {
+			try {
+				List<PaneStore.Version> found = PaneStore.versions(kind, hit);
+				MinecraftClient.getInstance().execute(() -> versions = found);
+				java.nio.file.Path file = PaneStore.installedFile(kind, browser.folder(), hit);
+				String sum = file == null ? "" : PaneStore.sha1(file);
+				MinecraftClient.getInstance().execute(() -> mine = sum);
+			} catch (Exception e) {
+				MinecraftClient.getInstance().execute(() -> versionProblem = "The versions could not be loaded");
+			}
+		});
+	}
+
+	private float versions(DrawContext c, float x, float y, float w, float top, float view) {
+		if (versions == null || versions.isEmpty()) {
+			String text = versionProblem != null ? versionProblem : versions == null ? "Loading..."
+				: "No versions for " + PaneJars.gameVersion();
+			PaneKit.mid(c, textRenderer, text, x, top + 10f, PaneUi.TEXT_DIM, 0.85f, false);
+			return 0f;
+		}
+		boolean restart = browser.waitsForRestart(hit);
+		boolean occupied = browser.busyWith(hit);
+		float row = 30f;
+		for (int i = 0; i < versions.size(); i++) {
+			float at = y + i * row;
+			if (at + row < top || at > top + view) {
+				continue;
+			}
+			PaneStore.Version v = versions.get(i);
+			PaneStore.Pick pick = new PaneStore.Pick(hit, v);
+			PaneUi.rrect(c, x, at, w, row - 4f, 8f, 0x28FFFFFF);
+			PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, v.name(), w - 92f, 0.82f, true), x + 8f, at + 8f,
+				PaneUi.TEXT, 0.82f, true);
+			String meta = v.channel() + "  -  " + v.date() + "  -  " + String.format("%,d", v.downloads())
+				+ " downloads";
+			PaneKit.mid(c, textRenderer, PaneKit.fit(textRenderer, meta, w - 92f, 0.65f, false), x + 8f, at + 18.5f,
+				PaneUi.TEXT_DIM, 0.65f, false);
+			boolean working = browser.working(pick);
+			boolean ready = browser.ready(pick);
+			boolean current = !ready && v.file() != null && !mine.isEmpty() && mine.equalsIgnoreCase(v.file().sha1())
+				&& !restart;
+			String label = working ? "..." : ready ? "Done" : current ? "Current" : v.file() == null ? "Website only"
+				: restart ? "Restart first" : "Install";
+			boolean can = label.equals("Install") && !occupied;
+			float bx = x + w - 78f;
+			float by = at + 4f;
+			float from = Math.max(by, top);
+			float to = Math.min(by + 18f, top + view);
+			boolean over = can && to > from && PaneKit.in(mx, my, bx, from, 72f, to - from);
+			PaneKit.button(c, textRenderer, ready || current ? "check" : can ? "download" : null, label, bx, by, 72f, 18f,
+				over ? 1f : 0f, can, can);
+			if (can && to > from) {
+				areas.add(new Area(bx, from, 72f, to - from, () -> browser.take(pick)));
+			}
+		}
+		return versions.size() * row;
 	}
 
 	/** Returns the height of everything; only what is in view is drawn. */
@@ -346,7 +424,7 @@ public final class PaneProjectScreen extends Screen {
 				continue;
 			}
 			PaneUi.rrect(c, px, py, cell, tall, 8f, 0x28FFFFFF);
-			PaneImages.Tex tex = picture(list.get(i).url());
+			PaneImages.Tex tex = picture(list.get(i).url(), true);
 			if (tex != null) {
 				float fit = Math.min(cell / tex.w, tall / tex.h);
 				tex.draw(c, px + (cell - tex.w * fit) / 2f, py + (tall - tex.h * fit) / 2f, tex.w * fit, tex.h * fit);

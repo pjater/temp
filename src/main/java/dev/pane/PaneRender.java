@@ -393,7 +393,9 @@ public final class PaneRender {
 		float bw = wd + 2 * g;
 		float bh = ht + 2 * g;
 		float r = Math.min(7f, ht / 2f);
-		if (w.active) {
+		if (PaneLists.openTab(w)) {
+			PaneUi.rrect(c, bx, by, bw, bh, r, PaneUi.fade(accent, 0.85f));
+		} else if (w.active) {
 			// the same flat tiles as the main menu: glass, a light layer, accent for the main choice
 			PaneUi.rrect(c, bx, by, bw, bh, r, PaneUi.GLASS);
 			PaneUi.rrect(c, bx, by, bw, bh, r, isPrimary(w) ? lerp(accent, 0xFFFFFFFF, 0.14f * cur)
@@ -410,7 +412,8 @@ public final class PaneRender {
 		drawButtonFrame(c, w);
 		float intro = PaneAnim.widgetIntro(w);
 		float cur = anim(w, w.active && hot(w));
-		int text = w.active ? lerp(PaneUi.TEXT_DIM, 0xFFFFFFFF, 0.6f + 0.4f * cur) : PaneUi.TEXT_FAINT;
+		int text = PaneLists.openTab(w) ? 0xFFFFFFFF
+			: w.active ? lerp(PaneUi.TEXT_DIM, 0xFFFFFFFF, 0.6f + 0.4f * cur) : PaneUi.TEXT_FAINT;
 		drawLabel(c, w, scaleAlpha(text, intro));
 	}
 
