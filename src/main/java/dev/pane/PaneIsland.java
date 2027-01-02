@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * The little world of the loading screen: a floating island with a house, trees, a pond with a waterfall and ore in
- * the rock underneath, painted block by block into a pixel picture. Plain Java, so it does not need the game.
+ * the rock underneath, painted block by block into a pixel picture. In winter it is snowed under: ice, icicles, a
+ * snowman and falling snow. Plain Java, so it does not need the game.
  */
 final class PaneIsland {
 	static final int W = 150;
@@ -15,7 +16,7 @@ final class PaneIsland {
 
 	private enum Kind {
 		GRASS, DIRT, STONE, COAL, IRON, GOLD, DIAMOND, SAND, WATER, FALL, LOG, LEAVES, PLANKS, ROOF, WINDOW, DOOR,
-		PATH, COBBLE, WOOL, HEAD, FLOWER_RED, FLOWER_YELLOW, TUFT, TORCH
+		PATH, COBBLE, WOOL, HEAD, FLOWER_RED, FLOWER_YELLOW, TUFT, TORCH, SNOWMAN
 	}
 
 	private record Block(int x, int y, int z, Kind kind, float order) {
@@ -24,9 +25,15 @@ final class PaneIsland {
 	/** Where x = 0, y = 0, z = 0 ends up: the middle of the back corner. */
 	private static final int OX = W / 2 - 6;
 	private static final int OY = 44;
-	private static final List<Block> BLOCKS = build();
+	private static final List<Block> SUMMER = build(false);
+	private static final List<Block> WINTER = build(true);
 
+	final boolean winter;
 	private final int[] pixels = new int[W * H];
+
+	PaneIsland(boolean winter) {
+		this.winter = winter;
+	}
 
 	/**
 	 * @param built how much has been built, 0..1 (more is simply complete)
@@ -38,7 +45,7 @@ final class PaneIsland {
 		cloud(time, 2.2f, 0, 16, 26);
 		cloud(time, 1.4f, 90, 34, 18);
 		int bob = Math.round((float) Math.sin(time * 1.3f) * 1.4f);
-		for (Block b : BLOCKS) {
+		for (Block b : winter ? WINTER : SUMMER) {
 			float t = clamp((built - b.order()) * 7f);
 			if (t <= 0f) {
 				continue;
@@ -54,12 +61,15 @@ final class PaneIsland {
 			smoke(time, bob);
 		}
 		cloud(time, 3.1f, 40, 126, 22);
+		if (winter) {
+			snowfall(time);
+		}
 		return pixels;
 	}
 
 	// ---- the world
 
-	private static List<Block> build() {
+	private static List<Block> build(boolean winter) {
 		List<Block> out = new ArrayList<>();
 		// the ground: a rounded square of 11 by 11 with rock hanging underneath
 		for (int x = 0; x < 11; x++) {
@@ -104,6 +114,11 @@ final class PaneIsland {
 		add(out, 8, 8, 1, Kind.TUFT);
 		add(out, 5, 9, 1, Kind.TUFT);
 		add(out, 9, 3, 1, Kind.FLOWER_YELLOW);
+		if (winter) {
+			// no flowers under the snow, and a snowman on the grass
+			out.removeIf(b -> b.kind() == Kind.FLOWER_RED || b.kind() == Kind.FLOWER_YELLOW);
+			add(out, 9, 4, 1, Kind.SNOWMAN);
+		}
 		// back to front, bottom to top
 		out.sort(Comparator.<Block>comparingInt(b -> b.x() + b.y() + b.z()).thenComparingInt(Block::z));
 		return out;
@@ -186,7 +201,19 @@ final class PaneIsland {
 				fill(x + 5, y + 5, 1, 1, 0xFFFFF4C0, alpha);
 				return;
 			}
+			case SNOWMAN -> {
+				snowman(x, y, alpha);
+				return;
+			}
 			case TUFT -> {
+				if (winter) {
+					// a dead twig poking out of the snow
+					fill(x + 5, y + 6, 1, 4, 0xFF6B4A2B, alpha);
+					fill(x + 4, y + 5, 1, 2, 0xFF6B4A2B, alpha);
+					fill(x + 7, y + 6, 1, 2, 0xFF6B4A2B, alpha);
+					fill(x + 6, y + 7, 1, 1, 0xFF6B4A2B, alpha);
+					return;
+				}
 				fill(x + 3, y + 7, 1, 3, 0xFF4C9A35, alpha);
 				fill(x + 5, y + 5, 1, 5, 0xFF6DBB4B, alpha);
 				fill(x + 7, y + 8, 1, 2, 0xFF4C9A35, alpha);
@@ -228,9 +255,15 @@ final class PaneIsland {
 	}
 
 	/** Colour of one pixel. Face 0 is the top, 1 the left side, 2 the right side; on the sides v counts downwards. */
-	private static int texel(Block b, int face, int u, int v, float time) {
+	private int texel(Block b, int face, int u, int v, float time) {
 		int noise = hash(b.x() * 13 + u, b.y() * 11 + v, b.z() * 7 + face);
 		int n = noise % 4;
+		if (winter) {
+			int frozen = frozen(b.kind(), face, u, v, noise);
+			if (frozen != 0) {
+				return frozen;
+			}
+		}
 		return switch (b.kind()) {
 			case GRASS -> face == 0 || v < 1 + noise % 2 ? pick(n, 0xFF6CBF45, 0xFF63B23E, 0xFF77C94E, 0xFF5CA83A)
 				: pick(n, 0xFF8A6040, 0xFF7B5437, 0xFF956A48, 0xFF83593B);
@@ -266,6 +299,21 @@ final class PaneIsland {
 		};
 	}
 
+	/** The winter look of a pixel, or 0 where it looks the same as always. */
+	private static int frozen(Kind kind, int face, int u, int v, int noise) {
+		int snow = pick(noise % 4, 0xFFF4F8FF, 0xFFE8EFFC, 0xFFFFFFFF, 0xFFDDE7F8);
+		// how far the snow hangs down over a side
+		int hang = 1 + noise % 2;
+		return switch (kind) {
+			case GRASS, SAND -> face == 0 || v < hang ? snow : 0;
+			case LEAVES, ROOF, COBBLE, LOG -> face == 0 && noise % 6 != 0 || face != 0 && v < hang - 1 ? snow : 0;
+			case PATH -> face == 0 ? noise % 3 == 0 ? snow : 0xFFC9BFA8 : v < 1 ? snow : 0;
+			case WATER -> (u * 2 + v) % 11 == 0 ? 0xFFEAF9FF : noise % 5 == 0 ? 0xFF9CCBEF : 0xFFB2DAF6;
+			case FALL -> u % 3 == 0 ? 0xFFE6F7FF : u % 3 == 1 ? 0xFFB2DAF6 : 0xFF8FC0EA;
+			default -> 0;
+		};
+	}
+
 	private static int pick(int n, int a, int b, int c, int d) {
 		return n == 0 ? a : n == 1 ? b : n == 2 ? c : d;
 	}
@@ -287,6 +335,32 @@ final class PaneIsland {
 		fill(x + 1, y + 3, 11, 6, 0xFFF4F4F4, alpha);
 		fill(x + 2, y + 2, 9, 1, 0xFFFFFFFF, alpha);
 		fill(x + 2, y + 9, 10, 1, 0xFFCFD2D8, alpha);
+	}
+
+	private void snowman(int x, int y, float alpha) {
+		fill(x + 2, y + 5, 8, 6, 0xFFE8EFFC, alpha);
+		fill(x + 3, y + 4, 6, 1, 0xFFFFFFFF, alpha);
+		fill(x + 3, y, 6, 5, 0xFFF8FBFF, alpha);
+		// scarf, eyes, carrot, buttons and hat
+		fill(x + 3, y + 4, 6, 1, 0xFFD0433B, alpha);
+		fill(x + 7, y + 5, 1, 2, 0xFFD0433B, alpha);
+		fill(x + 4, y + 1, 1, 1, 0xFF22222A, alpha);
+		fill(x + 7, y + 1, 1, 1, 0xFF22222A, alpha);
+		fill(x + 6, y + 2, 3, 1, 0xFFFF8C2A, alpha);
+		fill(x + 5, y + 7, 1, 1, 0xFF22222A, alpha);
+		fill(x + 5, y + 9, 1, 1, 0xFF22222A, alpha);
+		fill(x + 2, y - 1, 8, 1, 0xFF2A2A34, alpha);
+		fill(x + 4, y - 4, 4, 3, 0xFF2A2A34, alpha);
+	}
+
+	private void snowfall(float time) {
+		for (int i = 0; i < 46; i++) {
+			int seed = hash(i, 5, 9);
+			float fall = (time * (7f + seed % 7) + seed % H) % H;
+			int x = Math.floorMod(seed / 7 + Math.round((float) Math.sin(time + i) * 3f), W);
+			int size = seed % 5 == 0 ? 2 : 1;
+			fill(x, (int) fall, size, size, 0xFFFFFFFF, 0.5f + seed % 5 * 0.1f);
+		}
 	}
 
 	private void smoke(float time, int bob) {

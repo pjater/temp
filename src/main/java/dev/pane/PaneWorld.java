@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * The miniature world behind the menu: a snowy village at dusk that runs past every edge of the screen.
+ * The miniature world behind the menu: a village that runs past every edge of the screen, snowy at dusk in winter
+ * and green in the afternoon sun the rest of the year.
  * Pure Java (no Minecraft classes). It builds a voxel world and paints it once into an ARGB image with a
  * depth buffer, soft shadows, ambient occlusion, lamp light and a tilt-shift blur.
  *
@@ -16,7 +17,8 @@ public final class PaneWorld {
 	/** Block materials; PaneScene fills the 16x16 textures from the real block models. */
 	public static final int SNOW = 0, STONE = 1, COBBLE = 2, BRICK = 3, PLANKS = 4, DARK = 5, LOG = 6, LOG_TOP = 7,
 		LEAVES = 8, WINDOW = 9, ICE = 10, GLOW = 11, HAY = 12, BRICKS = 13, PUMPKIN = 14, PUMPKIN_TOP = 15,
-		WOOL = 16, OAK = 17, DOOR = 18, DOOR_TOP = 19, LANTERN = 20, MATERIALS = 21;
+		WOOL = 16, OAK = 17, DOOR = 18, DOOR_TOP = 19, LANTERN = 20, GRASS = 21, GRASS_SIDE = 22, DIRT = 23,
+		WATER = 24, POPPY = 25, DANDELION = 26, TUFT = 27, MATERIALS = 28;
 	/** Roof stairs: STAIRS + rising side (0 +x, 1 -x, 2 +z, 3 -z), + 4 for snowy ones. */
 	private static final int STAIRS = 32;
 
@@ -48,6 +50,9 @@ public final class PaneWorld {
 	private final List<float[]> boxes = new ArrayList<>(); // x0, y0, z0, x1, y1, z1, material
 	private final List<float[]> effects = new ArrayList<>(); // kind, x, y, z, size
 	private final Random random = new Random(20261223L);
+	private final boolean winter;
+	/** What lies on top of the land: snow, or grass. */
+	private final int cover;
 
 	// ---- render state
 	private int[][] textures;
@@ -56,12 +61,14 @@ public final class PaneWorld {
 	private int[] color;
 	private float[] depth;
 
-	private PaneWorld() {
+	private PaneWorld(boolean winter) {
+		this.winter = winter;
+		this.cover = winter ? SNOW : GRASS;
 		build();
 	}
 
-	public static Picture render(int width, int height, int[][] textures) {
-		return new PaneWorld().paint(width, height, textures);
+	public static Picture render(int width, int height, int[][] textures, boolean winter) {
+		return new PaneWorld(winter).paint(width, height, textures);
 	}
 
 	private static float[] normal(float x, float y, float z) {
@@ -150,6 +157,28 @@ public final class PaneWorld {
 			solid(p[0], p[1], (int) p[2]);
 		}
 		forest();
+		if (!winter) {
+			meadow();
+		}
+	}
+
+	/** Flowers and long grass: two thin upright planes each. */
+	private void meadow() {
+		Random scatter = new Random(7L);
+		for (int x = 1; x < W - 1; x++) {
+			for (int z = 1; z < W - 1; z++) {
+				float roll = scatter.nextFloat();
+				int g = groundAt(x, z);
+				float a = viewA(x + 0.5f, z + 0.5f), d = viewD(x + 0.5f, z + 0.5f);
+				if (roll > 0.13f || g >= 99 || get(x, g - 1, z) != GRASS || get(x, g, z) >= 0
+						|| Math.hypot(a, d) < 3.6f) {
+					continue;
+				}
+				int plant = roll < 0.018f ? POPPY : roll < 0.036f ? DANDELION : TUFT;
+				box(x, g, z + 0.5f, x + 1, g + 1, z + 0.5f, plant);
+				box(x + 0.5f, g, z, x + 0.5f, g + 1, z + 1, plant);
+			}
+		}
 	}
 
 	private void terrain() {
@@ -169,10 +198,10 @@ public final class PaneWorld {
 				}
 				heights[x * W + z] = h;
 				for (int y = 0; y < h; y++) {
-					set(x, y, z, y >= h - 1 ? SNOW : STONE);
+					set(x, y, z, y >= h - 1 ? cover : !winter && y == h - 2 ? DIRT : STONE);
 				}
 				if (water) {
-					set(x, h - 1, z, ICE);
+					set(x, h - 1, z, winter ? ICE : WATER);
 				} else if (h == GROUND) {
 					float r = (float) Math.hypot(a, d * 1.15f);
 					if (r < 3.6f) {
@@ -206,7 +235,7 @@ public final class PaneWorld {
 		for (int x = x0 - 1; x <= x1 + 1; x++) {
 			for (int z = z0 - 1; z <= z1 + 1; z++) {
 				for (int y = GROUND - 1; y < H; y++) {
-					set(x, y, z, y == GROUND - 1 ? SNOW : -1);
+					set(x, y, z, y == GROUND - 1 ? cover : -1);
 				}
 				if (inside(x, 0, z)) {
 					heights[x * W + z] = 99; // reserved: no trees here
@@ -233,7 +262,7 @@ public final class PaneWorld {
 		set(door, y0 + 1, z1, DOOR_TOP);
 		lights.add(new float[] {x0 - 0.8f, y0 + 1.6f, (z0 + z1 + 1) / 2f, 4.5f, 0.75f});
 		lights.add(new float[] {(x0 + x1 + 1) / 2f, y0 + 1.6f, z1 + 1.8f, 4.5f, 0.75f});
-		// gable roof with an overhang, snow on top
+		// gable roof with an overhang, snow on top in winter
 		boolean alongX = sx >= sz;
 		int span = (alongX ? sz : sx) + 2;
 		for (int step = 0; step * 2 < span; step++) {
@@ -249,7 +278,7 @@ public final class PaneWorld {
 					int x = alongX ? x0 + i : x0 + j, z = alongX ? z0 + j : z0 + i;
 					if (edge) {
 						int side = j == lo ? (alongX ? 2 : 0) : (alongX ? 3 : 1);
-						set(x, y, z, STAIRS + side + (step >= (span - 1) / 2 - 1 ? 4 : 0));
+						set(x, y, z, STAIRS + side + (winter && step >= (span - 1) / 2 - 1 ? 4 : 0));
 					} else {
 						set(x, y, z, material);
 					}
@@ -276,7 +305,7 @@ public final class PaneWorld {
 				for (int y = Math.min(ground, GROUND); y < H; y++) {
 					set(x, y, z, -1);
 				}
-				set(x, GROUND - 1, z, SNOW);
+				set(x, GROUND - 1, z, cover);
 			}
 		}
 		for (int y = GROUND; y < GROUND + 8; y++) {
@@ -289,7 +318,7 @@ public final class PaneWorld {
 		for (int i = 0; i < 3; i++) {
 			for (int x = x0 - 1 + i; x <= x0 + 4 - i; x++) {
 				for (int z = z0 - 1 + i; z <= z0 + 4 - i; z++) {
-					set(x, GROUND + 8 + i, z, i == 2 ? SNOW : DARK);
+					set(x, GROUND + 8 + i, z, i == 2 && winter ? SNOW : DARK);
 				}
 			}
 		}
@@ -368,7 +397,12 @@ public final class PaneWorld {
 		}
 		for (int i = 0; i <= height; i++) {
 			int y = g + 1 + i;
-			int r = i >= height ? 0 : (i >= height - 2 ? 1 : (i % 2 == 0 ? 2 : 1));
+			// pointed firs in winter, round leafy crowns the rest of the year
+			int r = winter ? i >= height ? 0 : (i >= height - 2 ? 1 : (i % 2 == 0 ? 2 : 1))
+				: i >= height - 1 ? 1 : i == 0 ? 1 : 2;
+			if (!winter && i == height) {
+				r = 0;
+			}
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
 					if (r == 2 && Math.abs(dx) == 2 && Math.abs(dz) == 2) {
@@ -380,7 +414,9 @@ public final class PaneWorld {
 				}
 			}
 		}
-		box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW);
+		if (winter) {
+			box(x, g + height + 2, z, x + 1, g + height + 2.125f, z + 1, SNOW);
+		}
 	}
 
 	/** Screen offset {x, y, towards the camera} of a step of (dx, dy, dz) blocks, in block units. */
@@ -413,7 +449,7 @@ public final class PaneWorld {
 		originY = ih * 0.66f;
 		color = new int[iw * ih];
 		depth = new float[iw * ih];
-		java.util.Arrays.fill(color, 0xFF232B4A);
+		java.util.Arrays.fill(color, winter ? 0xFF232B4A : 0xFF8FB8E8);
 		java.util.Arrays.fill(depth, -1e9f);
 
 		float margin = scale * 2f;
@@ -440,10 +476,10 @@ public final class PaneWorld {
 							0, 1, 0, x, y, z, FULL);
 					}
 					if (open(x - 1, y, z)) {
-						face(m, x, y + 1, z, 0, 0, 1, 0, -1, 0, -1, 0, 0, x, y, z, FULL);
+						face(m == GRASS ? GRASS_SIDE : m, x, y + 1, z, 0, 0, 1, 0, -1, 0, -1, 0, 0, x, y, z, FULL);
 					}
 					if (open(x, y, z + 1)) {
-						face(m, x, y + 1, z + 1, 1, 0, 0, 0, -1, 0, 0, 0, 1, x, y, z, FULL);
+						face(m == GRASS ? GRASS_SIDE : m, x, y + 1, z + 1, 1, 0, 0, 0, -1, 0, 0, 0, 1, x, y, z, FULL);
 					}
 				}
 			}
@@ -454,6 +490,10 @@ public final class PaneWorld {
 			float dx = b[3] - b[0], dy = b[4] - b[1], dz = b[5] - b[2];
 			float u = frac(b[0]), w = frac(b[2]), t = (float) Math.ceil(b[4]) - b[4];
 			float[] top = {u, w, dx, dz}, west = {w, t, dz, dy}, south = {u, t, dx, dy};
+			if (m == POPPY || m == DANDELION || m == TUFT) {
+				west = south = FULL;
+				top = FULL;
+			}
 			if (m == LANTERN) { // the lantern texture is a sheet, not a full tile
 				top = new float[] {0, 9 / 16f, 6 / 16f, 6 / 16f};
 				west = south = new float[] {0, 2 / 16f, 6 / 16f, 7 / 16f};
@@ -499,7 +539,7 @@ public final class PaneWorld {
 					if (m < 0) {
 						continue;
 					}
-					int side = m & 3, mat = m >= 4 ? SNOW : DARK;
+					int side = m & 3, mat = m >= 4 ? SNOW : winter ? DARK : PLANKS;
 					box(x, y, z, x + 1, y + 0.5f, z + 1, mat);
 					box(x + (side == 0 ? 0.5f : 0), y + 0.5f, z + (side == 2 ? 0.5f : 0),
 						x + (side == 1 ? 0.5f : 1), y + 1, z + (side == 3 ? 0.5f : 1), mat);
@@ -593,17 +633,24 @@ public final class PaneWorld {
 					}
 				}
 				warm = Math.min(1.25f, warm);
-				// cool evening sky light + low pink sun + warm lamps
-				lr[j * n + i] = (0.36f + 0.50f * sun) * ao + 1.15f * warm;
-				lg[j * n + i] = (0.43f + 0.33f * sun) * ao + 0.70f * warm;
-				lb[j * n + i] = (0.70f + 0.24f * sun) * ao + 0.30f * warm;
+				if (winter) {
+					// cool evening sky light + low pink sun + warm lamps
+					lr[j * n + i] = (0.36f + 0.50f * sun) * ao + 1.15f * warm;
+					lg[j * n + i] = (0.43f + 0.33f * sun) * ao + 0.70f * warm;
+					lb[j * n + i] = (0.70f + 0.24f * sun) * ao + 0.30f * warm;
+				} else {
+					// bright sky light + golden sun; lamps hardly show by day
+					lr[j * n + i] = (0.58f + 0.56f * sun) * ao + 0.35f * warm;
+					lg[j * n + i] = (0.62f + 0.46f * sun) * ao + 0.22f * warm;
+					lb[j * n + i] = (0.70f + 0.26f * sun) * ao + 0.08f * warm;
+				}
 			}
 		}
 
 		float d0 = depthOf(ox, oy, oz);
 		float du = depthOf(ox + ux, oy + uy, oz + uz) - d0;
 		float dv = depthOf(ox + vx, oy + vy, oz + vz) - d0;
-		float fog = Math.max(0f, Math.min(0.62f, (-viewD(ox, oz) - 8f) / 34f));
+		float fog = Math.max(0f, Math.min(winter ? 0.62f : 0.5f, (-viewD(ox, oz) - 8f) / (winter ? 34f : 42f)));
 		int[] tex = textures[material];
 		for (int y = minY; y < maxY; y++) {
 			float dy = y + 0.5f - y0;
@@ -639,9 +686,9 @@ public final class PaneWorld {
 					b *= bilinear(lb, p, n, ku, kv);
 				}
 				float f = emissive ? fog * 0.4f : fog;
-				r += (86 - r) * f;
-				g += (88 - g) * f;
-				b += (140 - b) * f;
+				r += ((winter ? 86 : 156) - r) * f;
+				g += ((winter ? 88 : 192) - g) * f;
+				b += ((winter ? 140 : 232) - b) * f;
 				color[at] = 0xFF000000 | (Math.min(255, (int) r) << 16) | (Math.min(255, (int) g) << 8)
 					| Math.min(255, (int) b);
 			}

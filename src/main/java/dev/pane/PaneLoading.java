@@ -42,7 +42,7 @@ public final class PaneLoading {
 		PaneConfig cfg = PaneConfig.get();
 		if (cfg.loadingBackground) {
 			PaneScene.draw(c, w, h, 0f, 0f);
-			PaneScene.snow(c, w, h);
+			PaneScene.weather(c, w, h);
 			c.fill(0, 0, w, h, 0x900A0C14);
 		} else {
 			// plain black: it still has to cover the vanilla screen underneath
@@ -118,7 +118,7 @@ public final class PaneLoading {
 		if (islandH > 0f) {
 			// a little world that builds itself up; without a known progress it does so over and over
 			float built = !PaneAnim.enabled() ? 2f : progress >= 0f ? progress * 1.15f : (time % 6f) * 0.5f;
-			island(c, w / 2f, by + 8f, islandH, built, PaneAnim.enabled() ? time : 0f);
+			drawIsland(c, w / 2f, by + 8f, islandH, built, PaneAnim.enabled() ? time : 0f);
 		}
 
 		float y = by + islandH + 14f;
@@ -182,17 +182,20 @@ public final class PaneLoading {
 	}
 
 	private static final Identifier ISLAND_ID = Identifier.of("pane", "loading/island");
-	private static final PaneIsland ISLAND = new PaneIsland();
+	private static PaneIsland island;
 	private static NativeImageBackedTexture islandTexture;
 
 	/** The island centred on x, as large as fits in the height. */
-	private static void island(DrawContext c, float x, float y, float height, float built, float time) {
+	private static void drawIsland(DrawContext c, float x, float y, float height, float built, float time) {
 		int w = PaneIsland.W, h = PaneIsland.H;
 		if (islandTexture == null) {
 			islandTexture = new NativeImageBackedTexture(ISLAND_ID::toString, new NativeImage(w, h, true));
 			MinecraftClient.getInstance().getTextureManager().registerTexture(ISLAND_ID, islandTexture);
 		}
-		int[] pixels = ISLAND.render(built, time);
+		if (island == null || island.winter != PaneSeason.winter()) {
+			island = new PaneIsland(PaneSeason.winter());
+		}
+		int[] pixels = island.render(built, time);
 		NativeImage image = islandTexture.getImage();
 		for (int py = 0; py < h; py++) {
 			for (int px = 0; px < w; px++) {

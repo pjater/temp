@@ -48,7 +48,7 @@ public final class PaneBackdrop {
 				skin = null;
 			}
 		}
-		PaneScene.snow(c, width, height);
+		PaneScene.weather(c, width, height);
 		PaneUi.px = oldPx;
 		PaneUi.alpha = oldAlpha;
 	}

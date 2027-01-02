@@ -18,12 +18,14 @@ import net.minecraft.util.math.random.Random;
 import org.joml.Matrix3x2fStack;
 import dev.pane.mixin.SpriteContentsAccessor;
 
+import java.io.InputStream;
 import java.util.List;
 
 /**
- * The background of the menus: the miniature village from {@link PaneWorld}, textured with the game's own
+ * The background of the menus: the miniature village from {@link PaneWorld} (winter or not, see
+ * {@link PaneSeason}), textured with the game's own
  * block textures. It is painted once on a background thread; every frame only draws that picture plus the
- * moving things (smoke, fire, lamp flicker, snow).
+ * moving things (smoke, fire, lamp flicker, snow or pollen).
  */
 public final class PaneScene {
 	private static final Identifier TEXTURE = Identifier.of("pane", "scene/village");
@@ -35,6 +37,9 @@ public final class PaneScene {
 	private static PaneWorld.Picture picture;
 	private static int wantW, wantH;
 	private static Sprite wantSprite;
+	private static boolean wantWinter;
+	/** The season of the picture that is shown now. */
+	private static boolean winterShown;
 	private static boolean baking;
 	private static long shownAt;
 	private static boolean softMade;
@@ -73,13 +78,43 @@ public final class PaneScene {
 		NativeImage img = ((SpriteContentsAccessor) (Object) s.getContents()).pane$getImage();
 		int size = img.getWidth(); // the first frame of animated textures is size x size
 		for (int i = 0; i < 256; i++) {
-			int t = img.getColorArgb((i % 16) * size / 16, (i / 16) * size / 16);
-			int r = ((t >> 16) & 255) * ((tint >> 16) & 255) / 255;
-			int g = ((t >> 8) & 255) * ((tint >> 8) & 255) / 255;
-			int b = (t & 255) * (tint & 255) / 255;
-			out[i] = (t & 0xFF000000) | (r << 16) | (g << 8) | b;
+			out[i] = tint(img.getColorArgb((i % 16) * size / 16, (i / 16) * size / 16), tint);
 		}
 		return out;
+	}
+
+	/**
+	 * A 16x16 texture straight from its file, for water, flowers and grass: they have no flat block faces to take
+	 * it from. Animated ones give their first frame.
+	 */
+	private static int[] file(String name, int tint) {
+		int[] out = new int[256];
+		try (InputStream in = MinecraftClient.getInstance().getResourceManager()
+				.getResource(Identifier.of("minecraft", "textures/block/" + name + ".png")).orElseThrow().getInputStream();
+				NativeImage img = NativeImage.read(in)) {
+			int size = img.getWidth();
+			for (int i = 0; i < 256; i++) {
+				out[i] = tint(img.getColorArgb((i % 16) * size / 16, (i / 16) * size / 16), tint);
+			}
+		} catch (Exception e) {
+			System.err.println("[Pane] Could not load the texture " + name + ": " + e);
+		}
+		return out;
+	}
+
+	private static int tint(int t, int tint) {
+		int r = ((t >> 16) & 255) * ((tint >> 16) & 255) / 255;
+		int g = ((t >> 8) & 255) * ((tint >> 8) & 255) / 255;
+		int b = (t & 255) * (tint & 255) / 255;
+		return (t & 0xFF000000) | (r << 16) | (g << 8) | b;
+	}
+
+	/** Water is see-through in the game; in the picture it is solid. */
+	private static int[] opaque(int[] t) {
+		for (int i = 0; i < t.length; i++) {
+			t[i] |= 0xFF000000;
+		}
+		return t;
 	}
 
 	/** Leaves look like "fast graphics": the holes are dark instead of see-through. */
@@ -102,7 +137,7 @@ public final class PaneScene {
 		return light;
 	}
 
-	private static int[][] textures() {
+	private static int[][] textures(boolean winter) {
 		int[][] t = new int[PaneWorld.MATERIALS][];
 		t[PaneWorld.SNOW] = texture(Blocks.SNOW_BLOCK.getDefaultState(), Direction.UP, 0xFFFFFF);
 		t[PaneWorld.STONE] = texture(Blocks.STONE.getDefaultState(), Direction.UP, 0xFFFFFF);
@@ -112,8 +147,17 @@ public final class PaneScene {
 		t[PaneWorld.DARK] = texture(Blocks.DARK_OAK_PLANKS.getDefaultState(), Direction.NORTH, 0xFFFFFF);
 		t[PaneWorld.LOG] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.NORTH, 0xFFFFFF);
 		t[PaneWorld.LOG_TOP] = texture(Blocks.SPRUCE_LOG.getDefaultState(), Direction.UP, 0xFFFFFF);
-		// vanilla spruce foliage colour (0x619961), a little brighter
-		t[PaneWorld.LEAVES] = solid(texture(Blocks.SPRUCE_LEAVES.getDefaultState(), Direction.UP, 0x619961));
+		// vanilla spruce foliage colour (0x619961) in winter, plains oak the rest of the year
+		t[PaneWorld.LEAVES] = winter ? solid(texture(Blocks.SPRUCE_LEAVES.getDefaultState(), Direction.UP, 0x619961))
+			: solid(texture(Blocks.OAK_LEAVES.getDefaultState(), Direction.UP, 0x77AB2F));
+		// grass and water are grey in the game and get the plains colours
+		t[PaneWorld.GRASS] = texture(Blocks.GRASS_BLOCK.getDefaultState(), Direction.UP, 0x91BD59);
+		t[PaneWorld.GRASS_SIDE] = texture(Blocks.GRASS_BLOCK.getDefaultState(), Direction.NORTH, 0xFFFFFF);
+		t[PaneWorld.DIRT] = texture(Blocks.DIRT.getDefaultState(), Direction.UP, 0xFFFFFF);
+		t[PaneWorld.WATER] = opaque(file("water_still", 0x3F76E4));
+		t[PaneWorld.POPPY] = file("poppy", 0xFFFFFF);
+		t[PaneWorld.DANDELION] = file("dandelion", 0xFFFFFF);
+		t[PaneWorld.TUFT] = file("short_grass", 0x91BD59);
 		t[PaneWorld.WINDOW] = window(texture(Blocks.GLOWSTONE.getDefaultState(), Direction.NORTH, 0xFFFFFF),
 			texture(Blocks.GLASS.getDefaultState(), Direction.NORTH, 0xFFFFFF));
 		BlockState door = Blocks.SPRUCE_DOOR.getDefaultState();
@@ -142,20 +186,22 @@ public final class PaneScene {
 			w = MAX_W;
 		}
 		Sprite probe = sprite(Blocks.STONE.getDefaultState(), Direction.UP);
-		if (probe == null || (w == wantW && h == wantH && probe == wantSprite)) {
+		boolean winter = PaneSeason.winter();
+		if (probe == null || (w == wantW && h == wantH && probe == wantSprite && winter == wantWinter)) {
 			return;
 		}
 		wantW = w;
 		wantH = h;
 		wantSprite = probe; // changes after a resource reload, which triggers a new bake
-		int[][] tex = textures();
+		wantWinter = winter;
+		int[][] tex = textures(winter);
 		PaneCampfire.load();
 		baking = true;
 		int iw = w, ih = h;
 		Thread t = new Thread(() -> {
 			PaneWorld.Picture made = null;
 			try {
-				made = PaneWorld.render(iw, ih, tex);
+				made = PaneWorld.render(iw, ih, tex, winter);
 			} catch (Throwable e) {
 				System.err.println("[Pane] Could not paint the background: " + e);
 			}
@@ -163,6 +209,7 @@ public final class PaneScene {
 			mc.execute(() -> {
 				baking = false;
 				if (result != null) {
+					winterShown = winter;
 					upload(result);
 				}
 			});
@@ -190,7 +237,8 @@ public final class PaneScene {
 
 	public static void draw(DrawContext c, float vw, float vh, float parX, float parY) {
 		int w = (int) Math.ceil(vw), h = (int) Math.ceil(vh);
-		c.fillGradient(0, 0, w, h, 0xFF1B2142, 0xFF4A4670);
+		boolean winter = PaneSeason.winter();
+		c.fillGradient(0, 0, w, h, winter ? 0xFF1B2142 : 0xFF5C97DD, winter ? 0xFF4A4670 : 0xFFBCDCF8);
 		bake();
 		PaneWorld.Picture p = picture;
 		ready = p != null;
@@ -223,16 +271,18 @@ public final class PaneScene {
 		boolean anim = PaneAnim.enabled();
 		float t = anim ? (System.currentTimeMillis() % 3_600_000L) / 1000f : 0f;
 		int i = 0;
+		// by day the lamps and the fire light up much less around them
+		float glow = winterShown ? 1f : 0.3f;
 		for (PaneWorld.Effect e : p.effects()) {
 			float x = ox + e.x() * s, y = oy + e.y() * s, size = e.size() * s;
 			i++;
 			if (e.kind() == PaneWorld.LAMP) {
 				float f = 0.85f + 0.15f * (float) Math.sin(t * 3.1 + i * 2.3);
-				soft(c, x, y, size * 1.5f, alpha(0xFFB45A, 0.20f * f));
-				soft(c, x, y, size * 0.6f, alpha(0xFFE0A0, 0.35f * f));
+				soft(c, x, y, size * 1.5f, alpha(0xFFB45A, 0.20f * f * glow));
+				soft(c, x, y, size * 0.6f, alpha(0xFFE0A0, 0.35f * f * glow));
 			} else if (e.kind() == PaneWorld.FIRE) {
 				float f = (float) Math.sin(t * 11.0) * 0.5f + (float) Math.sin(t * 17.0 + 1.3) * 0.5f;
-				soft(c, x, y - size * 0.3f, size * (2.4f + 0.18f * f), alpha(0xFF8A2A, 0.22f));
+				soft(c, x, y - size * 0.3f, size * (2.4f + 0.18f * f), alpha(0xFF8A2A, 0.22f * glow));
 				PaneCampfire.draw(c, x, y, size);
 			} else {
 				for (int k = 0; k < 5; k++) {
@@ -245,18 +295,35 @@ public final class PaneScene {
 		}
 	}
 
-	public static void snow(DrawContext c, float vw, float vh) {
+	/** What drifts through the air: snow in winter, otherwise a little pollen in the sun. */
+	public static void weather(DrawContext c, float vw, float vh) {
 		PaneConfig cfg = PaneConfig.get();
 		if (!cfg.particles || !cfg.animations) {
 			return;
 		}
 		double t = (System.currentTimeMillis() % 3_600_000L) / 1000.0;
+		if (!PaneSeason.winter()) {
+			pollen(c, vw, vh, t);
+			return;
+		}
 		for (int i = 0; i < 90; i++) {
 			float depth = 0.4f + hash(i * 3 + 1) * 0.6f;
 			double ph = t * 0.045 * depth + hash(i * 3 + 2);
 			float y = (float) (ph - Math.floor(ph)) * (vh + 10f) - 5f;
 			float x = hash(i * 3 + 3) * vw + (float) Math.sin(t * 0.8 + i) * 6f * depth;
 			soft(c, x, y, 1.1f + 1.6f * depth, alpha(0xFFFFFF, 0.35f + 0.4f * depth));
+		}
+	}
+
+	private static void pollen(DrawContext c, float vw, float vh, double t) {
+		for (int i = 0; i < 28; i++) {
+			float depth = 0.4f + hash(i * 3 + 1) * 0.6f;
+			// rises slowly and swirls
+			double ph = t * 0.012 * depth + hash(i * 3 + 2);
+			float up = (float) (ph - Math.floor(ph));
+			float x = hash(i * 3 + 3) * vw + (float) Math.sin(t * 0.5 + i * 1.7) * 14f * depth;
+			float y = vh * (1f - up) + (float) Math.sin(t * 0.9 + i) * 5f;
+			soft(c, x, y, 0.8f + 1.2f * depth, alpha(0xFFF3B0, (0.3f + 0.4f * depth) * (float) Math.sin(up * Math.PI)));
 		}
 	}
 

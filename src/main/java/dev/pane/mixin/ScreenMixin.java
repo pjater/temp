@@ -50,7 +50,7 @@ public abstract class ScreenMixin {
 			return;
 		}
 		PaneScene.draw(context, this.width, this.height, 0f, 0f);
-		PaneScene.snow(context, this.width, this.height);
+		PaneScene.weather(context, this.width, this.height);
 		// calm the picture down so the menu on top of it stays readable
 		float fade = PaneAnim.openProgress(0f, 240f);
 		context.fillGradient(0, 0, this.width, this.height, (int) (0x40 + 0x40 * fade) << 24 | 0x0A0C14,

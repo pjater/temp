@@ -256,7 +256,7 @@ public class PaneTitleScreen extends Screen {
 			figure(c);
 		}
 		if (village) {
-			PaneScene.snow(c, vw, vh);
+			PaneScene.weather(c, vw, vh);
 		}
 		// soft dark gradients so the HUD stays readable
 		if (!inGame()) {

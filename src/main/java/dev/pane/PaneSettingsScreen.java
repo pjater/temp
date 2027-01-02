@@ -109,7 +109,7 @@ public class PaneSettingsScreen extends Screen {
 			case 2 -> List.of(
 				new Option("Animations", "Slides, fades and hovers", () -> c.animations, v -> c.animations = v),
 				new Option("Glow animation", "Moving light on edges", () -> c.glowAnimation, v -> c.glowAnimation = v),
-				new Option("Particles", "Snow and floating dots", () -> c.particles, v -> c.particles = v));
+				new Option("Particles", "Snow in winter, pollen otherwise", () -> c.particles, v -> c.particles = v));
 			default -> List.of(
 				new Option("Click sounds", "A click when you press something", () -> c.clickSounds,
 					v -> c.clickSounds = v),
@@ -404,9 +404,10 @@ public class PaneSettingsScreen extends Screen {
 		PaneConfig cfg = PaneConfig.get();
 		boolean on = cfg.enabled && cfg.customTitle;
 		boolean world = cfg.enabled && cfg.overlay;
-		PaneUi.rrect(c, x, y, w, h, 9f, world ? 0xFF272C52 : 0xFF2B2B2B);
+		boolean winter = PaneSeason.winter();
+		PaneUi.rrect(c, x, y, w, h, 9f, world ? winter ? 0xFF272C52 : 0xFF6FA6E4 : 0xFF2B2B2B);
 		if (world) {
-			PaneUi.rrect(c, x + 6f, y + h - 30f, w - 12f, 24f, 8f, 0xFF4E5578);
+			PaneUi.rrect(c, x + 6f, y + h - 30f, w - 12f, 24f, 8f, winter ? 0xFF4E5578 : 0xFF5E9B3C);
 			PaneUi.disc(c, x + 34f, y + h - 26f, 5f, 0xFFFF9A3C);
 			PaneUi.iconPerson(c, x + w / 2f, y + 50f, 9f, 0xFFF2F4FA);
 		}
@@ -415,7 +416,7 @@ public class PaneSettingsScreen extends Screen {
 			for (int i = 0; i < 14; i++) {
 				float px = x + 6f + (i * 37f) % (w - 12f);
 				float py = y + 18f + (float) ((t * 9.0 + i * 23.0) % (h - 26.0));
-				PaneUi.disc(c, px, py, 0.9f, 0xAAFFFFFF);
+				PaneUi.disc(c, px, py, 0.9f, winter ? 0xAAFFFFFF : 0xAAFFF3B0);
 			}
 		}
 		if (on) {

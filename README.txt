@@ -1,4 +1,4 @@
-Pane 1.20.0
+Pane 1.21.0
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -13,6 +13,10 @@ preview.
 click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
 with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
 settings only while the Totems mod is on.
+
+1.21.0: seasons. From 25 November to 5 March the village behind the menu is snowed under with falling snow, and the
+loading screen island too (ice, icicles, a snowman). The rest of the year the village is green, with flowers, water
+and a blue sky. Test the other season with the JVM argument -Dpane.season=winter or -Dpane.season=summer.
 
 1.20.0: shuffle and repeat buttons in the music card and the full screen player, a cover for every song (an own
 picture next to the song, with the same name, still wins), a click on the wardrobe figure is a plain jump unless
