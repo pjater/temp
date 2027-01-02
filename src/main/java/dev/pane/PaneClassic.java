@@ -279,7 +279,7 @@ final class PaneClassic {
 				sprite(c, Identifier.ofVanilla("hud/effect_background"), x, 0, 24, 24);
 			}
 			PaneHud.sprite(c, e.icon(), x + 3, 3, 18);
-			PaneWarnings.effectTarget(c, e.icon(), x + 22f, 2f);
+			PaneWarnings.effectTarget(c, e.icon(), x + 1f, 1f, x + 23f, 23f);
 			if (s.bar) {
 				c.fill(x + 3, 25, x + 21, 27, 0xFF000000);
 				c.fill(x + 3, 25, x + 3 + Math.round(18f * e.part()), 26, e.color() | 0xFF000000);
