@@ -47,7 +47,8 @@ public final class PaneBox {
 
 	/** True: the game's own text list of the contents is left out. */
 	public static boolean hidesList() {
-		return showing() && PaneConfig.get().boxHideList;
+		// at the side the grid draws the list itself
+		return showing() && (PaneConfig.get().boxHideList || PaneConfig.get().boxListPlace >= 2);
 	}
 
 	public static void remember(HandledScreen<?> screen) {
@@ -115,13 +116,38 @@ public final class PaneBox {
 			}
 			List<ItemStack> shown = cfg.boxLayout == 1 ? totals(slots) : slots;
 			if (!shown.isEmpty()) {
+				boolean chest = stack.isOf(Items.ENDER_CHEST);
+				int place = chest ? cfg.boxEnderList : cfg.boxHideList ? 4 : cfg.boxListPlace;
+				// the game has no list for an ender chest, and its list cannot stand beside the grid
+				List<Text> own = place == 2 || place == 3 || chest && place < 2 ? list(slots) : List.of();
+				int side = place == 2 || place == 3 ? place : 0;
 				// the game's list stands where the grid is not: below it, or above it
-				int at = !cfg.boxHideList && cfg.boxListPlace == 0 ? lines.size() : Math.min(1, lines.size());
-				lines.add(at, new PaneFoodTooltip.Line(new Grid(shown, background(stack))));
+				int at = !chest && place == 0 ? lines.size() : Math.min(1, lines.size());
+				lines.add(at, new PaneFoodTooltip.Line(new Grid(shown, background(stack), side,
+					side == 0 ? List.of() : own)));
+				if (chest && place < 2) {
+					lines.addAll(place == 0 ? at : at + 1, own);
+				}
 			}
 		} catch (UnsupportedOperationException ignored) {
 			// some items hand out a list that cannot be changed
 		}
+	}
+
+	/** The contents in words, like the game's own list for a shulker box. */
+	private static List<Text> list(List<ItemStack> slots) {
+		List<ItemStack> all = totals(slots);
+		int most = all.size() > 5 ? 4 : all.size();
+		List<Text> out = new ArrayList<>();
+		for (int i = 0; i < most; i++) {
+			out.add(Text.literal(all.get(i).getName().getString() + " x" + all.get(i).getCount())
+				.formatted(Formatting.GRAY));
+		}
+		if (all.size() > most) {
+			out.add(Text.literal("and " + (all.size() - most) + " more...").formatted(Formatting.GRAY,
+				Formatting.ITALIC));
+		}
+		return out;
 	}
 
 	/** The colour of the box, or 0 when there is none to use. */
@@ -248,7 +274,17 @@ public final class PaneBox {
 		c.getMatrices().popMatrix();
 	}
 
-	private record Grid(List<ItemStack> stacks, int colour) implements TooltipComponent {
+	private record Grid(List<ItemStack> stacks, int colour, int side, List<Text> names) implements TooltipComponent {
+		private static final int GAP = 6;
+
+		private int listWidth(TextRenderer tr) {
+			int widest = 0;
+			for (Text name : names) {
+				widest = Math.max(widest, tr.getWidth(name));
+			}
+			return widest;
+		}
+
 		private int columns() {
 			return Math.min(9, stacks.size());
 		}
@@ -259,17 +295,21 @@ public final class PaneBox {
 
 		@Override
 		public int getHeight(TextRenderer tr) {
-			return rows() * CELL + 4;
+			return Math.max(rows() * CELL + 4, names.size() * 10 + 4);
 		}
 
 		@Override
 		public int getWidth(TextRenderer tr) {
-			return columns() * CELL;
+			return columns() * CELL + (side == 0 ? 0 : listWidth(tr) + GAP);
 		}
 
 		@Override
 		public void drawItems(TextRenderer tr, int x, int y, int width, int height, DrawContext c) {
-			cells(c, tr, stacks, x, y);
+			cells(c, tr, stacks, side == 2 ? x + listWidth(tr) + GAP : x, y);
+			int tx = side == 2 ? x : x + columns() * CELL + GAP;
+			for (int i = 0; i < names.size(); i++) {
+				c.drawTextWithShadow(tr, names.get(i), tx, y + 2 + i * 10, 0xFFAAAAAA);
+			}
 		}
 	}
 }

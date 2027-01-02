@@ -85,6 +85,42 @@ final class PaneModIcons {
 				path(g, false, 8.4, 2.6, 13.4, 2.6, 13.4, 7.6);
 				path(g, false, 1.8, 10.4, 4.2, 11.8, 5.6, 14.2);
 			}
+			case "slot_helmet" -> {
+				// dome with the opening for the face
+				Path2D.Double p = new Path2D.Double();
+				p.moveTo(2.5, 13);
+				p.lineTo(2.5, 8);
+				p.curveTo(2.5, 1, 13.5, 1, 13.5, 8);
+				p.lineTo(13.5, 13);
+				p.lineTo(10.5, 13);
+				p.lineTo(10.5, 9);
+				p.lineTo(5.5, 9);
+				p.lineTo(5.5, 13);
+				p.closePath();
+				g.draw(p);
+			}
+			case "slot_chestplate" -> path(g, true, 5.5, 2, 2, 3.8, 1.5, 8, 4, 8.5, 4, 14, 12, 14, 12, 8.5, 14.5, 8,
+				14, 3.8, 10.5, 2, 8, 4);
+			case "slot_leggings" -> path(g, true, 3.5, 2, 12.5, 2, 13, 14.5, 9.5, 14.5, 8, 7, 6.5, 14.5, 3, 14.5);
+			case "slot_boots" -> {
+				path(g, true, 2.5, 3.5, 6.3, 3.5, 6.3, 13, 1.5, 13, 1.5, 10.5, 2.5, 9.8);
+				path(g, true, 13.5, 3.5, 9.7, 3.5, 9.7, 13, 14.5, 13, 14.5, 10.5, 13.5, 9.8);
+			}
+			case "slot_sword" -> {
+				path(g, true, 14, 2, 14, 4.8, 7, 11.8, 4.2, 9, 11.2, 2);
+				line(g, 2.8, 7.6, 8.4, 13.2);
+				line(g, 4.4, 11.6, 2, 14);
+			}
+			case "slot_shield" -> {
+				Path2D.Double p = new Path2D.Double();
+				p.moveTo(2.5, 2.5);
+				p.lineTo(13.5, 2.5);
+				p.lineTo(13.5, 8);
+				p.curveTo(13.5, 11.5, 10.5, 13.5, 8, 14.5);
+				p.curveTo(5.5, 13.5, 2.5, 11.5, 2.5, 8);
+				p.closePath();
+				g.draw(p);
+			}
 			case "m_totems" -> {
 				circle(g, 8, 4.2, 2.8);
 				path(g, false, 2, 7, 5.2, 9, 5.2, 14.4, 10.8, 14.4, 10.8, 9, 14, 7);

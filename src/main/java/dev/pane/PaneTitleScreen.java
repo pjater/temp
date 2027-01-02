@@ -1099,7 +1099,7 @@ public class PaneTitleScreen extends Screen {
 		PaneUi.alpha = PaneAnim.openProgress(0f, 240f);
 		PaneUi.glass(c, x, 8f, w, 30f, 10f);
 		PaneLogo.drawP(c, x + 9f, 16f, 11.9f);
-		PaneUi.text(c, tr, tab == TAB_MODS ? "Mods" : "Skins", x + 30f, 18.5f, PaneUi.TEXT, 1.15f, true, false);
+		PaneUi.text(c, tr, tab == TAB_MODS ? "Mods" : "Wardrobe", x + 30f, 18.5f, PaneUi.TEXT, 1.15f, true, false);
 		popupButton(c, tr, "pane.game.done", "Done", x + w - 60f, 13f, 52f, true, this::close);
 		PaneUi.alpha = 1f;
 	}

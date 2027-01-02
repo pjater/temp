@@ -104,7 +104,6 @@ final class PaneModPanel {
 			case "chattime" -> "Chat Timestamps";
 			case "crosshair" -> "Custom Crosshair";
 			case "avatars" -> "Chat Avatars";
-			case "totem" -> "Totem Pop";
 			case "gui" -> "Custom GUIs";
 			default -> id;
 		};
@@ -112,9 +111,6 @@ final class PaneModPanel {
 
 	static String icon(String id) {
 		PaneHud.Mod m = hud(id);
-		if ("totem".equals(id)) {
-			return "m_totems";
-		}
 		if ("gui".equals(id)) {
 			return "m_box";
 		}
@@ -144,7 +140,6 @@ final class PaneModPanel {
 			case "chattime" -> cfg.chatTime;
 			case "crosshair" -> cfg.crosshair;
 			case "avatars" -> cfg.chatAvatars;
-			case "totem" -> cfg.totemPop;
 			case "gui" -> cfg.themedGuis;
 			default -> null;
 		};
@@ -172,7 +167,6 @@ final class PaneModPanel {
 				case "chattime" -> cfg.chatTime = !cfg.chatTime;
 				case "crosshair" -> cfg.crosshair = !cfg.crosshair;
 				case "avatars" -> cfg.chatAvatars = !cfg.chatAvatars;
-				case "totem" -> cfg.totemPop = !cfg.totemPop;
 				case "gui" -> cfg.themedGuis = !cfg.themedGuis;
 				default -> {
 				}
@@ -261,6 +255,9 @@ final class PaneModPanel {
 				toggle(out, "compass", "Direction", hud.facing, () -> hud.facing = !hud.facing);
 				toggle(out, "biome", "Biome", hud.biome, () -> hud.biome = !hud.biome);
 			}
+			if (mod == PaneHud.Mod.TOTEMS) {
+				totemPop(out, cfg);
+			}
 			section(out, "Controls");
 			key(out);
 			choice(out, "mode", "Key mode", hud.hold ? 1 : 0, i -> hud.hold = i == 1, "Toggle", "Hold");
@@ -278,14 +275,6 @@ final class PaneModPanel {
 			case "chattime" -> chatTime(out, cfg);
 			case "crosshair" -> crosshair(out, cfg);
 			case "avatars" -> avatars(out, cfg);
-			case "totem" -> {
-				section(out, "When a totem pops");
-				slider(out, "size", "Size", Math.round(cfg.totemSize * 100f) + "%", (cfg.totemSize - 0.2f) / 0.8f,
-					v -> cfg.totemSize = 0.2f + Math.round(v * 16f) / 20f);
-				toggle(out, "m_totems", "Particles", cfg.totemParticles,
-					() -> cfg.totemParticles = !cfg.totemParticles);
-				row(out, Kind.NOTE, null, "The switch at the top hides the item animation completely.");
-			}
 			case "gui" -> row(out, Kind.NOTE, null,
 				"Pane's own look for inventories, chests and other game screens.");
 			case "layers" -> {
@@ -357,7 +346,14 @@ final class PaneModPanel {
 				toggle(out, "m_warnings", "Red message", cfg.warnPill, () -> cfg.warnPill = !cfg.warnPill);
 				toggle(out, "m_armor", "Marker at armor", cfg.warnMarker, () -> cfg.warnMarker = !cfg.warnMarker);
 				toggle(out, "m_armor", "Fly-in animation", cfg.warnFly, () -> cfg.warnFly = !cfg.warnFly);
+				toggle(out, "m_effects", "Effect fly-in", cfg.warnEffectFly,
+					() -> cfg.warnEffectFly = !cfg.warnEffectFly);
 				toggle(out, "sound", "Alarm sound", cfg.warnSound, () -> cfg.warnSound = !cfg.warnSound);
+				choice(out, "style", "Message", cfg.warnStyle, i -> cfg.warnStyle = i, PaneWarnings.STYLES);
+				choice(out, "sound", "Sound", cfg.warnTone, i -> {
+					cfg.warnTone = i;
+					PaneWarnings.preview();
+				}, PaneWarnings.TONES);
 				Row test = row(out, Kind.BUTTON, "m_warnings", "Show an example");
 				test.run = PaneWarnings::example;
 			}
@@ -365,6 +361,19 @@ final class PaneModPanel {
 			}
 		}
 		return out;
+	}
+
+	/** What happens on screen when a totem is used; works with or without the counter. */
+	private static void totemPop(List<Row> out, PaneConfig cfg) {
+		section(out, "Totem pop");
+		toggle(out, "m_totems", "Item animation", cfg.totemPop, () -> cfg.totemPop = !cfg.totemPop);
+		if (cfg.totemPop) {
+			slider(out, "size", "Animation size", Math.round(cfg.totemSize * 100f) + "%", (cfg.totemSize - 0.2f) / 0.8f,
+				v -> cfg.totemSize = 0.2f + Math.round(v * 16f) / 20f);
+		}
+		toggle(out, "m_totems", "Particles", cfg.totemParticles, () -> cfg.totemParticles = !cfg.totemParticles);
+		choice(out, "m_totems", "Hide for", cfg.totemOthers ? 1 : 0, i -> cfg.totemOthers = i == 1, "Me", "Everyone");
+		row(out, Kind.NOTE, null, "\"Hide for\" is about the particles: the item animation only shows for yourself.");
 	}
 
 	private static void avatars(List<Row> out, PaneConfig cfg) {
@@ -547,13 +556,17 @@ final class PaneModPanel {
 		choice(out, "mode", "Show", cfg.boxWhen, i -> cfg.boxWhen = i, "Shift", "Always");
 		choice(out, "style", "Layout", cfg.boxLayout, i -> cfg.boxLayout = i, "Slots", "Totals");
 		toggle(out, "background", "Box colour", cfg.boxTint, () -> cfg.boxTint = !cfg.boxTint);
-		choice(out, "m_box", "Text list", cfg.boxHideList ? 2 : cfg.boxListPlace, i -> {
-			cfg.boxHideList = i == 2;
-			if (i < 2) {
+		choice(out, "m_box", "Text list", cfg.boxHideList ? 4 : cfg.boxListPlace, i -> {
+			cfg.boxHideList = i == 4;
+			if (i < 4) {
 				cfg.boxListPlace = i;
 			}
-		}, "Above", "Below", "Off");
+		}, "Above", "Below", "Left", "Right", "Off");
 		toggle(out, "m_box", "Ender chest too", cfg.boxEnder, () -> cfg.boxEnder = !cfg.boxEnder);
+		if (cfg.boxEnder) {
+			choice(out, "m_box", "Ender text list", cfg.boxEnderList, i -> cfg.boxEnderList = i, "Above", "Below",
+				"Left", "Right", "Off");
+		}
 		section(out, "In your inventory");
 		toggle(out, "background", "Colour when opened", cfg.boxScreenTint,
 			() -> cfg.boxScreenTint = !cfg.boxScreenTint);

@@ -191,6 +191,7 @@ public final class PaneHud {
 		PaneWarnings.render(c);
 		PaneWarnings.markers(c, visible(Mod.ARMOR));
 		PaneWarnings.flight(c);
+		PaneWarnings.effectFlight(c);
 		if (PaneEditorWorld.active() && mc.currentScreen == null) {
 			String hint = !PaneBinds.get("editor").isUnbound()
 				? PaneBinds.keyName("editor") + ": back to the HUD editor" : "Esc, then HUD editor to go back";
@@ -521,6 +522,10 @@ public final class PaneHud {
 			case OFFHAND -> "shield";
 			default -> "sword";
 		};
+		if (!vanilla(Mod.ARMOR)) {
+			PaneUi.vector(c, "slot_" + name, x + 8f, y + 8f, 15f, 0x80DCE2F5);
+			return;
+		}
 		PaneCompat.rawSprites = true;
 		c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.ofVanilla("container/slot/" + name), x, y, 16, 16);
 		PaneCompat.rawSprites = false;

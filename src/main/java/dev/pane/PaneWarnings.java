@@ -2,6 +2,7 @@ package dev.pane;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PotionContentsComponent;
@@ -23,7 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Short warnings at the top of the screen: armor nearly broken, out of totems, an effect running out. */
-final class PaneWarnings {
+public final class PaneWarnings {
 	private record Warning(String text, String icon, long at) {
 	}
 
@@ -60,8 +61,19 @@ final class PaneWarnings {
 	/** Ticks after a world change in which missing effects are not forgotten yet. */
 	private static int settle;
 	private static int totems;
+	/** Ticks in which new totem effects are still expected after the server said a totem was used. */
+	private static int totemTicks;
+	private static final Set<String> TOTEM_EFFECTS = Set.of("minecraft:regeneration", "minecraft:absorption",
+		"minecraft:fire_resistance");
 	private static Object world;
-	private static final SoundEvent ALERT = SoundEvent.of(Identifier.of("pane", "alert"));
+	static final String[] TONES = {"Alarm", "Chime", "Beep", "Deep"};
+	private static final SoundEvent[] SOUNDS = {sound("alert"), sound("alert_chime"), sound("alert_beep"),
+		sound("alert_deep")};
+	static final String[] STYLES = {"Solid", "Glass", "Pulse", "Banner"};
+	private static Identifier effectIcon;
+	private static String effectName = "";
+	private static int effectColor;
+	private static long effectAt;
 	/** 0 when the alarm has to sound on the next tick, -1 when quiet. */
 	private static int alarm = -1;
 	private static long exampleUntil;
@@ -71,10 +83,32 @@ final class PaneWarnings {
 	private PaneWarnings() {
 	}
 
+	private static SoundEvent sound(String name) {
+		return SoundEvent.of(Identifier.of("pane", name));
+	}
+
+	/** Called by the network handler when a totem saved you. */
+	public static void totemUsed() {
+		totemTicks = 20;
+		// effects that were already picked up by a tick just before this
+		for (String name : TOTEM_EFFECTS) {
+			if (SINCE.getOrDefault(name, 100) <= 2) {
+				ORIGIN.put(name, new Origin(Source.TOTEM, "totem"));
+			}
+		}
+	}
+
+	/** Plays the chosen alarm once, for the settings. */
+	static void preview() {
+		int tone = Math.floorMod(PaneConfig.get().warnTone, SOUNDS.length);
+		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.ui(SOUNDS[tone], 1f, 0.6f));
+	}
+
 	static void example() {
 		exampleUntil = System.currentTimeMillis() + SHOW_MS;
 		add("Your boots are almost broken", "m_armor");
 		fly(EquipmentSlot.FEET);
+		flyEffect(Identifier.ofVanilla("mob_effect/fire_resistance"), "Fire Resistance", 0xFFFF9900);
 	}
 
 	private static void add(String text, String icon) {
@@ -91,11 +125,11 @@ final class PaneWarnings {
 		}
 	}
 
-	private static void sound(MinecraftClient mc) {
+	private static void ring(MinecraftClient mc) {
 		if (alarm < 0) {
 			return;
 		}
-		mc.getSoundManager().play(PositionedSoundInstance.ui(ALERT, 1f, 0.6f));
+		preview();
 		alarm = -1;
 	}
 
@@ -172,19 +206,6 @@ final class PaneWarnings {
 					potion(before, before.isOf(Items.LINGERING_POTION) ? 200 : 60);
 				}
 			}
-			// a totem that vanished from your hand was used up
-			if (before.isOf(Items.TOTEM_OF_UNDYING) && now.isEmpty() && mc.currentScreen == null) {
-				for (String name : new String[] {"minecraft:regeneration", "minecraft:absorption",
-						"minecraft:fire_resistance"}) {
-					Origin totem = new Origin(Source.TOTEM, "totem");
-					// the effects can arrive just before the empty hand does
-					if (SINCE.getOrDefault(name, 100) <= 10) {
-						ORIGIN.put(name, totem);
-					} else {
-						EXPECTED.put(name, new Expected(totem, 20));
-					}
-				}
-			}
 			held[i] = now.copy();
 		}
 		if (settle > 0) {
@@ -198,12 +219,17 @@ final class PaneWarnings {
 			if (before == null || e.getDuration() > before[0] + 5 || e.getAmplifier() != before[1]) {
 				SINCE.put(name, 0);
 				Expected x = EXPECTED.get(name);
-				if (x != null) {
+				if (totemTicks > 0 && TOTEM_EFFECTS.contains(name)) {
+					ORIGIN.put(name, new Origin(Source.TOTEM, "totem"));
+				} else if (x != null) {
 					ORIGIN.put(name, x.origin());
 				} else if (before != null || settle == 0) {
 					ORIGIN.put(name, new Origin(Source.OTHER, null));
 				}
 			}
+		}
+		if (totemTicks > 0) {
+			totemTicks--;
 		}
 		if (settle == 0) {
 			LAST.keySet().retainAll(present);
@@ -333,6 +359,71 @@ final class PaneWarnings {
 		badge(c, x, y, big * pop + (end - big * pop) * k, pixel);
 	}
 
+	private static void flyEffect(Identifier icon, String name, int color) {
+		if (PaneConfig.get().warnEffectFly && PaneAnim.enabled()) {
+			effectIcon = icon;
+			effectName = name;
+			effectColor = color;
+			effectAt = System.currentTimeMillis();
+		}
+	}
+
+	/**
+	 * An effect that is running out: its icon pops up with a ring that drains, then flies to the Effects HUD
+	 * (or up into the warning when that mod is off).
+	 */
+	static void effectFlight(DrawContext c) {
+		if (effectIcon == null) {
+			return;
+		}
+		long t = System.currentTimeMillis() - effectAt;
+		if (t >= 1900L) {
+			effectIcon = null;
+			return;
+		}
+		int sw = c.getScaledWindowWidth();
+		int sh = c.getScaledWindowHeight();
+		float toX = sw / 2f;
+		float toY = sh * 0.16f + 9f;
+		PaneConfig.Hud hud = PaneHud.state(PaneHud.Mod.EFFECTS);
+		if (hud.on) {
+			toX = hud.x * (sw - PaneHud.width(PaneHud.Mod.EFFECTS)) + 12f * PaneHud.scale(PaneHud.Mod.EFFECTS);
+			toY = hud.y * (sh - PaneHud.height(PaneHud.Mod.EFFECTS)) + 12f * PaneHud.scale(PaneHud.Mod.EFFECTS);
+		}
+		float pop = PaneAnim.easeOutBack(PaneAnim.clamp01(t / 320f));
+		float k = PaneAnim.clamp01((t - 1250f) / 650f);
+		k = k * k * (3f - 2f * k);
+		float x = sw / 2f + (toX - sw / 2f) * k;
+		float y = sh * 0.3f + (toY - sh * 0.3f) * k - (float) Math.sin(k * Math.PI) * 30f;
+		float r = Math.max(0.01f, 20f * pop * (1f - 0.65f * k));
+		float alpha = PaneUi.alpha;
+		PaneUi.alpha = 1f - PaneAnim.clamp01((k - 0.8f) / 0.2f);
+		// two soft waves
+		for (int i = 0; i < 2; i++) {
+			float wave = PaneAnim.clamp01((t - i * 220f) / 700f);
+			if (wave > 0f && wave < 1f) {
+				PaneUi.circleRing(c, x, y, r + 16f * wave, 1.5f, PaneUi.fade(effectColor, 1f - wave));
+			}
+		}
+		PaneUi.disc(c, x, y, r + 2f, 0xE0151821);
+		int dots = 36;
+		float left = 1f - PaneAnim.clamp01((t - 250f) / 1000f);
+		for (int i = 0; i < dots; i++) {
+			double a = -Math.PI / 2.0 + i * Math.PI * 2.0 / dots;
+			PaneUi.disc(c, x + (float) Math.cos(a) * r, y + (float) Math.sin(a) * r, r * 0.075f,
+				i < dots * left ? effectColor : 0x30FFFFFF);
+		}
+		int size = Math.max(1, Math.round(r * 1.1f));
+		PaneHud.sprite(c, effectIcon, x - size / 2f, y - size / 2f, size);
+		if (k < 0.2f) {
+			var tr = MinecraftClient.getInstance().textRenderer;
+			float w = PaneUi.width(tr, effectName, 0.8f, true);
+			PaneUi.text(c, tr, effectName, x - w / 2f, y + r + 7f, PaneUi.fade(0xFFFFFFFF, pop * (1f - k * 5f)), 0.8f,
+				true, true);
+		}
+		PaneUi.alpha = alpha;
+	}
+
 	/** Without the Armor HUD mod the nearly broken pieces are shown next to the hotbar. */
 	static void markers(DrawContext c, boolean armorOnScreen) {
 		MinecraftClient mc = MinecraftClient.getInstance();
@@ -369,7 +460,7 @@ final class PaneWarnings {
 
 	static void tick(MinecraftClient mc) {
 		PaneConfig cfg = PaneConfig.get();
-		sound(mc);
+		ring(mc);
 		if (mc.player == null || !mc.player.isAlive()) {
 			EXPECTED.clear();
 			LAST.clear();
@@ -385,6 +476,7 @@ final class PaneWarnings {
 			HAND_WARNED.clear();
 			EFFECTS.clear();
 			totems = 0;
+			totemTicks = 0;
 			return;
 		}
 		// tracked even while warnings are off, so switching them on knows what is running
@@ -430,6 +522,8 @@ final class PaneWarnings {
 					String from = origin.item() == null ? "" : " (" + origin.item() + ")";
 					add(e.getEffectType().value().getName().getString() + from + " ends in " + cfg.warnEffectSeconds
 						+ " seconds", "m_effects");
+					flyEffect(InGameHud.getEffectTexture(e.getEffectType()), e.getEffectType().value().getName()
+						.getString(), 0xFF000000 | e.getEffectType().value().getColor());
 				}
 			}
 		}
@@ -452,8 +546,33 @@ final class PaneWarnings {
 			float width = PaneUi.width(tr, w.text(), 0.85f, true) + 32f;
 			float x = (c.getScaledWindowWidth() - width) / 2f;
 			float at = y - (1f - in) * 8f;
-			// one solid red shape, no outlines
-			PaneUi.rrect(c, x, at, width, 18f, 6f, ALARM_RED);
+			int style = Math.floorMod(PaneConfig.get().warnStyle, STYLES.length);
+			float beat = PaneAnim.enabled() ? 0.5f + 0.5f * (float) Math.sin(now / 140.0) : 1f;
+			if (style == 0) {
+				PaneUi.rrect(c, x, at, width, 18f, 6f, ALARM_RED);
+			} else if (style == 1) {
+				// dark glass with a red edge on the left and a bar that runs out with the message
+				PaneUi.rrect(c, x, at, width, 18f, 6f, 0xE8151821);
+				PaneUi.rrect(c, x + 3f, at + 3f, 2f, 12f, 1f, MARK_RED);
+				PaneUi.rrect(c, x + 8f, at + 16f, (width - 16f) * (1f - age / SHOW_MS), 1f, 0.5f, MARK_RED);
+			} else if (style == 2) {
+				float grow = 2f * beat;
+				PaneUi.rrect(c, x - grow, at - grow, width + 2f * grow, 18f + 2f * grow, 9f + grow,
+					PaneUi.fade(MARK_RED, 0.35f * (1f - beat) + 0.1f));
+				PaneUi.rrect(c, x, at, width, 18f, 9f, PaneRender.lerp(ALARM_RED, MARK_RED, beat));
+				PaneUi.rrectBorder(c, x, at, width, 18f, 9f, 1f, 0x90FFFFFF);
+			} else {
+				// a band across the screen that fades out to both sides
+				int sw = c.getScaledWindowWidth();
+				float half = width / 2f + 90f * in;
+				int steps = 24;
+				for (int i = 0; i < steps; i++) {
+					float from = sw / 2f - half + i * 2f * half / steps;
+					float edge = 1f - Math.abs((i + 0.5f) / steps * 2f - 1f);
+					PaneUi.rrect(c, from, at, 2f * half / steps, 18f, 0f,
+						PaneUi.fade(ALARM_RED, Math.min(1f, edge * 2.2f)));
+				}
+			}
 			float shake = PaneAnim.enabled() && age < 600f ? (float) Math.sin(age / 28f) * 1.6f * (1f - age / 600f) : 0f;
 			PaneUi.vector(c, w.icon(), x + 13f + shake, at + 9f, 11f, 0xFFFFFFFF);
 			PaneUi.text(c, tr, w.text(), x + 24f, at + 5f, 0xFFFFFFFF, 0.85f, true, false);

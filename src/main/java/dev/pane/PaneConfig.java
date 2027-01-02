@@ -255,10 +255,20 @@ public class PaneConfig {
 	public boolean warnMarker = true;
 	/** A nearly broken item is first shown large in the middle, then flies to its place. */
 	public boolean warnFly = true;
+	/** The icon of an ending effect pops up and flies to the Effects HUD. */
+	public boolean warnEffectFly = true;
+	/** Red message: 0 solid, 1 glass, 2 pulse, 3 banner. */
+	public int warnStyle = 0;
+	/** Alarm: 0 alarm, 1 chime, 2 beep, 3 deep. */
+	public int warnTone = 0;
+	/** Totem pop particles: true also for other players, false only for your own. */
+	public boolean totemOthers = true;
+	/** Box Preview, ender chest text list: 0 above, 1 below, 2 left, 3 right, 4 off. */
+	public int boxEnderList = 4;
 	public boolean totemPop = true;
 	public float totemSize = 1f;
 	public boolean totemParticles = true;
-	/** Box Preview: where the game's text list goes: 0 above the items, 1 below them. */
+	/** Box Preview: where the text list goes: 0 above the items, 1 below, 2 left, 3 right. */
 	public int boxListPlace = 1;
 	/** The shulker box screen itself in the colour of the box. */
 	public boolean boxScreenTint = true;

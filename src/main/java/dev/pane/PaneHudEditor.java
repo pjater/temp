@@ -54,6 +54,12 @@ public class PaneHudEditor extends Screen {
 	private boolean panelLeft;
 	private boolean moved;
 	private boolean drawer = true;
+	private final PaneScroll drawerScroll = new PaneScroll();
+	private final List<String> entries = PaneModsTab.editorList();
+	private float drawerDt;
+	private float drawerRight;
+	private float drawerTop;
+	private float drawerHeight;
 	/** When the drawer was last folded or unfolded; 0 until the first frame. */
 	private long drawerAt;
 	private boolean snapMenu;
@@ -293,7 +299,7 @@ public class PaneHudEditor extends Screen {
 		if (drawerAt == 0L) {
 			drawerAt = System.currentTimeMillis();
 			PaneAnim.springAt("hude.drawer", 0f);
-			for (int i = 0; i <= PaneHud.Mod.values().length + 2; i++) {
+			for (int i = 0; i < entries.size(); i++) {
 				PaneAnim.springAt("hude.drawer." + i, 0f);
 			}
 			PaneAnim.springAt("hude.panel", 0f);
@@ -366,6 +372,7 @@ public class PaneHudEditor extends Screen {
 				true);
 		}
 
+		drawerDt = dt;
 		drawer(c, mouseX, mouseY);
 		PaneUi.alpha = 1f;
 		snapMenu(c, mouseX, mouseY, by + 45f);
@@ -392,6 +399,8 @@ public class PaneHudEditor extends Screen {
 		}
 		PaneWarnings.render(c);
 		PaneWarnings.markers(c, true);
+		PaneWarnings.flight(c);
+		PaneWarnings.effectFlight(c);
 	}
 
 	/** The three kinds of snapping, each with its own switch. */
@@ -440,50 +449,52 @@ public class PaneHudEditor extends Screen {
 	}
 
 	private void drawer(DrawContext c, int mouseX, int mouseY) {
-		PaneHud.Mod[] all = PaneHud.Mod.values();
-		int rows = all.length + 4;
+		int rows = entries.size();
 		long since = System.currentTimeMillis() - drawerAt;
 		// until its delay has passed, each piece keeps heading for where it was
 		float p = PaneAnim.spring("hude.drawer", (since >= (drawer ? 0 : 110) ? drawer : !drawer) ? 1f : 0f);
-		float step = Math.min(22f, (this.height - 34f) / rows);
-		float h = rows * step + 28f;
-		float y = Math.max(2f, (this.height - h) / 2f);
+		float content = 0f;
+		for (String id : entries) {
+			content += id.startsWith("#") ? 15f : 21f;
+		}
+		float h = Math.min(content + 29f, this.height - 8f);
+		float y = (this.height - h) / 2f;
 		float x = -DRAWER - 4f + (DRAWER + 8f) * p;
 		float alpha = PaneUi.alpha;
+		drawerRight = x + DRAWER;
+		drawerTop = y;
+		drawerHeight = h;
 		if (p > 0.01f) {
 			PaneUi.glass(c, x, y, DRAWER, h, 10f, 0xF0151821, 0x30FFFFFF);
-			PaneUi.text(c, this.textRenderer, "HUD mods", x + 9f, y + 8f, PaneUi.TEXT, 0.95f, true, false);
+			PaneUi.text(c, this.textRenderer, "HUD & looks", x + 9f, y + 8f, PaneUi.TEXT, 0.95f, true, false);
 			if (drawer) {
 				hits.add(new Hit(x, y, DRAWER, h, () -> {
 				}));
 			}
+			float top = y + 22f;
+			float view = h - 27f;
+			drawerScroll.update(content, view, drawerDt);
+			c.enableScissor(0, (int) Math.floor(top), (int) Math.ceil(x + DRAWER), (int) Math.ceil(top + view));
+			float ry = top - drawerScroll.pos;
 			for (int i = 0; i < rows; i++) {
-				String id = i < all.length ? "hud." + all[i].name() : i == all.length ? "food" : i == all.length + 1 ? "avatars" : i == all.length + 2 ? "gui"
-					: "warnings";
-				boolean on = Boolean.TRUE.equals(PaneModPanel.enabled(id));
-				long delay = drawer ? 50 + i * 24L : (rows - 1 - i) * 12L;
+				String id = entries.get(i);
+				long delay = drawer ? 50 + i * 18L : (rows - 1 - i) * 9L;
 				float q = PaneAnim.spring("hude.drawer." + i, (since >= delay ? drawer : !drawer) ? 1f : 0f);
-				float ry = y + 23f + i * step;
-				float rh = step - 2f;
 				float rx = x - (1f - q) * 48f;
+				boolean heading = id.startsWith("#");
+				float step = heading ? 15f : 21f;
 				PaneUi.alpha = alpha * PaneAnim.clamp01(q);
-				Hit hit = new Hit(rx + 4f, ry, DRAWER - 8f, rh, () -> pick(id));
-				boolean hot = drawer && hit.has(mouseX, mouseY);
-				float hv = PaneAnim.approach(("hude.row." + i).intern(), hot ? 1f : 0f, 16f);
-				PaneUi.pushHover(c, "hude.row." + i, hot, rx + 4f, ry, DRAWER - 8f, rh);
-				PaneUi.rrect(c, rx + 4f, ry, DRAWER - 8f, rh, 6f,
-					id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.7f * hv));
-				PaneUi.vector(c, PaneModPanel.icon(id), rx + 15f, ry + rh / 2f, 11f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
-				PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), rx + 26f, ry + rh / 2f - 3.5f,
-					on ? PaneUi.TEXT : PaneUi.TEXT_DIM, 0.78f, false, false);
-				PaneUi.toggle(c, "hude." + id, rx + DRAWER - 32f, ry + rh / 2f - 6.5f, on);
-				PaneUi.popHover(c);
-				PaneUi.alpha = alpha;
-				if (drawer) {
-					hits.add(hit);
-					hits.add(new Hit(rx + DRAWER - 34f, ry, 30f, rh, () -> PaneModPanel.flip(id)));
+				if (heading) {
+					PaneUi.text(c, this.textRenderer, id.substring(1), rx + 9f, ry + 5f, PaneUi.TEXT_DIM, 0.72f, true,
+						false);
+				} else if (ry + step > top && ry < top + view) {
+					drawerRow(c, id, i, rx, ry, top, view, mouseX, mouseY);
 				}
+				PaneUi.alpha = alpha;
+				ry += step;
 			}
+			c.disableScissor();
+			drawerScroll.bar(c, x + DRAWER - 4f, top, view, false);
 		}
 		// the tab that folds it out, riding on the edge of the drawer
 		float tx = Math.max(0f, x + DRAWER);
@@ -498,6 +509,30 @@ public class PaneHudEditor extends Screen {
 		PaneUi.line(c, tx + 7f - 2f * dir, ty + 16f, tx + 7f + 2f * dir, ty + 20f, 1.4f, PaneUi.TEXT);
 		PaneUi.line(c, tx + 7f + 2f * dir, ty + 20f, tx + 7f - 2f * dir, ty + 24f, 1.4f, PaneUi.TEXT);
 		hits.add(tab);
+	}
+
+	/** One mod in the drawer; only the part inside the list can be clicked. */
+	private void drawerRow(DrawContext c, String id, int i, float rx, float ry, float top, float view, int mouseX,
+			int mouseY) {
+		boolean on = Boolean.TRUE.equals(PaneModPanel.enabled(id));
+		float rh = 19f;
+		float a = Math.max(ry, top);
+		float shown = Math.max(0f, Math.min(ry + rh, top + view) - a);
+		Hit hit = new Hit(rx + 4f, a, DRAWER - 10f, shown, () -> pick(id));
+		boolean hot = drawer && hit.has(mouseX, mouseY);
+		float hv = PaneAnim.approach(("hude.row." + i).intern(), hot ? 1f : 0f, 16f);
+		PaneUi.pushHover(c, "hude.row." + i, hot, rx + 4f, ry, DRAWER - 10f, rh);
+		PaneUi.rrect(c, rx + 4f, ry, DRAWER - 10f, rh, 6f,
+			id.equals(picked) ? PaneUi.fade(PaneUi.accent(), 0.45f) : PaneUi.fade(0x30FFFFFF, 0.3f + 0.7f * hv));
+		PaneUi.vector(c, PaneModPanel.icon(id), rx + 15f, ry + rh / 2f, 11f, on ? PaneUi.TEXT : PaneUi.TEXT_DIM);
+		PaneUi.text(c, this.textRenderer, PaneModPanel.name(id), rx + 26f, ry + rh / 2f - 3.5f,
+			on ? PaneUi.TEXT : PaneUi.TEXT_DIM, 0.72f, false, false);
+		PaneUi.toggle(c, "hude." + id, rx + DRAWER - 33f, ry + rh / 2f - 6.5f, on);
+		PaneUi.popHover(c);
+		if (drawer && shown > 0f) {
+			hits.add(hit);
+			hits.add(new Hit(rx + DRAWER - 35f, a, 29f, shown, () -> PaneModPanel.flip(id)));
+		}
 	}
 
 	private void hide() {
@@ -572,6 +607,10 @@ public class PaneHudEditor extends Screen {
 	public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
 		if (picked != null && overPanel(x, y)) {
 			panel.wheel(vertical);
+			return true;
+		}
+		if (drawer && x < drawerRight && y >= drawerTop && y < drawerTop + drawerHeight) {
+			drawerScroll.wheel(vertical);
 			return true;
 		}
 		PaneHud.Mod m = at(x, y);

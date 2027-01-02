@@ -9,6 +9,12 @@ Pane 1.17.0
 Next: capes in the wardrobe (account capes and your own PNG files), favorite skins and capes on top, and an elytra
 preview.
 
+1.18.0: smooth recipe book icon that folds open and shut, side tabs that join the book with a gliding bar, recipes pop
+in on filter, tab and page changes, smooth empty slot outlines in the Armor HUD, all HUD and Looks mods in the HUD
+editor, Totem Pop moved into the Totems mod (particles for yourself or everyone), text list left and right in Box
+Preview and one for the ender chest, totem effects recognised by the warnings, message styles, alarm sounds and an
+effect fly-in, "Wardrobe" in the pause menu.
+
 1.17.0: account capes stay listed, capes hover like skins, running switch and view from below in the wardrobe. Armor HUD
 with Vertical, Horizontal and Vanilla, empty slot outlines and a fly-in warning. Totem Pop mod, vanilla hearts and armor
 looks for Health Bars, Ctrl holds the Box Preview, new alarm sound and recipe book icon, delete unused resource packs,

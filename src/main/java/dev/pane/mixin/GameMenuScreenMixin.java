@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Skins, mods and the HUD editor from the pause menu, so you never have to leave the world or server for them. */
+/** Wardrobe, mods and the HUD editor from the pause menu, so you never have to leave the world or server for them. */
 @Mixin(GameMenuScreen.class)
 public abstract class GameMenuScreenMixin extends Screen {
 	private GameMenuScreenMixin() {
@@ -40,7 +40,7 @@ public abstract class GameMenuScreenMixin extends Screen {
 		}
 		int y = Math.min(bottom + 4, this.height - 22);
 		int x = this.width / 2 - 102;
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Skins"),
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Wardrobe"),
 				b -> MinecraftClient.getInstance().setScreen(new PaneTitleScreen(this, PaneTitleScreen.TAB_WARDROBE)))
 			.dimensions(x, y, 66, 20).build());
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Mods"),

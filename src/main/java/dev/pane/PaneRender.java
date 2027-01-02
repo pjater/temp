@@ -932,26 +932,9 @@ public final class PaneRender {
 		int panel = pal(0xFF11152A);
 		if (name.startsWith("button")) {
 			pill(c, x, y, w, h, 5, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
-			// an open green book: a crafting grid on the left page, the thing it makes on the right
-			int cover = hi ? 0xFF55C466 : 0xFF3E9B4F;
-			c.fill(x + 2, y + 3, x + 18, y + 16, cover);
-			c.fill(x + 3, y + 2, x + 9, y + 3, cover);
-			c.fill(x + 11, y + 2, x + 17, y + 3, cover);
-			c.fill(x + 3, y + 3, x + 17, y + 14, 0xFFF6EFD9);
-			c.fill(x + 9, y + 3, x + 11, y + 15, 0xFFB9AD8C);
-			for (int i = 0; i < 4; i++) {
-				int gx = x + 4 + (i % 2) * 2;
-				int gy = y + 6 + (i / 2) * 2;
-				c.fill(gx, gy, gx + 2, gy + 2, (i == 0 || i == 3) ? 0xFF7A5A34 : 0xFFA8845A);
-			}
-			// a small sword
-			c.fill(x + 15, y + 4, x + 16, y + 6, 0xFF3FB8C9);
-			c.fill(x + 14, y + 5, x + 15, y + 7, 0xFF3FB8C9);
-			c.fill(x + 13, y + 6, x + 14, y + 8, 0xFF3FB8C9);
-			c.fill(x + 12, y + 7, x + 13, y + 9, 0xFF3FB8C9);
-			c.fill(x + 11, y + 7, x + 12, y + 8, 0xFF5B4220);
-			c.fill(x + 13, y + 9, x + 14, y + 10, 0xFF5B4220);
-			c.fill(x + 11, y + 9, x + 12, y + 11, 0xFF7A5A34);
+			// the book itself is drawn in the last frames only while it is open
+			boolean open = System.nanoTime() - recipeSeen < 120_000_000L;
+			drawBookIcon(c, x + w / 2f, y + h / 2f, PaneAnim.approachKey(key(0, 0, 15), open ? 1f : 0f, 11f), hi);
 			return true;
 		}
 		if (name.startsWith("tab")) {
@@ -971,23 +954,37 @@ public final class PaneRender {
 		}
 		if (name.startsWith("filter_") || name.startsWith("furnace_filter_")) {
 			boolean on = name.contains("enabled");
-			pill(c, x, y, w, h, 6, hi || on ? accent : line, on ? lerp(dark, accent, 0.45f) : dark);
-			if (on) {
-				drawCheck(c, x + (w - 14) / 2, y + (h - 14) / 2, 14, 1f);
-			} else {
-				int cx = x + w / 2;
-				int cy = y + h / 2;
+			long now = System.nanoTime();
+			if (on != filterOn && now - filterSeen < 250_000_000L) {
+				recipeSwitch = now; // "show craftable" / "show all": the grid comes in again
+			}
+			filterOn = on;
+			filterSeen = now;
+			float f = PaneAnim.approachKey(key(0, 0, 17), on ? 1f : 0f, 12f);
+			pill(c, x, y, w, h, 6, hi || on ? accent : line, lerp(dark, lerp(dark, accent, 0.45f), f));
+			if (f < 0.98f) {
+				glassUnits();
+				float size = 3f * (1f - f);
 				for (int i = 0; i < 4; i++) {
-					int sx = cx - 4 + (i % 2) * 5;
-					int sy = cy - 4 + (i / 2) * 5;
-					roundedRect(c, sx, sy, sx + 3, sy + 3, 1, 0xFFB4BCDC);
+					float sx = x + w / 2f - 2.5f + (i % 2) * 5f;
+					float sy = y + h / 2f - 2.5f + (i / 2) * 5f;
+					PaneUi.rrect(c, sx - size / 2f, sy - size / 2f, size, size, 1f, 0xFFB4BCDC);
 				}
 			}
+			drawCheck(c, x + (w - 14) / 2, y + (h - 14) / 2, 14, f);
 			return true;
 		}
 		if (name.startsWith("page_")) {
 			pill(c, x, y, w, h, 4, hi ? accent : line, hi ? lerp(dark, accent, 0.4f) : dark);
 			boolean forward = name.startsWith("page_forward");
+			// a press on an arrow: the next page comes in the same way
+			boolean press = hi && mouseDown();
+			if (press && !pagePressed) {
+				recipeSwitch = System.nanoTime();
+			}
+			if (hi) {
+				pagePressed = press;
+			}
 			int s = guiScale();
 			c.getMatrices().pushMatrix();
 			c.getMatrices().scale(1.0f / s, 1.0f / s);
@@ -1012,28 +1009,83 @@ public final class PaneRender {
 	}
 
 	private static long recipeSwitch;
+	private static long recipeOpened;
 	private static long recipeSeen;
-	private static int recipeTabY = Integer.MIN_VALUE;
+	private static long filterSeen;
+	private static boolean filterOn;
+	private static boolean pagePressed;
 
-	public static float recipeTransition() {
+	/** A small book that folds open (t = 1) and shut (t = 0), with a page turning in between. */
+	private static void drawBookIcon(DrawContext c, float cx, float cy, float t, boolean hi) {
+		glassUnits();
+		int cover = hi ? 0xFF55C466 : 0xFF3E9B4F;
+		int shade = hi ? 0xFF3E9B4F : 0xFF2C7A3B;
+		int paper = 0xFFF6EFD9;
+		int ink = 0xFFB9AD8C;
+		float spine = cx - 5f + 5f * t;
+		float right = 10f - 2f * t;
+		float left = 8f * t;
+		float top = cy - 6.5f + 0.5f * t;
+		float high = 13f - t;
+		PaneUi.rrect(c, spine - left, top, left + right, high, 1.8f, cover);
+		// closed: the spine, the edge of the pages and a bookmark
+		float shut = 1f - t;
+		if (shut > 0.02f) {
+			PaneUi.rrect(c, spine, top, 2.4f, high, 1.2f, PaneUi.fade(shade, shut));
+			PaneUi.rrect(c, spine + 2.4f, top + high - 2.6f, right - 3f, 1.4f, 0.7f, PaneUi.fade(paper, shut));
+			PaneUi.rrect(c, spine + 4f, top + 2.6f, 4.2f, 2.4f, 0.8f, PaneUi.fade(paper, shut));
+			PaneUi.rrect(c, spine + 6.6f, top + high - 1.4f, 1.6f, 3f, 0.5f, PaneUi.fade(0xFFE0574C, shut));
+		}
+		if (t > 0.02f) {
+			PaneUi.rrect(c, spine - left + 1f, top + 0.8f, Math.max(0f, left - 1.2f), high - 2.4f, 1f,
+				PaneUi.fade(paper, t));
+			PaneUi.rrect(c, spine + 0.2f, top + 0.8f, Math.max(0f, right - 1.2f), high - 2.4f, 1f,
+				PaneUi.fade(paper, t));
+			for (int i = 0; i < 3; i++) {
+				float ly = top + 2.8f + i * 2.6f;
+				PaneUi.rrect(c, spine - 6f * t, ly, 4.5f * t, 0.9f, 0.4f, PaneUi.fade(ink, t));
+				PaneUi.rrect(c, spine + 1.6f, ly, 4.5f * t, 0.9f, 0.4f, PaneUi.fade(ink, t));
+			}
+			PaneUi.line(c, spine, top + 0.8f, spine, top + high - 1.2f, 0.9f, PaneUi.fade(shade, t));
+		}
+		if (t > 0.03f && t < 0.97f) {
+			float turn = (float) Math.cos(t * Math.PI) * 7f;
+			PaneUi.rrect(c, Math.min(spine, spine + turn), top - 0.6f, Math.abs(turn), high - 1.6f, 1f, 0xFFFFFBEA);
+		}
+	}
+
+	/** How far the recipe at this place has popped in; the ones further from the first corner come later. */
+	public static float recipePop(int x, int y) {
 		if (!PaneAnim.enabled()) {
 			return 1f;
 		}
-		return PaneAnim.easeOut((System.nanoTime() - recipeSwitch) / 220_000_000f);
+		if (gridSwitch != recipeSwitch) {
+			gridSwitch = recipeSwitch;
+			gridX = x; // the first one drawn is the top left one
+			gridY = y;
+		}
+		int steps = Math.max(0, Math.min(8, (x - gridX) / 25 + (y - gridY) / 25));
+		return PaneAnim.clamp01((System.nanoTime() - recipeSwitch - steps * 22_000_000L) / 240_000_000f);
 	}
+
+	private static long gridSwitch;
+	private static int gridX;
+	private static int gridY;
+
+	/** How far the icon of the tab that was just drawn has to move from where the game puts it. */
+	public static float tabIconShift;
 
 	/** A side tab that is attached to the book; the selected one slides out and merges with it. */
 	private static void drawRecipeTab(DrawContext c, boolean selected, int x, int y, int h) {
 		int accent = 0xFF000000 | PaneConfig.get().accentColor();
 		// vanilla draws the selected tab 2px further left; the book itself starts here
 		int edge = x + (selected ? 32 : 30);
-		if (selected && y != recipeTabY) {
-			recipeTabY = y;
-			recipeSwitch = System.nanoTime();
-		}
-		float sel = PaneAnim.approachKey(key(edge, y, 12), selected ? 1f : 0f, 16f);
-		float hv = PaneAnim.approachKey(key(edge, y, 13), mouseIn(x, y, edge - x, h) ? 1f : 0f, 18f);
-		int left = edge - Math.round((27f + 5f * sel + 2f * hv * (1f - sel)) * (0.6f + 0.4f * recipeTransition()));
+		float sel = PaneAnim.approachKey(key(edge, y, 12), selected ? 1f : 0f, 13f);
+		float hv = PaneAnim.approachKey(key(edge, y, 13), mouseIn(x, y, edge - x, h) ? 1f : 0f, 14f);
+		float opened = PaneAnim.enabled()
+			? PaneAnim.easeOut((System.nanoTime() - recipeOpened) / 260_000_000f) : 1f;
+		int left = edge - Math.round((27f + 5f * sel + 2f * hv * (1f - sel)) * (0.6f + 0.4f * opened));
+		tabIconShift = -2f * sel - 1.5f * hv * (1f - sel) - (selected ? -2f : 0f);
 		int bookBorder = lerp(pal(0xFF2E3A66), accent, 0.5f);
 		int border = lerp(lerp(pal(0xFF2E3A66), accent, 0.5f * hv), bookBorder, sel);
 		int fill = lerp(lerp(pal(0xFF0A0D1B), accent, 0.2f * hv), pal(0xFF11152A), sel);
@@ -1043,9 +1095,12 @@ public final class PaneRender {
 		roundedRect(c, left, y + 1, end + 8, y + h - 1, 6, border);
 		roundedRect(c, left + 1, y + 2, end + 8, y + h - 2, 5, fill);
 		c.disableScissor();
-		if (sel > 0.02f) {
-			int half = Math.round(8f * sel);
-			c.fill(left + 2, y + h / 2 - half, left + 4, y + h / 2 + half, accent);
+		if (selected) {
+			// one bar for all tabs, which glides to the chosen one and stretches on the way
+			float at = PaneAnim.approachKey(key(edge, 0, 16), y, 15f);
+			float stretch = Math.min(10f, Math.abs(y - at) * 0.3f);
+			glassUnits();
+			PaneUi.rrect(c, edge - 30f, at + h / 2f - 8f - stretch / 2f, 2f, 16f + stretch, 1f, accent);
 		}
 	}
 
@@ -1088,9 +1143,20 @@ public final class PaneRender {
 		long now = System.nanoTime();
 		if (now - recipeSeen > 250_000_000L) {
 			recipeSwitch = now; // the book has just been opened
+			recipeOpened = now;
 		}
 		recipeSeen = now;
-		pill(c, x, y, w, h, 8, lerp(pal(0xFF2E3A66), accent, 0.5f), pal(0xFF11152A));
+		int border = lerp(pal(0xFF2E3A66), accent, 0.5f);
+		int fill = pal(0xFF11152A);
+		pill(c, x, y, w, h, 8, border, fill);
+		// tighter corners on the left: the side tabs there must meet a straight edge
+		for (int top : new int[] {y, y + h - 9}) {
+			c.enableScissor(x, top, x + 9, top + 9);
+			int from = top == y ? y : y + h - 24;
+			roundedRect(c, x, from, x + 24, from + 24, 3, border);
+			roundedRect(c, x + 1, from + 1, x + 23, from + 23, 2, fill);
+			c.disableScissor();
+		}
 		glassUnits();
 		PaneUi.circleRing(c, x + 15f, y + 18.5f, 4f, 1.2f, 0xFFB4BCDC);
 		PaneUi.line(c, x + 18f, y + 21.5f, x + 21f, y + 24.5f, 1.4f, 0xFFB4BCDC);

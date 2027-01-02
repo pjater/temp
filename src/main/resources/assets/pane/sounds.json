@@ -5,5 +5,8 @@
   "soft_end": {"sounds": ["pane:soft_end"]},
   "drop_tick": {"sounds": ["pane:drop_tick"]},
   "drop_end": {"sounds": ["pane:drop_end"]},
-  "alert": {"sounds": ["pane:alert"]}
+  "alert": {"sounds": ["pane:alert"]},
+  "alert_chime": {"sounds": ["pane:alert_chime"]},
+  "alert_beep": {"sounds": ["pane:alert_beep"]},
+  "alert_deep": {"sounds": ["pane:alert_deep"]}
 }
