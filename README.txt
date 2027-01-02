@@ -1,4 +1,4 @@
-Pane 1.17.0
+Pane 1.18.1
 ===========
 1. Replace the whole repository with these files, including the hidden ".github" folder (GitHub Desktop is easiest:
    the website takes at most 100 files per upload).
@@ -13,6 +13,9 @@ preview.
 click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
 with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
 settings only while the Totems mod is on.
+
+1.18.1: a restart button (main menu, next to quit, and in the pause menu), and WalksyLib no longer stops the game
+when Mod Menu is not installed.
 
 1.18.0: smooth recipe book icon that folds open and shut, side tabs that join the book with a gliding bar, recipes pop
 in on filter, tab and page changes, smooth empty slot outlines in the Armor HUD, all HUD and Looks mods in the HUD

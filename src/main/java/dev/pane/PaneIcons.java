@@ -39,6 +39,8 @@ final class PaneIcons {
 			case "gear" -> gear(g);
 			case "fullscreen" -> fullscreen(g);
 			case "power" -> power(g);
+			case "restart" -> strokes(g, new double[] {12.3, 5.5, 13, 8, 12.3, 10.5, 10.5, 12.3, 8, 13, 5.5, 12.3, 3.7, 10.5,
+				3, 8, 3.7, 5.5, 5.5, 3.7, 8, 3}, new double[] {6.2, 1.2, 8.4, 3, 6.2, 4.8});
 			case "camera" -> camera(g);
 			case "speaker" -> speaker(g, false);
 			case "muted" -> speaker(g, true);

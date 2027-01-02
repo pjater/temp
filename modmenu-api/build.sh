@@ -4,7 +4,8 @@
 set -e
 cd "$(dirname "$0")"
 out=$(mktemp -d)
-javac --release 21 -d "$out" stubs/net/minecraft/*.java src/com/terraformersmc/modmenu/api/*.java
+javac --release 21 -d "$out" stubs/net/minecraft/*.java src/com/terraformersmc/modmenu/api/*.java \
+	src/com/terraformersmc/modmenu/gui/*.java
 rm -rf "$out/net"
 cp fabric.mod.json "$out/"
 mkdir -p ../src/main/resources/META-INF/jars

@@ -547,6 +547,10 @@ public final class PaneUi {
 		icon(c, "power", cx, cy, 13f, color);
 	}
 
+	public static void iconRestart(DrawContext c, float cx, float cy, int color) {
+		icon(c, "restart", cx, cy, 13f, color);
+	}
+
 	public static void iconCamera(DrawContext c, float cx, float cy, int color) {
 		icon(c, "camera", cx, cy, 13f, color);
 	}

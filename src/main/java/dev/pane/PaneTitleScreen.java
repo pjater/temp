@@ -1046,6 +1046,7 @@ public class PaneTitleScreen extends Screen {
 			case "pane.mods" -> "Mod buttons";
 			case "pane.settings" -> "Options (right-click: Pane)";
 			case "pane.full" -> this.client.getWindow().isFullscreen() ? "Exit fullscreen" : "Fullscreen";
+			case "pane.restart" -> "Restart game";
 			case "pane.quit" -> "Quit game";
 			case "pane.mute" -> "Mute / unmute";
 			case "pane.cover.full" -> "Full screen";
@@ -1137,7 +1138,7 @@ public class PaneTitleScreen extends Screen {
 		float nameW = PaneUi.width(tr, name, 0.95f, false);
 		float pillW = 5f + 14f + 5f + nameW + 6f + 8f + 7f;
 		float iconsW = 3 * 18f + 2 * 3f;
-		float winW = 2 * 18f + 3f;
+		float winW = 3 * 18f + 2 * 3f;
 		float rightW = iconsW + 8f + pillW + 8f + winW;
 		float rx = bx + bw - 8f - rightW;
 
@@ -1259,7 +1260,8 @@ public class PaneTitleScreen extends Screen {
 				}
 			}
 		}, PaneUi.TEXT);
-		iconButton(c, "pane.quit", wx + 21f, iy, 18f, () -> this.client.scheduleStop(), null, PaneUi::iconPower, PaneUi.RED);
+		iconButton(c, "pane.restart", wx + 21f, iy, 18f, PaneRestart::restart, null, PaneUi::iconRestart, PaneUi.TEXT);
+		iconButton(c, "pane.quit", wx + 42f, iy, 18f, () -> this.client.scheduleStop(), null, PaneUi::iconPower, PaneUi.RED);
 
 		PaneRender.drawSweep(c, (int) (bx + 14f), (int) (by + bh), (int) (bw - 28f), 1,
 			PaneUi.a(PaneUi.fade(accent, 0.35f)), PaneUi.a(PaneUi.fade(0xFFFFFFFF, 0.55f)), 5200L, 120);

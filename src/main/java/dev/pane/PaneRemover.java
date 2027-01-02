@@ -15,7 +15,7 @@ import java.util.Set;
 /** Removing a mod: it is queued at once and leaves the mods folder when the game closes. */
 final class PaneRemover {
 	private static Set<String> queue;
-	private static boolean cleaner;
+	private static Process cleaner;
 
 	private PaneRemover() {
 	}
@@ -150,23 +150,26 @@ final class PaneRemover {
 		}
 	}
 
+	static java.util.Optional<Long> cleanerPid() {
+		return java.util.Optional.ofNullable(cleaner).map(Process::pid);
+	}
+
 	private static boolean startCleaner() {
-		if (cleaner) {
+		if (cleaner != null) {
 			return true;
 		}
 		try {
 			boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
 			Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "javaw.exe" : "java");
 			Path own = FabricLoader.getInstance().getModContainer("pane").orElseThrow().getOrigin().getPaths().get(0);
-			new ProcessBuilder(java.toString(), "-cp", own.toString(), "dev.pane.PaneCleaner",
+			cleaner = new ProcessBuilder(java.toString(), "-cp", own.toString(), "dev.pane.PaneCleaner",
 				Long.toString(ProcessHandle.current().pid()), list().toString())
 				.redirectOutput(ProcessBuilder.Redirect.DISCARD)
 				.redirectError(ProcessBuilder.Redirect.DISCARD)
 				.start();
-			cleaner = true;
 		} catch (Exception e) {
-			cleaner = false;
+			cleaner = null;
 		}
-		return cleaner;
+		return cleaner != null;
 	}
 }
