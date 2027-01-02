@@ -9,24 +9,29 @@ import java.util.stream.IntStream;
  * near goes wrong where they overlap; checking the depth of every pixel cannot.
  */
 final class PaneRaster {
+	/** The pixels of a texture: the skin, a cape or the elytra. */
+	record Tex(int[] px, int w, int h) {
+	}
+
+	/** tw below zero mirrors the picture; opaque ignores see-through pixels, as the game does for the base skin. */
 	record Face(float x, float y, float z, float ux, float uy, float uz, float vx, float vy, float vz, int u, int v,
-			int tw, int th, float light) {
+			int tw, int th, float light, Tex tex, boolean opaque) {
 	}
 
 	private PaneRaster() {
 	}
 
-	static void render(int[] out, float[] depth, int w, int h, int[] skin, List<Face> faces, float originX,
+	static void render(int[] out, float[] depth, int w, int h, List<Face> faces, float originX,
 			float originY, float scale) {
 		Arrays.fill(out, 0);
 		Arrays.fill(depth, -Float.MAX_VALUE);
 		// horizontal bands on all processor cores: every band only touches its own rows
 		int bands = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
 		IntStream.range(0, bands).parallel().forEach(band -> band(out, depth, w, band * h / bands,
-			(band + 1) * h / bands, skin, faces, originX, originY, scale));
+			(band + 1) * h / bands, faces, originX, originY, scale));
 	}
 
-	private static void band(int[] out, float[] depth, int w, int top, int bottom, int[] skin, List<Face> faces,
+	private static void band(int[] out, float[] depth, int w, int top, int bottom, List<Face> faces,
 			float originX, float originY, float scale) {
 		for (Face f : faces) {
 			float ax = originX + f.x() * scale, ay = originY + f.y() * scale;
@@ -54,10 +59,14 @@ final class PaneRaster {
 					if (z <= depth[i] + 0.003f) {
 						continue;
 					}
-					int tu = f.u() + Math.max(0, Math.min(f.tw() - 1, (int) (s * f.tw())));
+					int columns = Math.abs(f.tw());
+					int column = Math.max(0, Math.min(columns - 1, (int) (s * columns)));
+					int tu = f.tw() < 0 ? f.u() - 1 - column : f.u() + column;
 					int tv = f.v() + Math.max(0, Math.min(f.th() - 1, (int) (t * f.th())));
-					int color = skin[tv * 64 + tu];
-					if ((color >>> 24) <= 10) {
+					Tex tex = f.tex();
+					int color = tex.px()[Math.max(0, Math.min(tex.h() - 1, tv)) * tex.w()
+						+ Math.max(0, Math.min(tex.w() - 1, tu))];
+					if (!f.opaque() && (color >>> 24) <= 10) {
 						continue;
 					}
 					depth[i] = z;

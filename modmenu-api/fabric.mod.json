@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "modmenu",
+  "version": "17.0.0-0",
+  "name": "Mod settings (Pane)",
+  "description": "The part of Mod Menu's API that lets Pane open the settings of other mods. The real Mod Menu replaces it.",
+  "license": "MIT",
+  "environment": "client",
+  "depends": { "minecraft": "~1.21.11" }
+}

@@ -77,8 +77,9 @@ public class PaneTitleScreen extends Screen {
 	private float barW = 1f;
 	private float volX;
 	private float volW = 1f;
-	private float pressX;
-	private boolean dragMoved;
+	float pressX;
+	float pressY;
+	boolean dragMoved;
 	private float segX;
 	private float segW = 1f;
 	private float segDrag;
@@ -579,6 +580,9 @@ public class PaneTitleScreen extends Screen {
 			}
 			case BAR -> barDrag.drag((float) click.y() / k, barGrab);
 			case PREVIEW -> {
+				if (Math.abs((float) click.y() / k - pressY) > 2.5f) {
+					dragMoved = true;
+				}
 				wardrobe.turn((float) deltaX / k, (float) deltaY / k);
 			}
 			case PLAYER -> player.yaw += (float) deltaX / k * 0.03f;
@@ -596,7 +600,12 @@ public class PaneTitleScreen extends Screen {
 		Drag was = drag;
 		drag = Drag.NONE;
 		switch (was) {
-			case BAR, PREVIEW, EDIT -> {
+			case BAR, EDIT -> {
+			}
+			case PREVIEW -> {
+				if (!dragMoved) {
+					wardrobe.poke();
+				}
 			}
 			case SETTING -> PaneConfig.save();
 			case SCRUB -> seek(scrub);

@@ -1,6 +1,7 @@
 package dev.pane.mixin;
 
 import dev.pane.PaneConfig;
+import dev.pane.PaneView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.entity.Entity;
@@ -18,7 +19,7 @@ public abstract class TotemParticleMixin {
 			at = @At("HEAD"), cancellable = true, require = 0)
 	private void pane$totem(Entity entity, ParticleEffect effect, int age, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
-		if (cfg.enabled && !cfg.totemParticles && effect.getType() == ParticleTypes.TOTEM_OF_UNDYING
+		if (cfg.enabled && PaneView.totemModOn() && !cfg.totemParticles && effect.getType() == ParticleTypes.TOTEM_OF_UNDYING
 				&& (cfg.totemOthers || entity == MinecraftClient.getInstance().player)) {
 			ci.cancel();
 		}

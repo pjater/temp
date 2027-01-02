@@ -42,6 +42,7 @@ final class PaneDupes {
 		put("Skin wardrobe", "skinshuffle", "wardrobe", "skinswapper");
 		put("Custom main menu", "fancymenu", "custommainmenu");
 		put("Pack manager", "resourcepackorganizer");
+		put("Loading Screen", "rrls", "removereloadingscreen");
 		// mods that bundle many things
 		put("HUD mods", "minihud", "kronhud", "evergreenhud");
 		put("HUD mods, Zoom, Fullbright", "axolotlclient");

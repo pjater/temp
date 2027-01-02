@@ -20,7 +20,7 @@ public abstract class LevelLoadingScreenMixin {
 	)
 	private void pane$bar(DrawContext context, int x, int y, int width, int height, float progress, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
-		if (!cfg.enabled || !cfg.overlay) {
+		if (!cfg.enabled || !cfg.loading) {
 			return;
 		}
 		PaneRender.drawLoadingBar(context, x, y, width, height, progress);

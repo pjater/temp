@@ -320,12 +320,15 @@ public final class PanePackScreen extends Screen {
 		int i = packs.indexOf(pack);
 		float bx = x + w - 23f;
 		if (!on) {
+			if (removable && id.equals(removing) && System.currentTimeMillis() < removingUntil) {
+				confirmDelete(c, pack, file, bx - 22f, y + 10f, live);
+				return;
+			}
 			boolean sure = id.equals(asked);
 			button(c, "add." + id, sure ? "warn" : "plus", "", bx, y + 10f, 20f, 20f, sure || hot,
 				live ? () -> enable(pack) : null);
 			if (removable) {
-				boolean armed = id.equals(removing) && System.currentTimeMillis() < removingUntil;
-				button(c, "del." + id, armed ? "warn" : "bin", "", bx - 22f, y + 10f, 20f, 20f, armed,
+				button(c, "del." + id, "bin", "", bx - 22f, y + 10f, 20f, 20f, false,
 					live ? () -> delete(pack, file) : null);
 			}
 			return;
@@ -343,6 +346,49 @@ public final class PanePackScreen extends Screen {
 		}
 	}
 
+	/** The second click: one wide red button over both small ones, so it cannot be mistaken. */
+	private void confirmDelete(DrawContext c, ResourcePackProfile pack, Path file, float x, float y, boolean live) {
+		boolean hot = live && !PaneDrop.open() && PaneKit.in(mx, my, x, y, 42f, 20f);
+		PaneUi.rrect(c, x, y, 42f, 20f, 6f, hot ? 0xFFE8655C : PaneUi.RED);
+		String label = "Delete?";
+		float tw = PaneUi.width(textRenderer, label, 0.75f, true);
+		PaneKit.mid(c, textRenderer, label, x + (42f - tw) / 2f, y + 10f, 0xFFFFFFFF, 0.75f, true);
+		if (live) {
+			areas.add(new Area(x, y, 42f, 20f, () -> delete(pack, file)));
+		}
+	}
+
+	/** Cuts the corners off a pack picture. */
+	private static java.awt.image.BufferedImage rounded(java.awt.image.BufferedImage in) {
+		int size = 128;
+		java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(size, size,
+			java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = out.createGraphics();
+		// pixel art stays crisp when it is made larger
+		if (in.getWidth() < size) {
+			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+		} else {
+			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+				java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		}
+		g.drawImage(in, 0, 0, size, size, null);
+		g.dispose();
+		int r = 26;
+		for (int y = 0; y < r; y++) {
+			for (int x = 0; x < r; x++) {
+				float cover = PaneAnim.clamp01(r - (float) Math.hypot(r - x - 0.5f, r - y - 0.5f) + 0.5f);
+				for (int xx : new int[] {x, size - 1 - x}) {
+					for (int yy : new int[] {y, size - 1 - y}) {
+						int p = out.getRGB(xx, yy);
+						out.setRGB(xx, yy, (Math.round((p >>> 24) * cover) << 24) | (p & 0xFFFFFF));
+					}
+				}
+			}
+		}
+		return out;
+	}
+
 	/** The pack's own pack.png. A few are read per frame, so a long list does not stall the game. */
 	private PaneImages.Tex icon(ResourcePackProfile pack) {
 		String id = pack.getId();
@@ -357,7 +403,7 @@ public final class PanePackScreen extends Screen {
 				try (InputStream in = png.get()) {
 					java.awt.image.BufferedImage img = PaneJars.small(javax.imageio.ImageIO.read(in));
 					if (img != null) {
-						made = PaneImages.texture(img);
+						made = PaneImages.texture(rounded(img));
 					}
 				}
 			}

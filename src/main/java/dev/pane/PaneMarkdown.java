@@ -144,9 +144,10 @@ final class PaneMarkdown {
 		}
 		String low = url.toLowerCase(Locale.ROOT);
 		boolean badge = low.contains("shields.io") || low.contains("badge") || low.split("\\?")[0].endsWith(".svg");
-		if (!badge) {
-			out.add(new Block(4, url, link, null));
+		if (!badge && link == null) {
+			out.add(new Block(4, url, null, null));
 		} else if (link != null) {
+			// a picture that is a link (sponsor banners mostly) is never shown, only its address as a button
 			buttons.add(new Span(name(alt, link), link));
 		}
 	}

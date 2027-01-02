@@ -28,6 +28,13 @@ public class PaneConfig {
 	public float clickVolume = 1f;
 	public int configVersion = 0;
 	public boolean overlay = true;
+	/** The Loading Screen mod and its parts. */
+	public boolean loading = true;
+	public boolean loadingBackground = true;
+	public boolean loadingText = true;
+	public boolean loadingBar = true;
+	public boolean loadingPercent = true;
+	public boolean loadingIsland = true;
 	public boolean glowAnimation = true;
 	public boolean themedGuis = true;
 	public boolean animations = true;

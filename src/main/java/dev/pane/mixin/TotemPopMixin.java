@@ -1,6 +1,7 @@
 package dev.pane.mixin;
 
 import dev.pane.PaneConfig;
+import dev.pane.PaneView;
 import net.minecraft.client.gui.hud.InGameOverlayRenderer;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
@@ -20,7 +21,7 @@ public abstract class TotemPopMixin {
 	private void pane$before(MatrixStack matrices, float progress, OrderedRenderCommandQueue queue, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
 		this.pane$scaled = false;
-		if (!cfg.enabled) {
+		if (!cfg.enabled || !PaneView.totemModOn()) {
 			return;
 		}
 		if (!cfg.totemPop) {

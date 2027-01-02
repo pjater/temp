@@ -481,6 +481,11 @@ final class PaneWardrobeTab {
 		}, PaneUi.TEXT);
 	}
 
+	/** A click without dragging on the large figure: jump, and spin around while sprinting. */
+	void poke() {
+		previewModel.jump(running);
+	}
+
 	/** Your current skin, large. Drag to turn it; the switch keeps it turning. */
 	private void preview(DrawContext c, TextRenderer tr, float x, float y, float w, float h) {
 		PaneUi.rrect(c, x, y, w, h, 10f, PaneUi.FIELD);
@@ -498,6 +503,9 @@ final class PaneWardrobeTab {
 		float stageH = h - 104f;
 		s.area("pane.ward.turn", x + 2f, y + 18f, w - 4f, stageH, () -> {
 			s.drag = PaneTitleScreen.Drag.PREVIEW;
+			s.pressX = s.mx;
+			s.pressY = s.my;
+			s.dragMoved = false;
 			previewResetAt = 0L;
 			s.ownSound = true;
 		}, null);
@@ -535,7 +543,7 @@ final class PaneWardrobeTab {
 			PaneUi.line(d, cx, cy - 6f, cx, cy - 3.6f, 1.1f, col);
 			PaneUi.line(d, cx, cy + 3.6f, cx, cy + 6f, 1.1f, col);
 		}, PaneUi.TEXT);
-		s.settingSwitch(c, tr, "pane.ward.run", "Running", x + 1f, y + h - 82f, w + 3f, running,
+		s.settingSwitch(c, tr, "pane.ward.run", "Sprinting", x + 1f, y + h - 82f, w + 3f, running,
 			() -> running = !running);
 		s.settingSwitch(c, tr, "pane.ward.elytra", "Elytra", x + 1f, y + h - 62f, w + 3f, elytra, () -> {
 			elytra = !elytra;

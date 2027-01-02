@@ -855,9 +855,6 @@ public final class PaneStore {
 			t.setDaemon(true);
 			return t;
 		});
-	private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern.compile(
-		"!\\[[^\\]]*\\]\\(\\s*(https://[^)\\s]+)|<img[^>]+?src=[\"'](https://[^\"']+)");
-
 	/**
 	 * For a project without gallery: the first real picture of its description. "" while it is being looked up
 	 * or when there is none.
@@ -871,12 +868,15 @@ public final class PaneStore {
 		FIRST_PICTURE.put(key, "");
 		LOOKUP.execute(() -> {
 			try {
-				java.util.regex.Matcher m = IMAGE.matcher(project(hit).body());
-				while (m.find()) {
-					String url = m.group(1) != null ? m.group(1) : m.group(2);
+				// the first picture of the description that is not a link
+				for (PaneMarkdown.Block block : PaneMarkdown.parse(project(hit).body(), hit.curse())) {
+					if (block.kind() != 4) {
+						continue;
+					}
+					String url = block.text();
 					String low = url.toLowerCase(java.util.Locale.ROOT);
 					// badges and buttons are not pictures of the project
-					if (java.util.stream.Stream.of("shields.io", "badge", ".svg", "ko-fi", "kofi", "patreon",
+					if (url.startsWith("https://") && java.util.stream.Stream.of("ko-fi", "kofi", "patreon",
 							"discord.com/api", "paypal", "bisecthosting", "button").noneMatch(low::contains)) {
 						FIRST_PICTURE.put(key, url);
 						break;

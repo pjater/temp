@@ -51,19 +51,28 @@ public final class PaneSplash {
 	}
 
 	private static void card(DrawContext c, MinecraftClient mc, int w, float left) {
+		PaneConfig cfg = PaneConfig.get();
 		int cw = 160;
 		int x = (w - cw) / 2;
 		int y = 8;
-		c.fill(x + 1, y, x + cw - 1, y + 30, fade(0x8C10131A, left));
-		c.fill(x, y + 1, x + 1, y + 29, fade(0x8C10131A, left));
-		c.fill(x + cw - 1, y + 1, x + cw, y + 29, fade(0x8C10131A, left));
+		if (cfg.loadingBackground) {
+			c.fill(x + 1, y, x + cw - 1, y + 30, fade(0x8C10131A, left));
+			c.fill(x, y + 1, x + 1, y + 29, fade(0x8C10131A, left));
+			c.fill(x + cw - 1, y + 1, x + cw, y + 29, fade(0x8C10131A, left));
+		}
 		if (left > 0.05f) {
 			String percent = Math.round(progress * 100f) + "%";
-			c.drawText(mc.textRenderer, "Reloading", x + 10, y + 8, fade(0xFFF2F4FA, left), true);
-			c.drawText(mc.textRenderer, percent, x + cw - 10 - mc.textRenderer.getWidth(percent), y + 8,
-				fade(0xFFAAB0C0, left), true);
+			if (cfg.loadingText) {
+				c.drawText(mc.textRenderer, "Reloading", x + 10, y + 8, fade(0xFFF2F4FA, left), true);
+			}
+			if (cfg.loadingPercent) {
+				c.drawText(mc.textRenderer, percent, x + cw - 10 - mc.textRenderer.getWidth(percent), y + 8,
+					fade(0xFFAAB0C0, left), true);
+			}
 		}
-		bar(c, x + 10, y + 21, cw - 20, 3, left);
+		if (cfg.loadingBar) {
+			bar(c, x + 10, y + 21, cw - 20, 3, left);
+		}
 	}
 
 	private static void bar(DrawContext c, int x, int y, int w, int h, float alpha) {
@@ -73,12 +82,15 @@ public final class PaneSplash {
 	}
 
 	private static void startup(DrawContext c, int w, int h, float left) {
-		c.fill(0, 0, w, h, fade(0xFF0E1016, left));
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.loadingBackground) {
+			c.fill(0, 0, w, h, fade(0xFF0E1016, left));
+		}
 		int px = Math.max(2, Math.min(6, w / 90));
 		int x = (w - 23 * px) / 2;
 		int y = h / 2 - 7 * px;
 		double time = System.currentTimeMillis() / 220.0;
-		for (int i = 0; i < LETTERS.length; i++) {
+		for (int i = 0; cfg.loadingText && i < LETTERS.length; i++) {
 			// the letters ride a slow wave
 			int lift = (int) Math.round(Math.sin(time - i * 0.7) * px * 0.6);
 			for (int row = 0; row < 7; row++) {
@@ -92,6 +104,17 @@ public final class PaneSplash {
 			}
 		}
 		int bw = Math.min(220, w - 40);
-		bar(c, (w - bw) / 2, h / 2 + 4 * px, bw, 4, left);
+		if (cfg.loadingBar) {
+			bar(c, (w - bw) / 2, h / 2 + 4 * px, bw, 4, left);
+		}
+		if (cfg.loadingPercent) {
+			// no fonts yet at this point only during the very first load, so only later
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc.currentScreen != null) {
+				String percent = Math.round(progress * 100f) + "%";
+				c.drawText(mc.textRenderer, percent, (w - mc.textRenderer.getWidth(percent)) / 2, h / 2 + 4 * px + 10,
+					fade(0xFFAAB0C0, left), true);
+			}
+		}
 	}
 }

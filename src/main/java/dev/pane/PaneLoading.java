@@ -31,15 +31,21 @@ public final class PaneLoading {
 
 	public static void render(DrawContext c, Screen screen, int mouseX, int mouseY, float delta) {
 		boolean level = screen instanceof LevelLoadingScreen;
-		if (!PaneConfig.get().enabled || !PaneConfig.get().overlay || !(level || screen instanceof ConnectScreen
+		if (!PaneConfig.get().enabled || !PaneConfig.get().loading || !(level || screen instanceof ConnectScreen
 			|| screen instanceof ProgressScreen || screen instanceof MessageScreen
 			|| screen instanceof ReconfiguringScreen)) {
 			return;
 		}
 		int w = screen.width, h = screen.height;
-		PaneScene.draw(c, w, h, 0f, 0f);
-		PaneScene.snow(c, w, h);
-		c.fill(0, 0, w, h, 0x900A0C14);
+		PaneConfig cfg = PaneConfig.get();
+		if (cfg.loadingBackground) {
+			PaneScene.draw(c, w, h, 0f, 0f);
+			PaneScene.snow(c, w, h);
+			c.fill(0, 0, w, h, 0x900A0C14);
+		} else {
+			// plain black: it still has to cover the vanilla screen underneath
+			c.fill(0, 0, w, h, 0xFF000000);
+		}
 
 		// messages and progress are read from the screen's own fields
 		Set<String> messages = new LinkedHashSet<>();
@@ -97,11 +103,13 @@ public final class PaneLoading {
 		float textH = lines.size() * 13f;
 		float rest = 14f + textH + 30f + buttons.size() * 24f + 8f;
 		// the island is left out when the window is too low for it
-		float islandH = h - 16f >= rest + 78f ? 78f : 0f;
+		float islandH = cfg.loadingIsland && h - 16f >= rest + 78f ? 78f : 0f;
 		float cardH = rest + islandH;
 		float bx = Math.round(w / 2f - cardW / 2f);
 		float by = Math.round(Math.max(4f, h / 2f - cardH / 2f));
-		PaneUi.glass(c, bx, by, cardW, cardH, 14f);
+		if (cfg.loadingBackground) {
+			PaneUi.glass(c, bx, by, cardW, cardH, 14f);
+		}
 
 		float time = (System.currentTimeMillis() % 100_000L) / 1000f;
 		if (islandH > 0f) {
@@ -128,7 +136,7 @@ public final class PaneLoading {
 		}
 
 		float y = by + islandH + 14f;
-		for (int i = 0; i < lines.size(); i++) {
+		for (int i = 0; cfg.loadingText && i < lines.size(); i++) {
 			boolean title = i < titleLines;
 			float scale = title ? 1.1f : 0.85f;
 			String line = lines.get(i);
@@ -136,18 +144,25 @@ public final class PaneLoading {
 				title ? PaneUi.TEXT : PaneUi.TEXT_DIM, scale, title, false);
 			y += 13f;
 		}
+		// the buttons below keep their place when the text is hidden
+		y = by + islandH + 14f + textH;
 
 		float barX = bx + 14f;
 		float barW = cardW - 28f;
 		float barY = y + 8f;
 		if (progress >= 0f) {
 			String pct = Math.round(progress * 100f) + "%";
-			float pw = PaneUi.width(tr, "100%", 0.75f, false) + 6f;
-			PaneUi.rrect(c, barX, barY, barW - pw, 6f, 3f, 0x2EFFFFFF);
-			PaneUi.rrect(c, barX, barY, Math.max(6f, (barW - pw) * progress), 6f, 3f, accent);
-			PaneUi.text(c, tr, pct, barX + barW - PaneUi.width(tr, pct, 0.75f, false), barY, PaneUi.TEXT_DIM, 0.75f,
-				false, false);
-		} else {
+			float pw = cfg.loadingPercent ? PaneUi.width(tr, "100%", 0.75f, false) + 6f : 0f;
+			if (cfg.loadingBar) {
+				PaneUi.rrect(c, barX, barY, barW - pw, 6f, 3f, 0x2EFFFFFF);
+				PaneUi.rrect(c, barX, barY, Math.max(6f, (barW - pw) * progress), 6f, 3f, accent);
+			}
+			if (cfg.loadingPercent) {
+				float at = cfg.loadingBar ? barX + barW - PaneUi.width(tr, pct, 0.75f, false)
+					: w / 2f - PaneUi.width(tr, pct, 0.75f, false) / 2f;
+				PaneUi.text(c, tr, pct, at, barY, PaneUi.TEXT_DIM, 0.75f, false, false);
+			}
+		} else if (cfg.loadingBar) {
 			float slide = 0.5f - 0.5f * (float) Math.cos(time * 2.4f);
 			PaneUi.rrect(c, barX, barY, barW, 6f, 3f, 0x2EFFFFFF);
 			PaneUi.rrect(c, barX + slide * (barW - 50f), barY, 50f, 6f, 3f, accent);

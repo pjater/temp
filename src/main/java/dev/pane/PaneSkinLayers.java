@@ -167,6 +167,52 @@ public final class PaneSkinLayers {
 		return found;
 	}
 
+	private static final Map<Identifier, PaneRaster.Tex> IMAGES = new HashMap<>();
+
+	/** Any texture with its size (capes, elytra), or null while it cannot be read. */
+	static PaneRaster.Tex image(Identifier id) {
+		PaneRaster.Tex found = IMAGES.get(id);
+		if (found != null) {
+			return found;
+		}
+		try {
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc.getTextureManager().getTexture(id) instanceof NativeImageBackedTexture backed) {
+				found = tex(backed.getImage());
+			} else {
+				Optional<Resource> resource = mc.getResourceManager().getResource(id);
+				if (resource.isPresent()) {
+					try (InputStream in = resource.get().getInputStream(); NativeImage image = NativeImage.read(in)) {
+						found = tex(image);
+					}
+				}
+			}
+		} catch (Exception e) {
+			return null;
+		}
+		if (found != null) {
+			if (IMAGES.size() > 64) {
+				IMAGES.clear();
+			}
+			IMAGES.put(id, found);
+		}
+		return found;
+	}
+
+	private static PaneRaster.Tex tex(NativeImage image) {
+		if (image == null) {
+			return null;
+		}
+		int w = image.getWidth(), h = image.getHeight();
+		int[] px = new int[w * h];
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				px[y * w + x] = image.getColorArgb(x, y);
+			}
+		}
+		return new PaneRaster.Tex(px, w, h);
+	}
+
 	private static int[] read(Identifier skin) {
 		try {
 			MinecraftClient mc = MinecraftClient.getInstance();

@@ -1,5 +1,6 @@
 package dev.pane;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -105,6 +106,7 @@ final class PaneModPanel {
 			case "crosshair" -> "Custom Crosshair";
 			case "avatars" -> "Chat Avatars";
 			case "gui" -> "Custom GUIs";
+			case "loading" -> "Loading Screen";
 			default -> id;
 		};
 	}
@@ -113,6 +115,9 @@ final class PaneModPanel {
 		PaneHud.Mod m = hud(id);
 		if ("gui".equals(id)) {
 			return "m_box";
+		}
+		if ("loading".equals(id)) {
+			return "m_layers";
 		}
 		return "m_" + (m != null ? m.name().toLowerCase() : id);
 	}
@@ -141,6 +146,7 @@ final class PaneModPanel {
 			case "crosshair" -> cfg.crosshair;
 			case "avatars" -> cfg.chatAvatars;
 			case "gui" -> cfg.themedGuis;
+			case "loading" -> cfg.loading;
 			default -> null;
 		};
 	}
@@ -168,6 +174,7 @@ final class PaneModPanel {
 				case "crosshair" -> cfg.crosshair = !cfg.crosshair;
 				case "avatars" -> cfg.chatAvatars = !cfg.chatAvatars;
 				case "gui" -> cfg.themedGuis = !cfg.themedGuis;
+				case "loading" -> cfg.loading = !cfg.loading;
 				default -> {
 				}
 			}
@@ -277,6 +284,22 @@ final class PaneModPanel {
 			case "avatars" -> avatars(out, cfg);
 			case "gui" -> row(out, Kind.NOTE, null,
 				"Pane's own look for inventories, chests and other game screens.");
+			case "loading" -> {
+				row(out, Kind.NOTE, null, "Replaces the game's loading screens. Off shows the vanilla ones.");
+				if (FabricLoader.getInstance().isModLoaded("rrls")) {
+					row(out, Kind.NOTE, null, "Remove Reloading Screen is installed and wins for reloading. "
+						+ "Delete that mod to use this one there.");
+				}
+				section(out, "Show");
+				toggle(out, "m_layers", "Background", cfg.loadingBackground,
+					() -> cfg.loadingBackground = !cfg.loadingBackground);
+				toggle(out, "m_layers", "Text", cfg.loadingText, () -> cfg.loadingText = !cfg.loadingText);
+				toggle(out, "m_layers", "Loading bar", cfg.loadingBar, () -> cfg.loadingBar = !cfg.loadingBar);
+				toggle(out, "m_layers", "Percentage", cfg.loadingPercent,
+					() -> cfg.loadingPercent = !cfg.loadingPercent);
+				toggle(out, "m_layers", "Block island", cfg.loadingIsland,
+					() -> cfg.loadingIsland = !cfg.loadingIsland);
+			}
 			case "layers" -> {
 				section(out, "Look");
 				slider(out, "size", "Thickness", Math.round(cfg.layersDepth * 100) + "%", cfg.layersDepth - 1f,
@@ -363,7 +386,7 @@ final class PaneModPanel {
 		return out;
 	}
 
-	/** What happens on screen when a totem is used; works with or without the counter. */
+	/** What happens on screen when a totem is used; only while the Totems mod is on. */
 	private static void totemPop(List<Row> out, PaneConfig cfg) {
 		section(out, "Totem pop");
 		toggle(out, "m_totems", "Item animation", cfg.totemPop, () -> cfg.totemPop = !cfg.totemPop);

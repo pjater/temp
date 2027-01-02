@@ -80,7 +80,7 @@ final class PaneModsTab {
 	private static final List<Section> SECTIONS = List.of(
 		new Section("HUD", hudIds()),
 		new Section("Gameplay", List.of("zoom", "fullbright", "smelt")),
-		new Section("Looks", List.of("gui", "layers", "crosshair", "lowfire", "lowshield")));
+		new Section("Looks", List.of("gui", "layers", "crosshair", "lowfire", "lowshield", "loading")));
 
 	/** What the HUD editor's drawer lists: every HUD and Looks mod; "#" marks a heading. */
 	static List<String> editorList() {

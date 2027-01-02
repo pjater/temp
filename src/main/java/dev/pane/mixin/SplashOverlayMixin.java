@@ -31,7 +31,7 @@ public abstract class SplashOverlayMixin {
 	private void pane$splash(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		PaneConfig cfg = PaneConfig.get();
 		// Remove Reloading Screen does its own thing with this overlay
-		if (!cfg.enabled || !cfg.overlay || FabricLoader.getInstance().isModLoaded("rrls")) {
+		if (!cfg.enabled || !cfg.loading || FabricLoader.getInstance().isModLoaded("rrls")) {
 			return;
 		}
 		ci.cancel();

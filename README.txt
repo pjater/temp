@@ -9,6 +9,11 @@ Pane 1.17.0
 Next: capes in the wardrobe (account capes and your own PNG files), favorite skins and capes on top, and an elytra
 preview.
 
+1.18.0+ fixes: faster skin preview with the cape drawn in depth (with an underside), sprinting instead of walking,
+click to jump (and spin while sprinting), other mods' settings without Mod Menu (modmenu-api/), Loading Screen mod
+with separate parts, one red "Delete?" button for packs, rounded pack icons, no linked description pictures, totem
+settings only while the Totems mod is on.
+
 1.18.0: smooth recipe book icon that folds open and shut, side tabs that join the book with a gliding bar, recipes pop
 in on filter, tab and page changes, smooth empty slot outlines in the Armor HUD, all HUD and Looks mods in the HUD
 editor, Totem Pop moved into the Totems mod (particles for yourself or everyone), text list left and right in Box

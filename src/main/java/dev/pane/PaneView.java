@@ -57,4 +57,9 @@ public final class PaneView {
 			shieldPushed = false;
 		}
 	}
+
+	/** The totem settings belong to the Totems mod: with that off, totems look as in the game. */
+	public static boolean totemModOn() {
+		return PaneHud.state(PaneHud.Mod.TOTEMS).on;
+	}
 }
